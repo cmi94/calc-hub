@@ -8,10 +8,10 @@ const key = "dgy:night-bus:v1";
 const course = [
   ["첫 주문과 단골의 부탁", 320, 1],
   ["일시 정지 후 재개", 375, 1],
-  ["고가 소량 주문", 900, 2],
+  ["단골 세 명 모으기", 900, 1],
   ["불 조절 실패 뒤 복귀", 360, 1],
   ["저가 대량 주문", 768, 0],
-  ["색다른 선물과 반응", 420, 2],
+  ["높은 판매가와 다른 선물", 420, 2],
   ["키보드와 미리 굽기", 1060, 1],
   ["자동화 후 야시장 도전", 390, 1],
   ["순이익 계산기 왕복", 1280, 0],
@@ -47,17 +47,33 @@ try {
     await page.setViewportSize({ width, height: width < 390 ? 680 : 875 });
     await page.goto(new URL("bungeoppang" + (i === 8 ? "?mode=profit" : ""), root).href);
     if (i === 8) {
-      await section.getByText("예상 순익 6,700원").waitFor();
+      await section.getByText(/예상 순익 [0-9,]+원/).waitFor();
       await button("이 가격으로 장사하기").click();
     }
     await section.locator('[data-pan="0"]:enabled').waitFor();
-    await section.locator('[data-price="' + tier + '"]').click();
+    const sign = section.locator("[data-sign]"),
+      market = section.locator("[data-market]");
+    const setPrice = async (target) => {
+      for (let j = 0; j < 5; j++) {
+        const current = Number(await sign.getAttribute("data-sign"));
+        if (current === target) return Number(await market.getAttribute("data-teams"));
+        await button(current > target ? "판매가 내리기" : "판매가 올리기").click();
+      }
+      throw Error("price sign");
+    };
+    const cheap = await setPrice(0),
+      expensive = await setPrice(4);
+    assert.ok(cheap > expensive);
+    const visitors = await setPrice(tier),
+      quote = await market.getAttribute("data-cost");
+    assert.ok(await section.locator("[data-mission]").isVisible());
     if (i === 7) await section.locator("[data-festival]").click();
     if (i === 9) await section.locator("[data-speed]").click();
     const before = await read();
     const lvl = before?.level ?? 0;
     levels.add(lvl);
     assert.equal(await section.locator("[data-pan]").count(), 3 + Number(before?.tools.includes(2) || false));
+    const openAt = Date.now();
     if (i === 6) await page.keyboard.press("1");
     else await section.locator('[data-pan="0"]').tap();
     await page.waitForSelector("[data-mode=live]");
@@ -86,7 +102,7 @@ try {
         const seen = new Set();
         const start = Date.now();
         while (game.dataset.mode === "live") {
-          if (Date.now() - start > 80000) throw Error("시간 초과");
+          if (Date.now() - start > 125000) throw Error("시간 초과");
           const pause = game.querySelector("[data-pause]");
           if (pause.textContent === "계속") {
             pause.click();
@@ -145,9 +161,11 @@ try {
       },
       { i, chapters: before?.memories || [0, 0, 0, 0] },
     );
+    const took = (Date.now() - openAt) / 1000;
     const after = await read();
     assert.equal(data.spill, 0);
-    assert.equal(data.guests, 4 + lvl);
+    assert.equal(data.guests, visitors);
+    assert.ok(await section.locator("[data-verdict]").isVisible());
     assert.ok(data.sales > 0 && after.total > (before?.total || 0));
     assert.equal(after.day, i + 2);
     assert.equal(await section.locator("[data-ending]").count(), 1);
@@ -158,6 +176,10 @@ try {
       assert.equal(after.memories[1], before.memories[1]);
     }
     if (i === 7) assert.ok(after.star);
+    if (i === 3) {
+      assert.equal(before.punches, 3);
+      assert.equal(after.badges, 1);
+    }
     if (before?.tools.includes(3)) assert.equal(data.flips, 0);
     const receipt = await section.locator("[data-ending] strong").innerText();
     await section.locator("[data-ending]").getByText("가게 키우기").click();
@@ -181,7 +203,9 @@ try {
       "·",
       lvl + 1 + "단계",
       data.guests + "팀",
+      "도매 " + quote + "원 · 가격별 줄 " + cheap + "→" + expensive,
       receipt,
+      "영업 " + took.toFixed(1) + "초",
       JSON.stringify(data),
       "→",
       upgraded.level + 1 + "단계",

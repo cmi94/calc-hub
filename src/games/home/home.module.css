@@ -466,3 +466,38 @@
     transition: none;
   }
 }
+.quest {
+  background: #fff0bd;
+  color: #623412;
+  padding: 8px 12px;
+}
+.quest b {
+  font-weight: 900;
+  font-size: 15px;
+}
+.quest p {
+  font-size: 13px;
+  line-height: 1.4;
+  margin-top: 2px;
+}
+.tip {
+  background: #174747;
+  color: white;
+  padding: 4px 10px 8px;
+  font-size: 13px;
+}
+.tip button {
+  width: 100%;
+  background: #ffd985;
+  color: #39261b;
+}
+.market .town {
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+.block {
+  background: #f4e3b3;
+  color: #71391f;
+  padding: 8px;
+  margin: 5px 0;
+}

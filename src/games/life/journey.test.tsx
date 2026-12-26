@@ -1,3 +1,4 @@
+import { chapters, postmark } from "./walk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
 import Game from "./Game";
@@ -13,11 +14,57 @@ import {
   readLife,
 } from "./journey";
 
+import { walker, moveOne, walkPlan, type StepReport } from "./walk";
+
+vi.mock("./street", () => ({
+  streetScene: (o: { report: (r: StepReport) => void; begin: () => void }) => (gate: number) => {
+    o.begin();
+    o.report({ ...walker(), gate });
+  },
+}));
+vi.mock("../PhaserStage", () => ({
+  default: ({ create }: { create: (n: number) => void }) => (
+    <>
+      {[0, 1, 2, 3, 4].map((n) => (
+        <button key={n} data-goto={n} onClick={() => create(n)}>
+          문 {n}
+        </button>
+      ))}
+    </>
+  ),
+}));
+
 const workshop = [1, 0, 1, 2, 0, 0, 2];
 const run = (path: number[]) => path.reduce(arrive, makeJourney(0));
 
 describe("인생 급행열차", () => {
   beforeEach(() => localStorage.clear());
+  it("소포·건널목·친구 순서를 지켜야 문이 열린다", () => {
+    const m = walker(),
+      p = walkPlan(9, 0, 1, 3, 0);
+    const go = (x: number, y: number, train = false) => {
+      for (let i = 0; i < 20 && (x !== m.x || y !== m.y); i++) if (!moveOne(m, p, { x, y }, train)) break;
+    };
+    go(p.bridge, 3);
+    expect(m.blocked).toContain("소포");
+    go(p.pickup.x, 5);
+    expect(m.carrying).toBe(true);
+    go(p.bridge, 3, true);
+    expect(m.blocked).toContain("기차");
+    go(p.bridge, 3);
+    go(p.doors[1].x, 0);
+    expect(m.gate).toBe(-1);
+    go(p.friend.x, 2);
+    go(p.doors[1].x, 0);
+    expect(m.gate).toBe(1);
+  });
+  it("완주 뒤에는 두 번째 다리와 다른 순서의 문이 열린다", () => {
+    const p = walkPlan(2, 1, 0, 3, 1, true),
+      m = walker();
+    for (let i = 0; i < 10 && m.y > 3; i++) moveOne(m, p, { x: p.alternate, y: 3 }, false);
+    expect(m.y).toBe(3);
+    expect(p.doors[0].x).toBe(4);
+  });
   it("첫 차표와 소중한 물건, 직업이 다음 역의 사람과 보상에 반영된다", () => {
     expect(nextStop(run([0])).place).not.toBe(nextStop(run([1])).place);
     expect(run([0]).people).toContain("뱃사람 유리");
@@ -55,7 +102,7 @@ describe("인생 급행열차", () => {
   });
   it("저장된 기록을 재생할 때 잠금 우회와 잘못된 값은 거부한다", () => {
     const fresh = readLife(null);
-    const active = workshop.reduce(chooseLife, fresh);
+    const active = workshop.reduce((s, i) => chooseLife(s, i), fresh);
     expect(lifeState(readLife(JSON.stringify(active)))).toEqual(run(workshop));
     expect(readLife(JSON.stringify({ ...active, history: [1, 2, 2, 2] }))).toEqual(fresh);
     expect(readLife(JSON.stringify({ ...active, seed: -1 }))).toEqual(fresh);
@@ -64,6 +111,8 @@ describe("인생 급행열차", () => {
   it("점수를 가린 채 동행과 대화해도 시간이 흐르지 않는다", () => {
     const ui = render(<Game onStart={vi.fn()} onFinish={vi.fn()} />);
     fireEvent.click(ui.container.querySelector("[data-story-mode]")!);
+    expect(ui.container.querySelector('[data-choice="0"]')).toBeDisabled();
+    fireEvent.click(ui.container.querySelector('[data-goto="0"]')!);
     fireEvent.click(ui.container.querySelector('[data-choice="0"]')!);
     fireEvent.click(ui.container.querySelector("[data-companion]")!);
     expect(ui.container).toHaveTextContent("나랑 수평선을 보자");
@@ -73,7 +122,10 @@ describe("인생 급행열차", () => {
   it("이어서 멘토가 되고, 재도전 때 결말과 최고 기록이 남는다", () => {
     const props = { onStart: vi.fn(), onFinish: vi.fn() };
     let ui = render(<Game {...props} />);
-    const choose = (i: number) => fireEvent.click(ui.container.querySelector(`[data-choice="${i}"]`)!);
+    const choose = (i: number) => {
+      fireEvent.click(ui.container.querySelector('[data-goto="' + i + '"]')!);
+      fireEvent.click(ui.container.querySelector(`[data-choice="${i}"]`)!);
+    };
     workshop.forEach(choose);
     ui.unmount();
     ui = render(<Game {...props} />);
@@ -91,4 +143,10 @@ describe("인생 급행열차", () => {
     expect(save.best).toBeGreaterThan(0);
     expect(props.onStart).toHaveBeenCalledTimes(2);
   });
+});
+
+it("같은 시절의 편지 세 개와 세 시절의 편지를 구별한다", () => {
+  expect(chapters([1, 1, 1, 2, 2])).toEqual([true, false, false]);
+  expect(chapters([1, 0, 0, 1, 0, 0, 0, 2, 3])).toEqual([true, true, true]);
+  expect(new Set(Array.from({ length: 13 }, (_, i) => postmark(i, 1))).size).toBe(13);
 });

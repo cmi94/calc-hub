@@ -9,7 +9,7 @@ export type StoryEvents = { onStart: () => void; onFinish: (score: number) => vo
 export function useStory<T extends { history: number[] }>(
   key: string,
   read: (value: string | null) => T,
-  proceed: (save: T, index: number) => T,
+  proceed: (save: T, index: number, stamp?: number) => T,
   ending: (save: T) => number | null,
   events: StoryEvents,
 ) {
@@ -17,6 +17,7 @@ export function useStory<T extends { history: number[] }>(
   const [ready, setReady] = useState(false);
   const [temporary, setTemporary] = useState(false);
   const current = useRef(save);
+  const started = useRef(false);
   const frame = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -30,6 +31,7 @@ export function useStory<T extends { history: number[] }>(
   }, [key, read]);
 
   function write(next: T) {
+    if (!next.history.length) started.current = false;
     current.current = next;
     setSave(next);
     try {
@@ -41,14 +43,19 @@ export function useStory<T extends { history: number[] }>(
     const node = frame.current;
     if (node && node.getBoundingClientRect().top < -90) node.scrollIntoView({ block: "start" });
   }
-  function select(index: number) {
+  function begin() {
+    if (!ready || started.current || current.current !== save || save.history.length) return;
+    started.current = true;
+    events.onStart();
+  }
+  function select(index: number, stamp?: number) {
     if (!ready || current.current !== save || ending(save) !== null) return;
-    const next = proceed(save, index);
+    const next = proceed(save, index, stamp);
     if (next === save) return;
+    begin();
     write(next);
-    if (!save.history.length) events.onStart();
     const score = ending(next);
     if (score !== null) events.onFinish(score);
   }
-  return { frame, save, ready, temporary, select, write };
+  return { frame, save, ready, temporary, select, write, begin };
 }

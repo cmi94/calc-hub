@@ -29,12 +29,12 @@ export const stops = [
   },
 ] as const;
 export const menus = [
-  { name: "팥", cost: 300, extra: 0 },
-  { name: "슈크림", cost: 400, extra: 250 },
-  { name: "고구마", cost: 450, extra: 350 },
-  { name: "치즈", cost: 550, extra: 550 },
+  { name: "팥", extra: 0 },
+  { name: "슈크림", extra: 250 },
+  { name: "고구마", extra: 350 },
+  { name: "치즈", extra: 550 },
 ] as const;
-export const prices = [800, 1000, 1200];
+export const prices = [800, 1000, 1200, 1400, 1600];
 export const guests = ["나래", "진우", "소라", "보리"];
 export const weather = ["첫눈", "학교 축제", "찬바람", "겨울 야시장"];
 export const upgrades = [
@@ -46,6 +46,10 @@ export const upgrades = [
 export type Shop = {
   level: number;
   day: number;
+  tier?: number;
+  fame?: number;
+  badges?: number;
+  punches?: number;
   cash: number;
   tools: number[];
   best: number;
@@ -73,6 +77,10 @@ export function validShop(s: Shop) {
     !!s &&
     [s.day, s.level, s.best, s.total, s.cash].every(ok) &&
     s.day > 0 &&
+    (s.badges === undefined || ok(s.badges)) &&
+    (s.punches === undefined || (ok(s.punches) && s.punches <= 3)) &&
+    (s.tier === undefined || (ok(s.tier) && s.tier < prices.length)) &&
+    (s.fame === undefined || (ok(s.fame) && s.fame <= 4)) &&
     s.level < 4 &&
     typeof s.star === "boolean" &&
     (!s.star || s.stamp) &&
@@ -98,25 +106,70 @@ export function buy(shop: Shop, index: number): Shop {
     ? shop
     : { ...shop, cash: shop.cash - item.price, tools: [...shop.tools, index] };
 }
-export type Order = { who: number; menu: number; count: number };
-export const ordersFor = (s: Shop, tier: number): Order[] =>
-  Array.from({ length: stops[s.level].guest }, (_, i) => {
-    const day = s.day - 1;
-    const menu = s.level === 0 ? 0 : (day + i + s.level) % (s.level + 1);
-    const base = [2, 3, 2, 4, 3, 4, 4][i];
-    return {
-      who: (i + day) % 4,
-      menu,
-      count: Math.max(
+// Supplies are generated from the day, never from a player's selling price.
+// Shared flour shortages hit the whole menu. Harvests and dairy shocks move fillings separately.
+const deliveries = [
+  ["첫 납품이 왔어요. 햇팥이 달아요", 150, 150, 250, 300, 400],
+  ["눈길에 팥 트럭이 늦었어요", 190, 410, 220, 290, 440],
+  ["고구마 풍년! 상자째 풀렸어요", 140, 110, 235, 140, 365],
+  ["야시장에 밀가루가 동났어요", 360, 330, 280, 260, 500],
+  ["이웃 농가에서 햇팥이 왔어요", 130, 90, 290, 275, 420],
+  ["목장 발주가 밀려 유제품이 귀해요", 170, 180, 540, 300, 610],
+  ["폭설로 반죽도 팥도 귀해요", 410, 440, 320, 300, 400],
+  ["막차에 밀가루 자루가 실려 왔어요", 105, 140, 215, 255, 330],
+] as const;
+export function market(day: number) {
+  const round = Math.floor((day - 1) / deliveries.length);
+  // Stable on reload and when switching screens. Change the sequence in later weeks.
+  const shipment = deliveries[(day - 1 + round * 3) % deliveries.length];
+  const flour = shipment[1] + (round % 4) * 10;
+  const costs = menus.map((_, i) => flour + Number(shipment[2 + i]));
+  return { headline: shipment[0], flour, costs };
+}
+export type Order = {
+  ticket: number;
+  who: number;
+  menu: number;
+  count: number;
+  tier: number;
+  budget: number;
+};
+export function passers(shop: Shop) {
+  const crowd = [0, 1, 0, 1][(shop.day - 1) % 4];
+  return stops[shop.level].guest + 1 + crowd + Number((shop.fame ?? 0) >= 2);
+}
+export function ordersFor(s: Shop, tier: number): Order[] {
+  const day = s.day - 1;
+  const orders: Order[] = [];
+  for (let ticket = 0; ticket < passers(s); ticket++) {
+    const who = (ticket + day) % 4;
+    const menu = (ticket + day + s.level) % (s.level + 1);
+    const regular = Math.min(120, s.regulars[who] * 20);
+    // One loyal customer always stops for the first order. The rest compare the sign
+    // with their own budget, today's weather and the extra charge for their filling.
+    const base = [1650, 1420, 1200, 1000, 900, 1210, 1090, 1040, 1370, 1120][ticket];
+    const budget =
+      base +
+      menus[menu].extra +
+      regular +
+      [0, 40, -50, 100][day % 4] +
+      (day === 0 ? 0 : (((day * 13 + ticket * 7) % 5) - 2) * 20);
+    if (ticket !== 0 && price(tier, menu) > budget) continue;
+    const basket = [2, 3, 2, 4, 3, 4, 3, 2, 3, 4][ticket];
+    const count = Math.min(
+      4,
+      Math.max(
         1,
-        base +
-          1 -
-          tier +
-          +((day % 4 === 1 || day % 4 === 3) && i % 2 === 0) +
-          +(i > 0 && (day * 3 + i) % 5 === 0),
+        basket +
+          Number(tier === 0) -
+          Number(tier >= 3) +
+          Number((day % 4 === 1 || day % 4 === 3) && ticket % 2 === 0),
       ),
-    };
-  });
+    );
+    orders.push({ ticket, who, menu, count, tier, budget });
+  }
+  return orders;
+}
 export type Cake = { menu: number; start: number; back: boolean };
 export type Phase = "empty" | "front" | "flip" | "back" | "ready" | "burn";
 export type Shift = {
@@ -124,6 +177,7 @@ export type Shift = {
   tier: number;
   festival: boolean;
   orders: Order[];
+  supply: ReturnType<typeof market>;
   slot: (Cake | null)[];
   elapsed: number;
   period: number;
@@ -151,6 +205,7 @@ export function shift(shop: Shop, tier: number, festival = false): Shift {
     tier,
     festival: shop.stamp && festival,
     orders,
+    supply: market(shop.day),
     slot: Array(shop.tools.includes(2) ? 4 : 3).fill(null),
     elapsed: 0,
     period: 5200,
@@ -174,10 +229,14 @@ export const indexOfGuest = (s: Shift) => Math.min(s.orders.length - 1, Math.flo
 export const duration = (s: Shift) => s.orders.length * s.period;
 export const need = (s: Shift, i = indexOfGuest(s)) => s.orders[i].count - s.served[i];
 export const net = (s: Shift) => s.gross + s.tips - s.cost;
+// The first festival ribbon earns the brass heat guard. Future seasons keep the perk.
+function cookTime(s: Shift) {
+  return (s.shop.tools.includes(0) ? 690 : 920) - ((s.shop.badges ?? 0) > 0 ? 70 : 0);
+}
 export function phase(s: Shift, i: number): { name: Phase; fill: number } {
   const cake = s.slot[i];
   if (!cake) return { name: "empty", fill: 0 };
-  const cook = s.shop.tools.includes(0) ? 690 : 920;
+  const cook = cookTime(s);
   const age = s.elapsed - cake.start;
   const out = s.shop.tools.includes(1) ? 3450 : 1950;
   if (age < cook) return { name: cake.back ? "back" : "front", fill: age / cook };
@@ -188,6 +247,30 @@ function say(s: Shift, message: string) {
   s.hint = message;
   s.until = s.elapsed + 850;
 }
+// Keep the price promised to the person at the grill. Only people who have
+// not ordered yet react to an edited sign. All money already spent stays spent.
+export function changeSign(s: Shift, tier: number) {
+  if (s.closed || !Number.isInteger(tier) || tier < 0 || tier >= prices.length || tier === s.tier) return;
+  const i = indexOfGuest(s);
+  const current = s.orders[i];
+  const previous = s.orders.length;
+  const future = ordersFor(s.shop, tier).filter((o) => o.ticket > current.ticket);
+  s.orders = s.orders.slice(0, i + 1).concat(future);
+  s.served = s.served.slice(0, i + 1).concat(future.map(() => 0));
+  s.gifts = s.gifts.slice(0, i + 1).concat(future.map(() => -1));
+  s.tier = tier;
+  if (!s.festival && !need(s) && future.length) s.selected = future[0].menu;
+  const change = s.orders.length - previous;
+  say(
+    s,
+    change < 0
+      ? Math.abs(change) + "팀이 가격을 보고 지나갔어요"
+      : change > 0
+        ? change + "팀이 줄에 더 섰어요!"
+        : "지금 손님은 원래 가격으로 받아요",
+  );
+  s.until = s.elapsed + 1750;
+}
 export function tick(s: Shift, delta: number) {
   if (s.closed) return;
   const was = indexOfGuest(s);
@@ -197,7 +280,7 @@ export function tick(s: Shift, delta: number) {
     s.until = 0;
   }
   if (s.shop.tools.includes(3)) {
-    const speed = s.shop.tools.includes(0) ? 690 : 920;
+    const speed = cookTime(s);
     for (const c of s.slot)
       if (c && !c.back && s.elapsed >= c.start + speed) {
         c.start += speed;
@@ -214,7 +297,7 @@ export function tap(s: Shift, i: number) {
   const cake = s.slot[i];
   if (!cake) {
     s.slot[i] = { menu: s.selected, start: s.elapsed, back: false };
-    s.cost += menus[s.selected].cost;
+    s.cost += s.supply.costs[s.selected];
     s.made++;
     s.until = 0;
     return "pour";
@@ -246,7 +329,7 @@ export function tap(s: Shift, i: number) {
     say(s, "주문 밖의 빵은 200원에 팔았어요");
     return "discount";
   }
-  const pay = price(s.tier, cake.menu);
+  const pay = price(order.tier, cake.menu);
   s.slot[i] = null;
   s.gross += pay;
   s.sold++;
@@ -347,9 +430,66 @@ export function gift(s: Shift, choice: string) {
   s.gifts[i] = +(choice === q.right);
   return choice === q.right;
 }
+// Move the line immediately when the customer is done. Never burn items by advancing time invisibly.
+export function callNext(s: Shift) {
+  if (s.closed || need(s) > 0 || s.slot.some(Boolean)) return false;
+  tick(s, s.period - (s.elapsed % s.period));
+  return true;
+}
+export function challenge(s: Shift) {
+  const night = (s.shop.day - 1) % 4;
+  const season = 1 + Math.floor((s.shop.day - 1) / 4);
+  const hard = Math.min(2, Math.floor((s.shop.badges ?? 0) / 2));
+  const tasks = [
+    { title: "첫눈 배달", what: "주문을 다 채운 팀", target: 3 + hard, done: s.perfect },
+    { title: "축제 간식차", what: "제값에 판 붕어빵", target: 10 + 2 * hard, done: s.sold },
+    {
+      title: "찬바람 단골전",
+      what: "서로 다른 단골 접대",
+      target: 3 + Math.min(1, hard),
+      done: new Set(s.orders.filter((_, i) => !need(s, i)).map((o) => o.who)).size,
+    },
+    {
+      title: "야시장 결승",
+      what: "할인·폐기 없이 완판한 팀",
+      target: 4 + hard,
+      done: s.burns || s.late || (s.closed && s.made !== s.sold) ? 0 : s.perfect,
+    },
+  ];
+  const task = tasks[night];
+  // Alternate the contract after the first four nights: a flawless run and a tasting tour.
+  if (season % 2 === 0 && night === 0) {
+    let chain = 0,
+      best = 0;
+    for (let i = 0; i < s.orders.length; i++) {
+      chain = need(s, i) === 0 ? chain + 1 : 0;
+      best = Math.max(best, chain);
+    }
+    Object.assign(task, { title: "한 줄 배달", what: "연속 완판 기록", done: best });
+  }
+  const tasting = season % 2 === 0 && night === 2 && s.shop.level >= 1;
+  if (tasting)
+    Object.assign(task, {
+      title: "골목 시식회",
+      what: "완판한 맛",
+      target: s.shop.level + 1,
+      done: new Set(s.orders.filter((_, i) => !need(s, i)).map((o) => o.menu)).size,
+    });
+  const maximum = [
+    s.orders.length,
+    sum(s.orders.map((o) => o.count)),
+    new Set(s.orders.map((o) => (tasting ? o.menu : o.who))).size,
+    s.orders.length,
+  ][night];
+  const pass = task.done >= task.target;
+  const punches = (s.shop.punches ?? 0) + Number(pass);
+  const win = night === 3 && punches >= 3;
+  return { ...task, maximum, season, night, pass, win, punches, prize: (pass ? 700 : 0) + (win ? 2500 : 0) };
+}
 export function settle(s: Shift): Shop {
   if (!s.closed) throw new Error("아직 마감 전입니다.");
   const p = s.shop;
+  const mission = challenge(s);
   const regulars = p.regulars.slice();
   s.orders.forEach((o, i) => {
     if (need(s, i) === 0) regulars[o.who]++;
@@ -361,12 +501,24 @@ export function settle(s: Shift): Shop {
   return {
     ...p,
     memories,
+    tier: s.tier,
+    badges: (p.badges ?? 0) + Number(mission.win),
+    punches: mission.night === 3 ? 0 : mission.punches,
+    fame: Math.max(
+      0,
+      Math.min(
+        4,
+        (p.fame ?? 0) + (s.perfect >= stops[p.level].guest ? 1 : s.perfect * 2 < s.orders.length ? -1 : 0),
+      ),
+    ),
     day: p.day + 1,
-    cash: Math.max(0, p.cash + net(s)),
+    cash: Math.max(0, p.cash + net(s) + mission.prize),
     total: p.total + s.sold,
     best: Math.max(p.best, net(s)),
     regulars,
-    star: p.star || (s.festival && s.perfect === s.orders.length && !s.late && s.made === s.sold),
+    star:
+      p.star ||
+      (s.festival && s.perfect >= 7 && s.perfect === s.orders.length && !s.late && s.made === s.sold),
     stamp: p.stamp || (p.level === 3 && s.perfect >= 5),
   };
 }
@@ -375,7 +527,7 @@ export function goal(shop: Shop) {
     left = stops[shop.level].goal - shop.cash;
   if (!next) {
     if (!shop.stamp) return "하루 5팀 완판으로 단골 명점 되기";
-    if (!shop.star) return "별빛 야시장 · 할인과 폐기 없이 7팀 완판";
+    if (!shop.star) return "별빛 야시장 · 7팀 이상 전원 완판 · 할인·폐기 없이";
     if (sum(shop.memories) < 12) return "단골의 사연 모으기 · " + sum(shop.memories) + "/12";
     return "겨울 이야기 완성 · 하루 최고 순익에 도전";
   }

@@ -27,6 +27,38 @@ function digest(paths) {
   }
   return hash.digest("hex");
 }
+const evidence = ["benchmark.md", "steam-100.md", "board-100.md", "board-tags.json", "qa.md"].map(
+  (file) => root + "/" + file,
+);
+function checkBenchmarks() {
+  const tags = JSON.parse(readFileSync(root + "/board-tags.json", "utf8"));
+  for (const [filename, pattern] of [
+    ["steam-100.md", /store\.steampowered\.com\/app\/(\d+)\//],
+    ["board-100.md", /boardgamegeek\.com\/boardgame\/(\d+)\)/],
+  ]) {
+    const rows = readFileSync(root + "/" + filename, "utf8")
+      .split(/\r?\n/)
+      .filter((r) => /^\| \d+ \|/.test(r));
+    const ids = rows.map((r) => {
+      const id = r.match(pattern)?.[1];
+      assert.ok(id, filename + " 작품 출처 누락");
+      if (filename === "steam-100.md") {
+        assert.ok(
+          r.includes("steamcommunity.com/app/" + id + "/reviews/") && /\d시간\]/.test(r),
+          "리뷰 시간 누락 " + id,
+        );
+      } else {
+        assert.ok(tags[id]?.length && /\d분 \|/.test(r), "한 판 시간 또는 규칙 누락 " + id);
+      }
+      assert.match(r, / \| (붕어빵|직장|내 집|딜러|치킨|연애|인생) \|$/, "적용 대상 누락");
+      return id;
+    });
+    assert.equal(ids.length, 100, filename + " 사례 수 확인");
+    assert.equal(new Set(ids).size, 100, filename + " 중복 작품");
+  }
+  assert.equal(Object.keys(tags).length, 100, "보드게임 태그 수 확인");
+}
+checkBenchmarks();
 const common = [
   "src/app/games",
   "scripts/qa-arcade.mjs",
@@ -44,6 +76,7 @@ for (const [group, games] of Object.entries(groups)) {
   hashes[group] = {
     game: digest(paths),
     notes: digest([
+      ...evidence,
       root + "/" + group + ".md",
       root + "/" + group + "-text.md",
       ...(group === "bun" ? [root + "/bun-sources.md"] : []),

@@ -427,3 +427,11 @@
     font-size: 22px;
   }
 }
+.task{padding:7px 4%;display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;font-weight:800;color:#244646;font-size:13px;background:#ffdf93;}
+.nav{padding:10px 4%;font-size:14px;line-height:1.5;word-break:keep-all;background:#19494a;color:#fffbea;font-weight:700;}
+.nav b {display:block;color:#ffda85;font-size:13px;margin-top:5px;}
+.scene [data-stage]{cursor:pointer}
+.routeHelp{font-size:13px;margin:7px 0;color:#476156}
+.choices button:enabled {background:#ffde88;border:2px solid #205953;}
+.door{display:inline-grid;place-items:center;min-width:28px;height:28px;border-radius:50%;background:#23474b;color:#fff4b2;font-weight:900;}
+.choices button:disabled{opacity:1;color:#52605a;}

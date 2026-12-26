@@ -13,28 +13,28 @@ const widths = [320, 360, 390, 412, 768, 920, 1280, 320, 375, 920];
 // 8 adds a room, 9 visits the cat. No state is injected into the games.
 const paths = {
   career: [
-    ["첫 출근 · 발명 수첩", "0001211221", "사장님의 첫 출근", 606],
-    ["고객 관계 · 단골 장부", "1001202201", "사장님의 첫 출근", 607],
-    ["유연 근무 · 시차 출근", "2001201201", "사장님의 첫 출근", 602],
-    ["휴식만 선택", "222222222222", "팀장", 385],
-    ["첫 특별 업무", "201320121201", "임원", 511],
-    ["협업 편중", "112201211202", "과장", 281],
-    ["개발 편중", "202020202020", "과장", 272],
-    ["직급별 프로젝트 네 번", "01033332", "사장님의 첫 출근", 596],
-    ["과로 뒤 회복", "0001231332", "사장님의 첫 출근", 603],
-    ["단기 경영 승계", "001333123", "사장님의 첫 출근", 606],
+    ["첫 출근 · 발명 수첩", "0001211221", "사장님의 첫 출근", 673],
+    ["고객 관계 · 단골 장부", "1001202201", "사장님의 첫 출근", 700],
+    ["유연 근무 · 시차 출근", "2001201201", "사장님의 첫 출근", 671],
+    ["휴식만 선택", "222222222222", "팀장", 487],
+    ["첫 특별 업무", "201320121201", "임원", 584],
+    ["협업 편중", "112201211202", "과장", 386],
+    ["개발 편중", "202020202020", "과장", 332],
+    ["직급별 프로젝트 네 번", "01033332", "사장님의 첫 출근", 671],
+    ["과로 뒤 회복", "0001231332", "사장님의 첫 출근", 637],
+    ["단기 경영 승계", "001333123", "사장님의 첫 출근", 692],
   ],
   home: [
-    ["세 공간 완성 후 독서회 네 번", "A018485486465646", "드디어, 우리 동네", 377],
-    ["공원 연립 매수", "110B100110100", "드디어, 우리 동네", 253],
-    ["역 앞 복층 매수", "110100C010100", "드디어, 우리 동네", 237],
-    ["월세 유지", "000000000000", "조금 더 살기로", 101],
-    ["원금 추가 상환", "A110303010010", "드디어, 우리 동네", 261],
-    ["자격증과 현금 50%", "222000D100000", "드디어, 우리 동네", 242],
-    ["단추와 동거", "A909090909090000000", "단추의 이름표", 248],
-    ["현금 소진 조기 종료", "A3", "생활비가 모자라", 56],
-    ["계절마다 이웃 만남", "007007007007", "조금 더 살기로", 110],
-    ["알바 과로", "A000000000011", "여유 2", 130],
+    ["세 공간 완성 후 독서회 네 번", "A018485486465646", "드디어, 우리 동네", 474],
+    ["공원 연립 매수", "110B100110100", "드디어, 우리 동네", 342],
+    ["역 앞 복층 매수", "110100C010100", "드디어, 우리 동네", 323],
+    ["월세 유지", "000000000000", "조금 더 살기로", 190],
+    ["원금 추가 상환", "A110303010010", "드디어, 우리 동네", 347],
+    ["자격증과 현금 50%", "222000D100000", "드디어, 우리 동네", 327],
+    ["단추와 동거", "A909090909090000000", "단추의 이름표", 331],
+    ["현금 소진 조기 종료", "A3", "생활비가 모자라", 59],
+    ["계절마다 이웃 만남", "007007007007", "조금 더 살기로", 196],
+    ["알바 과로", "A000000000011", "여유 2", 212],
   ],
 };
 const towns = { A: "언덕 주택", B: "공원 연립", C: "역 앞 복층", D: "언덕 주택" };
@@ -72,7 +72,7 @@ async function scenario(browser, name, index) {
               route.request().resourceType() === "stylesheet" ? "text/css" : "application/javascript",
           }),
     );
-    page.setDefaultTimeout(5000);
+    page.setDefaultTimeout(12000);
     await page.goto(new URL(name, base).href, { waitUntil: "domcontentloaded" });
     const game = page.locator('[data-game="' + name + '"]');
     const click = (button) => (width < 500 ? button.tap() : button.click());
@@ -86,7 +86,69 @@ async function scenario(browser, name, index) {
       );
       assert.ok(ok, name + " " + width + "px 가로 넘침");
     };
-    await game.locator('[data-action="0"]:enabled').waitFor();
+    const stage = game.locator('[data-ready="true"] canvas');
+    const work = game.locator("[data-work]");
+    const attr = async (name) => await work.getAttribute("data-" + name);
+    const point = async (x, y, w, h) => {
+      const b = await stage.boundingBox();
+      return { x: (x * b.width) / w, y: (y * b.height) / h };
+    };
+    const interact = async (position) => (width < 500 ? stage.tap({ position }) : stage.click({ position }));
+    async function operate() {
+      await stage.waitFor();
+      assert.ok(await action(0).isDisabled(), "버튼만으로 진행하면 안 됨");
+      await stage.evaluate((c) => c.scrollIntoView({ block: "center", behavior: "instant" }));
+      await stage.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
+      if (name === "career") {
+        if (index === 6 || index === 8) {
+          await stage.focus();
+          await page.keyboard.press("ArrowUp");
+          await game.locator('[data-cell="2"]').waitFor();
+        }
+        for (let steps = 0; steps < 8 && (await attr("work")) === "work"; steps++) {
+          const helper = await attr("help");
+          const cell = Number(index % 2 === 1 && helper !== null ? helper : await attr("next"));
+          const before = await attr("step");
+          await interact(await point((cell % 5) * 100 + 50, 140 + 104 * Math.floor(cell / 5), 500, 400));
+          await game.locator('[data-step]:not([data-step="' + before + '"])').waitFor();
+        }
+      } else {
+        for (let turn = 0; turn < 2 && (await attr("work")) === "work"; turn++) {
+          const leak = Number(await attr("leak"));
+          const goals = (await attr("goal")).split(",").map(Number);
+          const board = (await attr("room")).split(",").map(Number);
+          const tray = (await attr("tray")).split(",").map(Number);
+          const cell = leak >= 0 ? leak : index === 7 ? board.indexOf(-1) : goals[index % goals.length];
+          const asked = await work.locator("b").innerText();
+          const names = ["소파", "스탠드", "화분", "공구", "재봉틀", "감귤나무", "책장", "그림판"];
+          const pick =
+            leak >= 0 ? 0 : index === 7 ? 1 : tray.findIndex((item) => asked.includes(names[item]));
+          assert.ok(pick >= 0, "요청 가구 없음");
+          const p = await point(((pick + 0.5) * 480) / tray.length, 466, 480, 520);
+          const q = await point((cell % 4) * 120 + 60, 115 + 86 * Math.floor(cell / 4), 480, 520);
+          if (index === 2 || index === 5) {
+            await stage.focus();
+            await page.keyboard.press(String(pick + 1));
+            await page.keyboard.press("Enter");
+          } else if (width >= 600) {
+            const b = await stage.boundingBox();
+            await page.mouse.move(b.x + p.x, b.y + p.y);
+            await page.mouse.down();
+            await page.mouse.move(b.x + q.x, b.y + q.y, { steps: 8 });
+            await page.mouse.up();
+          } else {
+            await interact(p);
+            await interact(q);
+          }
+          if (leak >= 0) await game.locator('[data-leak="-1"]').waitFor();
+          else await game.locator('[data-work="ready"]').waitFor();
+        }
+      }
+      await game.locator('[data-work="ready"]').waitFor();
+    }
+    await stage.waitFor();
     await layout();
     const visited = new Set();
     for (let i = 0; i < path.length; i++) {
@@ -108,6 +170,7 @@ async function scenario(browser, name, index) {
         await click(game.locator("[data-cat]"));
         assert.ok(await game.locator("[data-cat]").isDisabled());
       } else {
+        await operate();
         if (index === 7 && name === "home" && code === "3")
           assert.match(await action(code).innerText(), /현금 소진/);
         if (index === 8 && name === "career" && i === 3) assert.ok(await action(0).isDisabled(), "체력 제한");
@@ -123,7 +186,7 @@ async function scenario(browser, name, index) {
       }
       if (i === 3 && (index === 3 || index === 9)) {
         await page.reload({ waitUntil: "domcontentloaded" });
-        await game.locator("[data-action]:enabled").first().waitFor();
+        await stage.waitFor();
         assert.equal(await game.innerText(), copy, "중간 저장 복원");
       }
       if (i % 3 === 0) await layout();
@@ -135,11 +198,17 @@ async function scenario(browser, name, index) {
     }
     const end = game.locator("[data-ending]");
     assert.ok((await end.innerText()).includes(ending), "결말 사유");
-    assert.match(await end.innerText(), new RegExp("점수\\s+" + score + "점"));
+    const actual = (await end.innerText()).match(/점수\s+(\d+)점/);
+    assert.ok(actual);
+    assert.equal(Number(actual[1]), score, "같은 조작 경로의 결산 점수");
     await layout();
     const replay = index % 2 ? "new" : "same";
     await click(game.locator('[data-replay="' + replay + '"]'));
     assert.equal(await end.count(), 0);
+    await stage.waitFor();
+    if (name === "career") assert.equal(await attr("help"), "5", "완주 후 신입 조달 해금");
+    else assert.ok((await attr("tray")).split(",").includes("7"), "완주 후 그림판 해금");
+    await operate();
     await click(action(0));
     await layout();
     assert.deepEqual(failures, []);
@@ -154,7 +223,7 @@ async function scenario(browser, name, index) {
       " → " +
       ending +
       " · " +
-      score +
+      actual[1] +
       "점 · 재도전 PASS"
     );
   } finally {
@@ -165,14 +234,20 @@ async function scenario(browser, name, index) {
 const browser = await chromium.launch();
 try {
   for (const index of widths.keys()) {
+    if (process.env.RUNS && !process.env.RUNS.split(",").includes(String(index + 1))) continue;
     const results = await Promise.allSettled(
-      Object.keys(paths).map((name) => scenario(browser, name, index)),
+      Object.keys(paths)
+        .filter((name) => !process.env.GAME || process.env.GAME === name)
+        .map((name) => scenario(browser, name, index)),
     );
     for (const [i, result] of results.entries()) {
       if (result.status === "fulfilled") console.log(result.value);
       else {
         process.exitCode = 1;
-        console.error(Object.keys(paths)[i] + " #" + (index + 1) + " FAIL", result.reason);
+        console.error(
+          (process.env.GAME || Object.keys(paths)[i]) + " #" + (index + 1) + " FAIL",
+          result.reason,
+        );
       }
     }
   }

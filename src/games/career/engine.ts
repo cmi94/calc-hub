@@ -188,6 +188,10 @@ const final: Problem = {
   ],
 };
 export type Career = {
+  finishes: number;
+  rush: number;
+  work: ReturnType<typeof startWork>;
+  stars: number;
   round: number;
   year: number;
   rank: number;
@@ -199,8 +203,12 @@ export type Career = {
   projectUsed: boolean;
   journal: string[];
 };
-function create(round: number): Career {
+function create(round: number, finishes = 0): Career {
   return {
+    finishes,
+    rush: 0,
+    work: startWork(),
+    stars: 0,
     round,
     year: 0,
     rank: 0,
@@ -265,7 +273,7 @@ export function options(s: Career) {
 function done(s: Career) {
   return s.year >= years || s.rank === jobs.length - 1;
 }
-function advance(s: Career, choice: number): Career {
+function annual(s: Career, choice: number): Career {
   const move = options(s)[choice];
   if (done(s) || !move || move.locked) return s;
   const skill = s.skill + move.skill;
@@ -274,6 +282,8 @@ function advance(s: Career, choice: number): Career {
   const rise = skill >= goal.skill && trust >= goal.trust;
   const rank = rise ? s.rank + 1 : s.rank;
   const note = rise ? " → " + jobs[rank].title + " 승진! " + offices[rank].name + " 발령" : "";
+  // Legacy years had no delivery. Replaying old choices must preserve their exact pay.
+  const delivered = order(s).target === -1;
   return {
     ...s,
     year: s.year + 1,
@@ -283,13 +293,133 @@ function advance(s: Career, choice: number): Career {
     stamina: s.stamina + move.stamina,
     perk: s.year === 0 ? choice : s.perk,
     projectUsed: !rise && (s.projectUsed || choice === 3),
-    income: s.income + jobs[s.rank].salary + move.bonus,
-    journal: [...s.journal, move.result + (move.bonus ? " 성과급 " + move.bonus + "만 원" : "") + note],
+    income: s.income + jobs[s.rank].salary + move.bonus + (delivered ? fee(s) : 0),
+    work: startWork(),
+    stars: s.stars + Number(delivered && perfect(s)),
+    rush: s.rush + Number(delivered && urgent(s).success),
+    journal: [
+      ...s.journal,
+      move.result +
+        (move.bonus ? " 성과급 " + move.bonus + "만 원" : "") +
+        note +
+        (delivered ? " · 납품 +" + fee(s) + "만" : ""),
+    ],
   };
 }
 
 function score(s: Career) {
-  return 100 * s.rank + Math.min(s.skill, s.trust) * 3 + s.stamina + Math.floor(s.income / 1000);
+  return (
+    100 * s.rank +
+    Math.min(s.skill, s.trust) * 3 +
+    s.stamina +
+    Math.floor(s.income / 1000) +
+    s.stars * 6 +
+    s.rush * 4
+  );
 }
 
-export const career = { key: "dagyesan.career.1", create, advance, done, score };
+export const career = {
+  key: "dagyesan.career.2",
+  legacyKey: "dagyesan.career.1",
+  restoreDecision: annual,
+  create,
+  advance,
+  done,
+  score,
+};
+function startWork() {
+  return { cell: 7, step: 0, steps: 0, errors: 0, helper: false, note: "" };
+}
+export const stationNames = ["종이", "인쇄", "배달", "진에게", "빨강", "파랑", "제본", "통관"];
+export const routes = [
+  "진에게 종이 조달 위임",
+  "두 색 잉크 맞추기",
+  "제본기 자동 인쇄",
+  "수출품 통관",
+  "첫 취임 연설",
+];
+export const gridDistance = (a: number, b: number) =>
+  Math.abs((a % 5) - (b % 5)) + Math.abs(Math.floor(a / 5) - Math.floor(b / 5));
+export function order(s: Career) {
+  const seed = s.year + (s.round - 1) * 3;
+  const positions = [0, 2, 4, 14, 12, 10];
+  const pick = (i: number) => positions[(seed * 5 + i) % 6];
+  const stations = [pick(0), pick(1), pick(3), 5, pick(2), pick(4), 9, pick(5)];
+  const count = [s.finishes > 0 ? 4 : 3, 4, 6, 7, 8, 8][s.rank];
+  const ink = 4 + (seed % 2);
+  const recipe = [
+    0,
+    ...(s.rank >= 2 ? [ink] : []),
+    1,
+    ...(s.rank >= 3 ? [6] : []),
+    ...(s.rank >= 4 ? [7] : []),
+    2,
+  ];
+  const target = recipe[s.work.step] ?? -1;
+  const stationsUsed = stations.slice(0, count);
+  const shortest = (tasks: number[]) =>
+    tasks.reduce((total, task, i) => total + gridDistance(i ? stations[tasks[i - 1]] : 7, stations[task]), 0);
+  const direct = recipe.slice();
+  if (s.rank >= 3) direct.splice(direct.indexOf(1), 1);
+  const limit =
+    Math.min(shortest(direct), count > 3 ? shortest([3, ...direct.slice(1)]) : Infinity) +
+    2 +
+    Number(s.finishes >= 2);
+  const title = ["모눈 수첩", "입학 카드", "비밀 일기장", "필사 노트", "소풍 초대장", "기차 여행 지도"][
+    seed % 6
+  ];
+  return { stations: stationsUsed, recipe, target, limit, title };
+}
+export function perfect(s: Career) {
+  return s.work.errors === 0 && s.work.steps <= order(s).limit;
+}
+export function urgent(s: Career) {
+  const kind = (s.year + s.round + s.finishes - 1) % 3;
+  const eligible = s.rank > 0 || s.finishes > 0;
+  const mode = kind === 2 && !eligible ? 0 : kind;
+  const { limit } = order(s);
+  const label = ["직접 종이 챙기고 실수 없이", limit - 1 + "칸 안에 배달", "진과 함께 완성"][mode];
+  const success = s.work.errors === 0 && [!s.work.helper, s.work.steps < limit, s.work.helper][mode];
+  return { label, success };
+}
+export function fee(s: Career) {
+  return (perfect(s) ? 120 : 40) * (s.rank + 1) + (s.work.helper ? 30 : 0) + (urgent(s).success ? 80 : 0);
+}
+function advance(s: Career, action: number): Career {
+  if (done(s) || !Number.isInteger(action)) return s;
+  const { stations, target } = order(s);
+  if (target === -1) return annual(s, action);
+  const cell = action - 100;
+  const work = s.work;
+  if (cell < 0 || cell >= 15 || cell === work.cell) return s;
+  const id = stations.indexOf(cell);
+  const next = { ...work, cell, steps: work.steps + gridDistance(work.cell, cell), note: "" };
+  if (id === target) {
+    next.step++;
+    next.note = [
+      "사각사각, 종이를 챙겼어요.",
+      "철컥! 인쇄 끝.",
+      "배달 성공!",
+      "",
+      "빨강 잉크를 채웠어요.",
+      "파랑 잉크를 채웠어요.",
+      "실로 단단히 묶었어요.",
+      "통관 도장, 쾅!",
+    ][id];
+  } else if (id === 3 && target === 0) {
+    next.step++;
+    next.helper = true;
+    next.note = "진이 종이를 날라 줬어요. 협업 수당 +30만!";
+  } else if (id === 6 && target === 1) {
+    next.step += 2;
+    next.note = "봉 기사가 인쇄와 제본을 한 번에 끝냈어요!";
+  } else if (id >= 0) {
+    next.errors++;
+    next.note =
+      (id === 2 ? "빈손으로 배달할 수 없어요." : "여긴 다음에 들러요.") +
+      " 먼저 " +
+      stationNames[target] +
+      "!";
+  }
+  return { ...s, work: next };
+}

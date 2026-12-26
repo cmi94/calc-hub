@@ -11,6 +11,7 @@ export const gear = [
   { name: "쌍둥이 튀김기", price: 110, detail: "하루 조리량 8마리 추가" },
   { name: "보온 배달함", price: 72, detail: "남는 닭 최대 6마리 배달 · 마리당 4천원 할인" },
   { name: "시장 직거래", price: 93, detail: "모든 메뉴의 마리당 원가 1천원 절약" },
+  { name: "주방 보조 솔", price: 79, detail: "노릇한 시간 연장 · 이탈 1명 방지 · 포장 1개 대신 담기" },
 ];
 const streets = [
   ["동네 축구 결승", "조기축구회", 4, 0, "경기가 시작되기 전에 가져가도 되죠?"],
@@ -62,6 +63,9 @@ export interface Ticket {
   batch: number;
 }
 interface Receipt {
+  packing?: { errors: number; extra: number };
+  stamp?: boolean;
+  quest?: string;
   recipe: string;
   sold: number;
   waste: number;
@@ -76,23 +80,54 @@ interface Receipt {
 }
 export interface State {
   seed: number;
+  tours?: number;
+  medals?: number;
   cash: number;
   gear: number[];
   fans: number;
   log: Receipt[];
   ticket: Ticket | null;
   crisp: Crisp | null;
+  pack?: { route: "delivery" | "club"; step: number; errors: number };
+  handoff?: { errors: number; lost: number };
   phase: "market" | "sale" | "receipt" | "end";
 }
 export function start(seed: number): State {
   return { seed, cash: initial, gear: [], fans: 0, log: [], ticket: null, crisp: null, phase: "market" };
 }
 
+export const challenges = [
+  "노릇할 때 건져 팁 받기",
+  "단체 예약 성사",
+  "남김없이 다 팔기",
+  "조리부터 마감까지 매장 손님 모두 응대",
+  "인기 메뉴를 기본가보다 비싸게 팔기",
+];
+export const challenge = (s: State) => (s.seed + (s.tours ?? 0) + s.log.length * 3) % challenges.length;
+export const stamps = (s: State) => s.log.filter((e) => e.stamp).length;
+export const awarded = (s: State) => (s.medals ?? 0) + stamps(s);
+export function carry(fresh: State, finished: State): State {
+  return { ...fresh, tours: (finished.tours ?? 0) + 1, medals: awarded(finished) };
+}
 export const sold = (s: State) => s.log.reduce((n, day) => n + day.sold, 0);
 export const tier = (s: State) => (sold(s) >= 76 ? 2 : sold(s) >= 24 ? 1 : 0);
-export const capacity = (s: State) => 14 + 5 * tier(s) + (s.gear.includes(0) ? 8 : 0);
+export const capacity = (s: State) =>
+  14 + 5 * tier(s) + ((s.medals ?? 0) >= 5 ? 2 : 0) + (s.gear.includes(0) ? 8 : 0);
 export const venue = (level: number) => ["시장 포장마차", "골목 치킨집", "역전 직영점"][level];
-export const unitCost = (s: State, recipe: number) => recipes[recipe].cost - Number(s.gear.includes(2));
+export const marketShift = (s: State) => [0, 1, 0, -1, 1, -1][(s.seed + s.log.length) % 6];
+export const unitCost = (s: State, recipe: number) =>
+  recipes[recipe].cost + marketShift(s) - Number(s.gear.includes(2));
+export function kitchenSteps(s: State) {
+  return [
+    "raw",
+    "fry",
+    ...(s.ticket?.recipe === 1 ? ["chili"] : s.ticket?.recipe === 2 ? ["garlic"] : []),
+    ...(tier(s) === 2 ? ["stamp"] : []),
+    "serve",
+  ] as const;
+}
+export const loseGuests = (s: State, errors: number, crisp: Crisp) =>
+  Math.min(3, Math.max(0, errors + Number(crisp === "dark") - Number(s.gear.includes(3))));
 export const rent = (s: State) => 32 + tier(s) * 12;
 export const maxOrder = (s: State, recipe: number) =>
   Math.max(0, Math.min(capacity(s), Math.floor((s.cash - rent(s)) / unitCost(s, recipe))));
@@ -125,16 +160,25 @@ function surprise(s: State, salt: number) {
   return value - Math.floor(value);
 }
 export function rush(s: State, t: Ticket) {
-  const regulars = estimate(s, t.recipe, t.price) + Math.floor(surprise(s, 1) * 7) - 3;
+  const arrivals = estimate(s, t.recipe, t.price) + Math.floor(surprise(s, 1) * 7) - 3;
+  const regulars = Math.max(1, arrivals - (s.handoff?.lost ?? 0));
   const requested = Math.min(t.batch, 3 + tier(s) * 2 + Math.floor(surprise(s, 2) * 5));
   const clubPrice = recipes[t.recipe].extra + 13 + Math.floor(surprise(s, 3) * 8);
   return { regulars, requested, clubPrice, delivery: Math.min(6, Math.max(0, t.batch - regulars)) };
 }
 
+export const sides = ["치킨무", "탄산", "소스"];
+export function packingList(s: State, route: "delivery" | "club") {
+  const offset = s.seed + s.log.length * 5 + (route === "delivery" ? 1 : 0);
+  return Array.from({ length: 2 + tier(s) }, (_, i) => (offset + i * ((offset % 2) + 1)) % 3);
+}
+export const packingTip = (quantity: number, errors: number) => quantity * (1 - Math.min(errors, 2));
 export type Action =
+  | { kind: "pack"; item: number }
+  | { kind: "cancel" }
   | { kind: "open"; ticket: Ticket }
   | { kind: "serve"; route: Route }
-  | { kind: "scoop"; position: number }
+  | { kind: "handoff"; position: number; errors: number }
   | { kind: "next" }
   | { kind: "upgrade"; i: number }
   | { kind: "relief" };
@@ -148,6 +192,8 @@ function settle(s: State, receipt: Receipt): State {
     fans: Math.min(7, Math.max(0, s.fans + receipt.fans)),
     ticket: null,
     crisp: null,
+    handoff: undefined,
+    pack: undefined,
     phase: log.length === nights ? "end" : "receipt",
   };
 }
@@ -189,21 +235,46 @@ export function advance(s: State, a: Action): State {
     return { ...s, ticket: { ...t }, phase: "sale" };
   }
   if (s.phase !== "sale" || !s.ticket) return s;
-  if (a.kind === "scoop") {
-    if (s.crisp !== null || !Number.isFinite(a.position) || a.position < 0 || a.position > 1) return s;
-    return { ...s, crisp: colorAt(a.position) };
+  if (a.kind === "handoff") {
+    if (
+      s.handoff ||
+      !Number.isFinite(a.position) ||
+      a.position < 0 ||
+      a.position > 1 ||
+      !Number.isSafeInteger(a.errors) ||
+      a.errors < 0
+    )
+      return s;
+    const crisp = colorAt(a.position);
+    const lost = Math.min(rush(s, s.ticket).regulars - 1, loseGuests(s, a.errors, crisp));
+    return { ...s, crisp, handoff: { errors: a.errors, lost } };
   }
-  if (a.kind !== "serve") return s;
+  if (!s.handoff || !s.crisp) return s;
   const t = s.ticket;
   const { regulars, requested, clubPrice, delivery } = rush(s, t);
-  if (a.route === "delivery" && (!delivery || !s.gear.includes(1))) return s;
-  const takeout = a.route === "club" ? requested : 0;
+  const pack = s.pack;
+  if (pack) {
+    if (a.kind === "cancel" && pack.step === Number(s.gear.includes(3)) && !pack.errors)
+      return { ...s, pack: undefined };
+    if (a.kind !== "pack" || ![0, 1, 2].includes(a.item)) return s;
+    const order = packingList(s, pack.route);
+    if (order[pack.step] !== a.item) return { ...s, pack: { ...pack, errors: pack.errors + 1 } };
+    if (pack.step + 1 < order.length) return { ...s, pack: { ...pack, step: pack.step + 1 } };
+  } else {
+    if (a.kind !== "serve") return s;
+    if (a.route === "delivery" && (!delivery || !s.gear.includes(1))) return s;
+    if (a.route !== "regular")
+      return { ...s, pack: { route: a.route, step: Number(s.gear.includes(3)), errors: 0 } };
+  }
+  const takeout = pack?.route === "club" ? requested : 0;
   const local = Math.min(regulars, t.batch - takeout);
-  const bike = a.route === "delivery" ? delivery : 0;
+  const bike = pack?.route === "delivery" ? delivery : 0;
+  const packing = pack ? { errors: pack.errors, extra: packingTip(takeout + bike, pack.errors) } : undefined;
   const sold = takeout + local + bike,
-    missed = regulars - local,
+    missed = regulars - local + s.handoff.lost,
     waste = t.batch - sold;
-  const revenue = takeout * clubPrice + local * t.price + bike * (t.price - 4) + sold * tip(s);
+  const revenue =
+    takeout * clubPrice + local * t.price + bike * (t.price - 4) + sold * tip(s) + (packing?.extra ?? 0);
   const cost = t.batch * unitCost(s, t.recipe);
   const fans = missed > 4 ? -1 : missed <= 1 ? 1 : 0;
   const review =
@@ -226,7 +297,18 @@ export function advance(s: State, a: Action): State {
                   "입술은 매운데 손이 자꾸 가요.",
                   "마늘 한 조각도 안 남겼어요.",
                 ][t.recipe];
+  const mission = challenge(s);
+  const stamp = [
+    s.crisp === "gold",
+    takeout > 0,
+    waste === 0,
+    missed === 0,
+    t.recipe === event(s).preferred && t.price > priceList(t.recipe)[1],
+  ][mission];
   return settle(s, {
+    packing,
+    stamp,
+    quest: challenges[mission],
     recipe: recipes[t.recipe].name,
     sold,
     waste,
@@ -237,15 +319,16 @@ export function advance(s: State, a: Action): State {
     rent: rent(s),
     net: revenue - cost - rent(s),
     fans: Math.min(7, Math.max(0, s.fans + fans)) - s.fans,
-    review: s.log.at(-1)?.review === review
-      ? missed > 4
-        ? "또 빈손으로 돌아가네요. 다음엔 몇 시부터 줄을 서야 할까요?"
-        : bike
-          ? "오늘도 제일 따뜻한 조각부터 먹었어요. 배달 고마워요!"
-          : waste > 2
-            ? "옆 가게는 일찍 닫았는데 여기엔 아직 닭이 많네요."
-            : "어제 먹은 맛이 생각나서 오늘은 친구까지 데려왔어요."
-      : review,
+    review:
+      s.log.at(-1)?.review === review
+        ? missed > 4
+          ? "또 빈손으로 돌아가네요. 다음엔 몇 시부터 줄을 서야 할까요?"
+          : bike
+            ? "오늘도 제일 따뜻한 조각부터 먹었어요. 배달 고마워요!"
+            : waste > 2
+              ? "옆 가게는 일찍 닫았는데 여기엔 아직 닭이 많네요."
+              : "어제 먹은 맛이 생각나서 오늘은 친구까지 데려왔어요."
+        : review,
   });
 }
 
@@ -254,9 +337,29 @@ export function isState(s: State): boolean {
     !s ||
     !Number.isSafeInteger(s.seed) ||
     s.seed < 0 ||
+    ![s.tours ?? 0, s.medals ?? 0].every((v) => Number.isSafeInteger(v) && v >= 0) ||
     !Number.isSafeInteger(s.cash) ||
     s.cash < 0 ||
     (s.crisp !== null && (!["pale", "gold", "dark"].includes(s.crisp) || s.phase !== "sale")) ||
+    (s.handoff !== undefined &&
+      (!s.handoff ||
+        !s.crisp ||
+        !Number.isSafeInteger(s.handoff.errors) ||
+        s.handoff.errors < 0 ||
+        !Number.isSafeInteger(s.handoff.lost) ||
+        s.handoff.lost < 0 ||
+        s.handoff.lost > 3)) ||
+    (s.pack !== undefined &&
+      (!s.pack ||
+        !s.ticket ||
+        !s.handoff ||
+        !["club", "delivery"].includes(s.pack.route) ||
+        (s.pack.route === "delivery" && (!s.gear.includes(1) || !rush(s, s.ticket).delivery)) ||
+        !Number.isSafeInteger(s.pack.errors) ||
+        s.pack.errors < 0 ||
+        !Number.isInteger(s.pack.step) ||
+        s.pack.step < Number(s.gear.includes(3)) ||
+        s.pack.step >= packingList(s, s.pack.route).length)) ||
     !Number.isInteger(s.fans) ||
     s.fans < 0 ||
     s.fans > 7 ||

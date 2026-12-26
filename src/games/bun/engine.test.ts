@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   buy,
+  callNext,
+  market,
+  challenge,
+  changeSign,
+  passers,
+  price,
   duration,
   gift,
   indexOfGuest,
@@ -105,7 +111,7 @@ describe("막차 붕어빵", () => {
   });
   it("본점에서 하루 5팀을 모두 챙겨야 도장이 남는다", () => {
     for (const teams of [4, 5, 7]) {
-      const d = shift({ ...initial(), level: 3, tools: [0, 2, 3] }, 2);
+      const d = shift({ ...initial(), level: 3, tools: [0, 2, 3] }, 0);
       for (let i = 0; i < teams; i++) {
         expect(indexOfGuest(d)).toBe(i);
         const n = need(d);
@@ -119,4 +125,111 @@ describe("막차 붕어빵", () => {
       expect(settle(d).stamp).toBe(teams >= 5);
     }
   });
+});
+
+describe("도매시장과 겨울장", () => {
+  it("납품은 하루 동안 고정되고 영업일과 재료에 따라 달라진다", () => {
+    expect(market(1).costs[0]).toEqual(300);
+    expect(market(2).costs[0]).toEqual(600);
+    expect(market(2).costs[1]).toBeLessThan(market(2).costs[0]);
+    for (let day = 1; day <= 100; day++) {
+      const shop = { ...initial(), day, level: day % 4 };
+      const open = shift(shop, 0),
+        pricey = shift(shop, 4);
+      expect(open.supply).toEqual(pricey.supply);
+      expect(open.orders.length).toEqual(passers(shop));
+      expect(open.orders.length).toBeGreaterThan(pricey.orders.length);
+      expect(pricey.orders.length).toBeGreaterThanOrEqual(1);
+      tap(open, 0);
+      expect(open.cost).toEqual(market(day).costs[open.selected]);
+    }
+  });
+  it("간판은 새 주문에만 적용하고 반죽 비용과 기존 손님을 보존한다", () => {
+    const s = shift(initial(), 1);
+    expect([0, 1, 2, 3, 4].map((i) => ordersFor(s.shop, i).length)).toEqual([5, 4, 3, 2, 1]);
+    tap(s, 0);
+    tick(s, 920);
+    tap(s, 0);
+    changeSign(s, 4);
+    expect(s.orders).toHaveLength(1);
+    expect(s.cost).toBe(300);
+    tick(s, 920);
+    tap(s, 0);
+    expect(s.gross).toBe(1000);
+    changeSign(s, 0);
+    expect(s.served).toEqual([1, 0, 0, 0, 0]);
+    tick(s, 5200 - 1840);
+    tap(s, 1);
+    tick(s, 920);
+    tap(s, 1);
+    tick(s, 920);
+    tap(s, 1);
+    expect(s.gross).toBe(1000 + price(0, 0));
+    expect(s.cost).toBe(600);
+    changeSign(s, 4);
+    tick(s, duration(s));
+    expect(settle(s).tier).toBe(4);
+  });
+  it("4일 중 3일 성공한 뒤 다음 대회로 넘어가고 가게와 해금이 남는다", () => {
+    let p: Shop = { ...initial(), level: 3, tools: [0, 2, 3] };
+    for (let day = 1; day <= 4; day++) {
+      const s = shift(p, 0);
+      expect(challenge(s).night).toBe(day - 1);
+      if (day !== 2) {
+        while (!s.closed) {
+          const n = need(s);
+          for (let i = 0; i < n; i++) tap(s, i);
+          tick(s, 1400);
+          for (let i = 0; i < n; i++) tap(s, i);
+          tick(s, s.period - 1400);
+        }
+      } else tick(s, duration(s));
+      expect(challenge(s).pass).toBe(day !== 2);
+      p = settle(s);
+    }
+    expect(p).toMatchObject({ day: 5, badges: 1, punches: 0, level: 3 });
+    const s = shift(p, 1);
+    expect(challenge(s).season).toBe(2);
+    tap(s, 0);
+    tick(s, 620);
+    expect(phase(s, 0).name).toBe("back");
+  });
+  it("손님 한 팀만 받아서는 야시장 별과 대회 우승을 얻지 못한다", () => {
+    const d = shift({ ...initial(), day: 4, stamp: true, level: 3, tools: [2, 3] }, 4, true);
+    for (let j = 0; j < need(d); j++) tap(d, j);
+    tick(d, 1850);
+    for (let j = 0; j < 4; j++) if (d.slot[j]) tap(d, j);
+    tick(d, duration(d));
+    expect(settle(d)).toMatchObject({ badges: 0, star: false });
+  });
+});
+
+it("빈 틀이어야 다음 손님을 부를 수 있고 남은 반죽을 버리거나 태우지 않는다", () => {
+  const s = shift(initial(), 1);
+  expect(callNext(s)).toBe(false);
+  for (const i of [0, 1, 2]) tap(s, i);
+  tick(s, 930);
+  for (const i of [0, 1, 2]) tap(s, i);
+  tick(s, 930);
+  tap(s, 0);
+  tap(s, 1);
+  expect(callNext(s)).toBe(false);
+  const next = shift(initial(), 1);
+  for (const i of [0, 1]) tap(next, i);
+  tick(next, 930);
+  for (const i of [0, 1]) tap(next, i);
+  tick(next, 930);
+  tap(next, 0);
+  tap(next, 1);
+  expect(callNext(next)).toBe(true);
+  expect(indexOfGuest(next)).toBe(1);
+  expect(next.burns).toBe(0);
+});
+it("가격 때문에 도달 못 하는 목표를 알리고 회차마다 과제를 교체한다", () => {
+  const p = initial();
+  const premium = challenge(shift(p, 4));
+  expect(premium.maximum).toBeLessThan(premium.target);
+  expect(challenge(shift(p, 0)).maximum).toBeGreaterThanOrEqual(premium.target);
+  expect(challenge(shift({ ...p, day: 5 }, 1)).title).not.toBe(premium.title);
+  expect(challenge(shift({ ...p, day: 7, level: 2 }, 1)).target).toBe(3);
 });

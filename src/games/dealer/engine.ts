@@ -52,6 +52,7 @@ export const tools = [
   { name: "진단기", cost: 55, perk: "모든 매물의 상태를 매일 무료로 확인" },
   { name: "정비 리프트", cost: 98, perk: "매입 후 수리비 40% 절약" },
   { name: "네온 간판", cost: 120, perk: "단골 소개로 직접 판매 시 34만 추가" },
+  { name: "동승 코치 유진", cost: 76, perk: "통과 범위 확대 · 첫 접촉 감가 면제 · 구매 후보 1명 추가" },
 ];
 
 export const checks = [
@@ -104,6 +105,8 @@ export const quote = (amount: number) =>
   }).monthlyPayment;
 
 interface Entry {
+  stamp?: boolean;
+  quest?: string;
   name: string;
   note: string;
   gross: number;
@@ -115,6 +118,8 @@ interface Entry {
 
 export interface State {
   seed: number;
+  tours?: number;
+  medals?: number;
   cash: number;
   owned: number[];
   trust: number;
@@ -122,6 +127,9 @@ export interface State {
   chosen: number | null;
   repaired: boolean;
   touched: number | null;
+  // Old saves re-enter the driving lesson on their next sale.
+  mistakes?: number | null;
+  markup?: number;
   log: Entry[];
   phase: "market" | "sale" | "receipt" | "end";
 }
@@ -136,6 +144,8 @@ export function start(seed: number): State {
     chosen: null,
     repaired: false,
     touched: null,
+    mistakes: null,
+    markup: 0,
     log: [],
     phase: "market",
   };
@@ -148,6 +158,35 @@ function draw(s: State, i: number, salt: number) {
   return raw - Math.floor(raw);
 }
 
+export const challenges = [
+  "오늘의 인기 차종 팔기",
+  "시운전 접촉 0회로 한 대 인도",
+  "시승 손님의 불편 원인 찾기",
+  "매각 순이익 100만 이상",
+];
+export const challenge = (s: State) => (s.seed + (s.tours ?? 0) + s.log.length * 3) % challenges.length;
+export const stamps = (s: State) => s.log.filter((e) => e.stamp).length;
+export const awarded = (s: State) => (s.medals ?? 0) + stamps(s);
+export function carry(fresh: State, finished: State): State {
+  return { ...fresh, tours: (finished.tours ?? 0) + 1, medals: awarded(finished) };
+}
+export const routeCode = (s: State) => s.seed + (s.tours ?? 0) * 23;
+export const offers = [-40, -20, 0, 20, 40];
+export function roadPlan(s: State) {
+  const level = rank(s);
+  const code = routeCode(s) + s.log.length * 11 + (s.chosen ?? 0) * 3;
+  let lane = code % 2 ? 0 : 2;
+  const plan = Array.from({ length: 3 + level }, (_, i) => {
+    if (i) lane = (lane + 1 + ((code >> i % 4) & 1)) % 3;
+    return { lane, park: level > 0 && i === 2 + level, slalom: level === 2 && i % 2 === 1 };
+  });
+  // A chicane forces a second crossing away from both adjacent gates.
+  return plan.flatMap((gate, i) =>
+    gate.slalom ? [gate, { ...gate, lane: 3 - gate.lane - plan[i + 1].lane }] : [gate],
+  );
+}
+export const rating = (s: State) =>
+  s.mistakes == null ? 0 : Math.max(-14, 28 - 14 * Math.max(0, s.mistakes - Number(s.owned.includes(3))));
 export function lot(s: State, i: number) {
   const featured = hot(s);
   const id = i;
@@ -160,25 +199,32 @@ export function lot(s: State, i: number) {
   const seen = s.owned.includes(0) || s.inspected.includes(i) || s.chosen === i;
   const cost = Math.round(defect.cost * (s.owned.includes(1) ? 0.6 : 1));
   const base = price + 90 + id * 26 + (id === featured ? 63 : 0) + s.trust * 8;
-  const grade = base - (s.repaired ? 0 : defect.discount);
+  const grade = base - (s.repaired ? 0 : defect.discount) + rating(s);
+  const asking = grade + (s.markup ?? 0);
   const wholesale = grade - 63 - 2 * id;
-  const assurance = 33 + Math.floor(draw(s, i, 4) * 32) + s.trust * 4 - (grade === base ? 0 : 14);
+  const assurance = 33 + Math.floor(draw(s, i, 4) * 32) + s.trust * 4 - (!defect.cost || s.repaired ? 0 : 14);
   const bid = grade + 30 + id * 8;
   const budget = quote(
-    base + Math.floor(draw(s, i, 5) * 82) - 14 + (s.touched === testDrive(s).area ? 50 : 0),
+    base + rating(s) + Math.floor(draw(s, i, 5) * 82) - 14 + (s.touched === testDrive(s).area ? 50 : 0),
   );
+  const interested = Array.from({ length: 3 + rank(s) + Number(s.owned.includes(3)) }, (_, k) =>
+    k === 0 ? budget : quote(grade + Math.round(draw(s, i, 15 + k) * 72) - 46 + rating(s) / 2),
+  ).filter((limit) => limit >= quote(asking)).length;
   const chance = quote(bid) <= budget ? assurance : 0;
-  const premium = s.owned.includes(2) ? 34 : 0;
+  const premium = (s.owned.includes(2) ? 34 : 0) + ((s.medals ?? 0) >= 5 ? 12 : 0);
   // Fleet buyers fix cosmetic problems in-house. Collectors want low mileage above all.
-  const fleet = grade + (id === 2 ? 40 : -36) + (grade < base && defect.cost < 200 ? 68 : 0);
-  const collector = base + 95 + (id === 3 ? 64 : 0);
-  const collectable = grade === base && (id === 3 || mileage <= 5);
+  const fleet =
+    grade + (id === 2 ? 40 : -36) + (!s.repaired && defect.cost > 0 && defect.cost < 200 ? 68 : 0);
+  const collector = base + rating(s) + 95 + (id === 3 ? 64 : 0);
+  const collectable = (!defect.cost || s.repaired) && (id === 3 || mileage <= 5);
   return {
     ...car,
     id,
     price,
     base,
     grade,
+    asking,
+    interested,
     seen,
     defect,
     cost,
@@ -195,10 +241,13 @@ export function lot(s: State, i: number) {
   };
 }
 
+export const hasStock = (s: State) => lot(s, 0).price <= s.cash;
 export const checkCost = 13;
 export type Action =
   | { kind: "buy" | "inspect" | "upgrade" | "check"; i: number }
   | { kind: "repair" | "next" | "work" }
+  | { kind: "drive"; misses: number }
+  | { kind: "price"; markup: number }
   | { kind: "sell"; mode: "bid" | "normal" | "trade" | "fleet" | "collector" };
 export function transition(s: State, action: Action): State {
   if (s.phase === "receipt") {
@@ -209,7 +258,8 @@ export function transition(s: State, action: Action): State {
     return { ...s, owned: [...s.owned, action.i], cash: s.cash - tool.cost };
   }
   if (s.phase === "market") {
-    if (action.kind === "work") return close(s, "정비소 알바", "일당 55만에서 자리세를 뺐어요.", 55, 0, 0, 0);
+    if (action.kind === "work" && !hasStock(s))
+      return close(s, "정비소 알바", "일당 55만에서 자리세를 뺐어요.", 55, 0, 0, 0);
     if (
       (action.kind !== "buy" && action.kind !== "inspect") ||
       !Number.isInteger(action.i) ||
@@ -227,6 +277,12 @@ export function transition(s: State, action: Action): State {
   }
   if (s.phase !== "sale" || s.chosen === null) return s;
   const car = lot(s, s.chosen);
+  if (action.kind === "drive") {
+    if (s.mistakes != null || !Number.isSafeInteger(action.misses) || action.misses < 0) return s;
+    return { ...s, mistakes: action.misses };
+  }
+  if (s.mistakes == null) return s;
+  if (action.kind === "price") return offers.includes(action.markup) ? { ...s, markup: action.markup } : s;
   if (action.kind === "check") {
     if (s.touched !== null || ![0, 1, 2].includes(action.i)) return s;
     return { ...s, touched: action.i };
@@ -237,7 +293,7 @@ export function transition(s: State, action: Action): State {
   }
   if (action.kind !== "sell") return s;
   const fixed = s.repaired ? car.cost : 0;
-  const trust = car.base === car.grade ? 1 : 0;
+  const trust = s.repaired || !car.cost ? 1 : 0;
   const returning = s.log.at(-1)?.name === car.name;
   const lastNote = s.log.at(-1)?.note;
   if (action.mode === "fleet") {
@@ -248,11 +304,11 @@ export function transition(s: State, action: Action): State {
       returning && lastNote?.includes("배송팀") && !lastNote.includes("추가 주문")
         ? "배송팀의 추가 주문이에요. 짝을 맞춘 두 대가 나란히 창고를 나섰어요."
         : [
-        "배송팀이 좁은 언덕길 담당 기사에게 열쇠를 건넸어요.",
-        "배송팀이 이 차에 꽃다발을 가득 싣고 첫 배달에 나섰어요.",
-        "“이제 하루에 두 번 다녀올 걸 한 번에 가겠네요!” 배송팀이 웃돈을 얹었어요.",
-        "배송팀에서 가장 빠른 차가 됐어요. 급한 서류는 이 차로 보내겠대요.",
-      ][car.id],
+            "배송팀이 좁은 언덕길 담당 기사에게 열쇠를 건넸어요.",
+            "배송팀이 이 차에 꽃다발을 가득 싣고 첫 배달에 나섰어요.",
+            "“이제 하루에 두 번 다녀올 걸 한 번에 가겠네요!” 배송팀이 웃돈을 얹었어요.",
+            "배송팀에서 가장 빠른 차가 됐어요. 급한 서류는 이 차로 보내겠대요.",
+          ][car.id],
       car.fleet,
       car.price,
       fixed,
@@ -267,8 +323,8 @@ export function transition(s: State, action: Action): State {
       returning && lastNote?.includes("수집가") && !lastNote.includes("특별전")
         ? "수집가가 두 차의 번호판을 나란히 걸고 같은 차종만 모은 특별전을 열었어요."
         : car.id === 3
-        ? "혜성 GT가 수집가의 차고를 거쳐 자동차 잡지 표지에 실렸어요!"
-        : "“이 연식에 이 주행거리라니!” 수집가가 전시회 맨 앞자리를 비웠어요.",
+          ? "혜성 GT가 수집가의 차고를 거쳐 자동차 잡지 표지에 실렸어요!"
+          : "“이 연식에 이 주행거리라니!” 수집가가 전시회 맨 앞자리를 비웠어요.",
       car.collector,
       car.price,
       fixed,
@@ -276,20 +332,23 @@ export function transition(s: State, action: Action): State {
     );
   }
   if (action.mode === "normal") {
-    if (quote(car.grade) > car.budget) return s;
+    if (!car.interested) return s;
     const thanks = [
       "주연에게서 첫 출근 인증 사진이 왔어요.",
       "설이 부모님과 바닷가에 다녀왔다며 엽서를 보냈어요.",
       "수빈이 캠핑 의자 여섯 개를 실은 사진을 보내 왔어요.",
       "온이 모아 둔 첫 월급 봉투에 차 열쇠를 넣었어요.",
     ][car.id];
-    const story = returning && lastNote?.startsWith(thanks)
-      ? "어제 팔린 차를 보고 같은 모델을 찾는 손님이 찾아왔어요."
-      : thanks;
+    const story =
+      quote(car.asking) > car.budget
+        ? "뒤에서 기다리던 손님이 가격표를 보고 바로 계약했어요."
+        : returning && lastNote?.startsWith(thanks)
+          ? "어제 팔린 차를 보고 같은 모델을 찾는 손님이 찾아왔어요."
+          : thanks;
     const note = trust
       ? story + (s.trust < 5 ? " 새 단골이 생겼어요." : "")
       : "손님과 결함을 확인하고 그만큼 가격을 낮춰 팔았어요.";
-    return close(s, car.name, note, car.grade + car.premium, car.price, fixed, trust);
+    return close(s, car.name, note, car.asking + car.premium, car.price, fixed, trust);
   }
   if (action.mode === "bid") {
     if (!car.chance) return s;
@@ -313,9 +372,10 @@ export function transition(s: State, action: Action): State {
       0,
     );
   }
-  const trade = lastNote === "도매상이 현금으로 인수했어요."
-    ? "어제 왔던 도매상이 오늘도 현금 봉투를 건넸어요."
-    : "도매상이 현금으로 인수했어요.";
+  const trade =
+    lastNote === "도매상이 현금으로 인수했어요."
+      ? "어제 왔던 도매상이 오늘도 현금 봉투를 건넸어요."
+      : "도매상이 현금으로 인수했어요.";
   return close(s, car.name, trade, car.wholesale, car.price, fixed, 0);
 }
 
@@ -330,7 +390,14 @@ function close(
 ): State {
   const check = s.inspected.length * checkCost;
   const margin = gross - acquisition - overhaul - rent - check;
-  const log = [...s.log, { name, note, gross, acquisition, overhaul, check, margin }];
+  const mission = challenge(s);
+  const stamp =
+    acquisition > 0 &&
+    [s.chosen === hot(s), s.mistakes === 0, s.touched === testDrive(s).area, margin >= 100][mission];
+  const log = [
+    ...s.log,
+    { name, note, gross, acquisition, overhaul, check, margin, stamp, quest: challenges[mission] },
+  ];
   return {
     ...s,
     log,
@@ -340,6 +407,8 @@ function close(
     chosen: null,
     repaired: false,
     touched: null,
+    mistakes: null,
+    markup: 0,
     phase: log.length === days ? "end" : "receipt",
   };
 }
@@ -349,6 +418,10 @@ export function isState(s: State): boolean {
   return (
     !!s &&
     Number.isSafeInteger(s.seed) &&
+    s.seed >= 0 &&
+    (s.mistakes == null || (Number.isSafeInteger(s.mistakes) && s.mistakes >= 0 && s.phase === "sale")) &&
+    offers.includes(s.markup ?? 0) &&
+    [s.tours ?? 0, s.medals ?? 0].every((v) => Number.isSafeInteger(v) && v >= 0) &&
     Number.isSafeInteger(s.cash) &&
     s.cash >= 0 &&
     (s.touched === null || [0, 1, 2].includes(s.touched)) &&

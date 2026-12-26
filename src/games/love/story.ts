@@ -615,9 +615,9 @@ export function loveState(history: number[]) {
   };
 }
 
-export type LoveSave = { history: number[]; album: number[]; best: number; runs: number };
+export type LoveSave = { history: number[];prints?:number[]; album: number[]; best: number; runs: number };
 export const freshLove: LoveSave = { history: [], album: [], best: 0, runs: 0 };
-export function chooseLove(save: LoveSave, index: number): LoveSave {
+export function chooseLove(save: LoveSave, index: number,stamp=0): LoveSave {
   const turn = save.history.length;
   if (
     turn >= turnCount ||
@@ -627,14 +627,15 @@ export function chooseLove(save: LoveSave, index: number): LoveSave {
     return save;
   const history = [...save.history, index];
   const ending = loveState(history).ending;
+  const prints=[...(save.prints??save.history.map(()=>0)),stamp];
   return ending
     ? {
-        history,
+        history,prints,
         runs: save.runs + 1,
         best: Math.max(save.best, ending.score),
         album: [...new Set([...save.album, ending.id])],
       }
-    : { ...save, history };
+    : { ...save, history, prints };
 }
 
 const integer = (input: unknown, limit: number): input is number =>
@@ -648,6 +649,7 @@ export function readLove(raw: string | null): LoveSave {
       Array.isArray(saved.history) &&
       saved.history.length <= turnCount &&
       saved.history.every(validChoice) &&
+      (saved.prints===undefined||(Array.isArray(saved.prints)&&saved.prints.length===saved.history.length&&saved.prints.every(v=>integer(v,8))))&&
       Array.isArray(saved.album) &&
       saved.album.every((n) => integer(n, cast.length * endings.length)) &&
       integer(saved.best, 101) &&

@@ -4,7 +4,10 @@ import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
 
 const origin = new URL(process.argv[2] || "http://127.0.0.1:4173/games/");
-assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname), "Local preview required");
+assert.ok(
+  ["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname),
+  "Local preview required",
+);
 const games = process.argv[3] ? [process.argv[3]] : ["dealer", "chicken"];
 assert.ok(games.every((g) => ["dealer", "chicken"].includes(g)));
 const widths = [320, 375, 412, 768, 360, 924, 390, 320, 1024, 430];
@@ -17,7 +20,7 @@ const stories = {
     "시승 점검",
     "협상과 불발",
     "영업 중 새로고침",
-    "알바 후 재진입",
+    "첫 접촉 후 회복",
     "키보드 판매",
     "수집가와 배송팀",
   ],
@@ -31,7 +34,7 @@ const stories = {
     "영업 중 새로고침",
     "남는 닭 줄이기",
     "키보드 메뉴 변경",
-    "불 조절과 최고 단계 메뉴",
+    "고온 조리와 막차 봉인",
   ],
 };
 
@@ -68,13 +71,16 @@ async function trial(browser, game, i) {
   try {
     // Prevent outbound tracking and avoid external network timing in this test.
     await context.route("**/*", (r) =>
-      new URL(r.request().url()).origin === origin.origin ? r.continue() : r.abort(),
+      new URL(r.request().url()).origin === origin.origin
+        ? r.continue()
+        : r.abort(),
     );
     const key = "dagyesan." + game + ".v1",
       seed = i === 9 ? 0 : 37 + i;
     await context.addInitScript(
       ({ key, initial }) => {
-        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(initial));
+        if (!localStorage.getItem(key))
+          localStorage.setItem(key, JSON.stringify(initial));
       },
       { key, initial: emptySeason(game, seed) },
     );
@@ -82,12 +88,14 @@ async function trial(browser, game, i) {
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.message));
     p.on("response", (r) => {
-      if (r.url().startsWith(origin.origin) && r.status() >= 400) errors.push(r.status() + " " + r.url());
+      if (r.url().startsWith(origin.origin) && r.status() >= 400)
+        errors.push(r.status() + " " + r.url());
     });
     p.on("console", (m) => {
-      if (m.type() === "error" && !m.text().includes("net::ERR_FAILED")) errors.push(m.text());
+      if (m.type() === "error" && !m.text().includes("net::ERR_FAILED"))
+        errors.push(m.text());
     });
-    p.setDefaultTimeout(8000);
+    p.setDefaultTimeout(16000);
     const url = new URL(game, origin);
     await p.goto(url.href, { waitUntil: "domcontentloaded" });
     const root = p.locator('section[data-game="' + game + '"]');
@@ -95,27 +103,252 @@ async function trial(browser, game, i) {
     const has = async (k) => (await sel(k).count()) > 0;
     const press = async (el) => (i === 8 ? el.press("Enter") : el.tap());
     const tap = async (k) => press(sel(k).first());
-    const read = () => p.evaluate((k) => JSON.parse(localStorage.getItem(k)), key);
+    const read = () =>
+      p.evaluate((k) => JSON.parse(localStorage.getItem(k)), key);
     async function inspect(phase) {
       await p
-        .locator('section[data-game="' + game + '"][data-phase="' + phase + '"] fieldset:enabled')
+        .locator(
+          'section[data-game="' +
+            game +
+            '"][data-phase="' +
+            phase +
+            '"] fieldset:enabled',
+        )
         .waitFor();
       const bad = await root.evaluate((el) =>
         [el, ...el.querySelectorAll("button,article,fieldset")]
-          .filter((node) => node.clientWidth > 0 && node.scrollWidth - node.clientWidth > 3)
+          .filter(
+            (node) =>
+              node.clientWidth > 0 && node.scrollWidth - node.clientWidth > 3,
+          )
           .map((node) => node.tagName + " " + node.className),
       );
-      assert.deepEqual(bad, [], "Horizontal overflow in " + phase + " " + bad.join(", "));
+      assert.deepEqual(
+        bad,
+        [],
+        "Horizontal overflow in " + phase + " " + bad.join(", "),
+      );
       assert.equal((await read()).state.phase, phase);
     }
     const seen = new Set();
+    async function playCanvas(day) {
+      const canvas = root.locator('[data-ready="true"] canvas[data-step]');
+      await canvas.waitFor();
+      await canvas.evaluate((c) =>
+        c.scrollIntoView({ block: "center", behavior: "instant" }),
+      );
+      await canvas.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          ),
+      );
+      assert.equal(await has(car ? "sell" : "serve"), false);
+      const bounds = await canvas.boundingBox();
+      const position = (x, y) => [
+        bounds.x + (x * bounds.width) / 480,
+        bounds.y + (y * bounds.height) / (car ? 390 : 490),
+      ];
+      const pointer =
+        i === 8 ? "keys" : [0, 4, 9].includes(i) ? "touch" : "mouse";
+      const cdp = pointer === "touch" ? await context.newCDPSession(p) : null;
+      async function drag(from, to) {
+        const [x, y] = from;
+        if (cdp) {
+          await cdp.send("Input.dispatchTouchEvent", {
+            type: "touchStart",
+            touchPoints: [{ x, y }],
+          });
+          for (const t of [0.25, 0.6, 1])
+            await cdp.send("Input.dispatchTouchEvent", {
+              type: "touchMove",
+              touchPoints: [{ x: x + t * (to[0] - x), y: y + t * (to[1] - y) }],
+            });
+          await cdp.send("Input.dispatchTouchEvent", {
+            type: "touchEnd",
+            touchPoints: [],
+          });
+        } else {
+          await p.mouse.move(x, y);
+          await p.mouse.down();
+          await p.mouse.move(...to, { steps: 3 });
+          await p.mouse.up();
+        }
+      }
+      async function nextStep(step) {
+        await p.waitForFunction(
+          (old) =>
+            document.querySelector("canvas[data-step]")?.dataset.step !== old,
+          step,
+        );
+      }
+      if (car) {
+        let lane = 1;
+        for (let turn = 0; turn < 8; turn++) {
+          const data = await p.evaluate(() => ({
+            ...document.querySelector("canvas[data-step]")?.dataset,
+          }));
+          if (!data.step) break;
+          if (data.step === "done") break;
+          const goal = Number(data.lane);
+          if (day === 0 && i === 7 && turn === 0) {
+            await p.mouse.click(...position(240, 240));
+            await p.waitForTimeout(1800);
+          }
+          if (pointer === "keys") {
+            for (let k = 0; k < Math.abs(lane - goal); k++)
+              await canvas.press(goal < lane ? "ArrowLeft" : "ArrowRight");
+          } else
+            await drag(
+              position(120 + 120 * lane, 272),
+              position(120 + 120 * goal, 270),
+            );
+          lane = goal;
+          if (data.park === "true") {
+            await root.locator('canvas[data-park="ready"]').waitFor();
+            if (pointer === "keys") await canvas.press("Space");
+            else if (cdp) await p.touchscreen.tap(...position(240, 361));
+            else await p.mouse.click(...position(240, 361));
+            seen.add("park");
+          }
+          await nextStep(data.step);
+        }
+        await root.locator("[data-action=price]").first().waitFor();
+        const mistakes = (await read()).state.mistakes;
+        assert.ok(mistakes >= 0);
+        if (i === 7 && day === 0) assert.ok(mistakes > 0);
+        if (i === 0 || i === 3 || i === 5) {
+          await press(sel("price").first());
+          const cheap = +(await root
+            .locator("[data-count]")
+            .getAttribute("data-count"));
+          await press(sel("price").last());
+          const pricey = +(await root
+            .locator("[data-count]")
+            .getAttribute("data-count"));
+          assert.ok(cheap >= pricey);
+          if (i === 0 || !pricey) await press(sel("price").nth(2));
+          seen.add("price");
+        }
+      } else {
+        const slot = (n) =>
+          position([83, 240, 397][n % 3], [112, 236, 358][Math.floor(n / 3)]);
+        for (let move = 0; move < 7; move++) {
+          const data = await p.evaluate(() => ({
+            ...document.querySelector("canvas[data-step]")?.dataset,
+          }));
+          if (!data.step) break;
+          if (data.step === "done") break;
+          const from = +data.from,
+            to = +data.goal;
+          if (data.step === "fry" && [4, 9].includes(i))
+            await root.locator('canvas[data-color="gold"]').waitFor();
+          if (data.step === "serve" && i === 7 && day === 0)
+            await drag(slot(from), slot((to + 1) % 3));
+          if (pointer === "keys") {
+            await canvas.press("Space");
+            const dx = (to % 3) - (from % 3),
+              dy = Math.floor(to / 3) - Math.floor(from / 3);
+            for (let x = 0; x < Math.abs(dx); x++)
+              await canvas.press(dx > 0 ? "ArrowRight" : "ArrowLeft");
+            for (let y = 0; y < Math.abs(dy); y++)
+              await canvas.press(dy > 0 ? "ArrowDown" : "ArrowUp");
+            await canvas.press("Space");
+          } else await drag(slot(from), slot(to));
+          seen.add(data.step);
+          await nextStep(data.step);
+        }
+        await root.locator("[data-action=serve]").first().waitFor();
+        const hand = (await read()).state;
+        assert.ok(hand.handoff);
+        if (i === 7 && day === 0) assert.equal(hand.handoff.errors, 1);
+        if ([4, 9].includes(i)) assert.equal(hand.crisp, "gold");
+      }
+      if (cdp) await cdp.detach();
+    }
+    async function packOrder(day, route) {
+      const work = root.locator('[data-pack="' + route + '"]');
+      const canvas = work.locator("[data-ready=true] canvas[data-item]");
+      await canvas.waitFor();
+      assert.equal(await has("serve"), false);
+      if (day === 0 && i === 1) {
+        await tap("cancel-pack");
+        await press(sel("serve").nth(1));
+        await canvas.waitFor();
+      }
+      const initial = (await read()).state;
+      assert.equal(initial.pack.step, Number(initial.gear.includes(3)));
+      const cdp = i === 9 ? await context.newCDPSession(p) : null;
+      const defects = i === 1 && day === 0 ? 2 : i === 1 && day === 1 ? 1 : 0;
+      for (let step = 0; step < 7; step++) {
+        const state = (await read()).state;
+        if (!state.pack) break;
+        const id = state.pack.step + "-" + state.pack.errors;
+        await work.locator('canvas[data-step="' + id + '"]').waitFor();
+        const required = Number(await canvas.getAttribute("data-item"));
+        const item = step < defects ? (required + 1) % 3 : required;
+        if (i === 8) {
+          await canvas.press(String(item + 1));
+          await canvas.press("Enter");
+        } else {
+          await canvas.evaluate((c) =>
+            c.scrollIntoView({ behavior: "instant", block: "center" }),
+          );
+          const b = await canvas.boundingBox();
+          const pos = (x, y) => ({
+            x: b.x + (b.width * x) / 480,
+            y: b.y + (b.height * y) / 378,
+          });
+          const src = pos(80 + 160 * item, 293),
+            dst = pos(240, 134);
+          if (cdp) {
+            await cdp.send("Input.dispatchTouchEvent", {
+              type: "touchStart",
+              touchPoints: [src],
+            });
+            await cdp.send("Input.dispatchTouchEvent", {
+              type: "touchMove",
+              touchPoints: [dst],
+            });
+            await cdp.send("Input.dispatchTouchEvent", {
+              type: "touchEnd",
+              touchPoints: [],
+            });
+          } else {
+            await p.mouse.move(src.x, src.y);
+            await p.mouse.down();
+            await p.mouse.move(dst.x, dst.y, { steps: 4 });
+            await p.mouse.up();
+          }
+        }
+        await p.waitForFunction(
+          ({ key, id }) => {
+            const current = JSON.parse(localStorage.getItem(key)).state.pack;
+            return !current || current.step + "-" + current.errors !== id;
+          },
+          { key, id },
+        );
+        if (i === 1 && day === 0 && step === 2) {
+          assert.equal(await has("cancel-pack"), false);
+          const saved = await read();
+          await p.reload({ waitUntil: "domcontentloaded" });
+          await canvas.waitFor();
+          assert.deepEqual(await read(), saved);
+        }
+      }
+      if (cdp) await cdp.detach();
+      const log = (await read()).state.log.at(-1);
+      assert.equal(log.packing.errors, defects);
+      assert.equal(log.packing.extra, log.extra * (1 - defects));
+      seen.add("packing");
+    }
     for (let day = 0; day < days; day++) {
       await inspect("market");
       const before = (await read()).state;
       let dealt = false;
       if (car) {
         if (i === 1 && (await has("inspect"))) await tap("inspect");
-        if (!(await has("buy")) || (i === 7 && day === 0)) {
+        if (!(await has("buy"))) {
           await tap("work");
         } else {
           const buy = sel("buy");
@@ -125,12 +358,19 @@ async function trial(browser, game, i) {
       } else if (await has("relief")) {
         await tap("relief");
       } else {
-        if ([8, 9].includes(i)) await press(root.locator('[aria-label="오늘의 메뉴"] button:enabled').last());
-        if (i === 2 || i === 5) await press(root.locator('[aria-label="판매가"] button').last());
-        if (i === 3) await press(root.locator('[aria-label="판매가"] button').first());
-        if (i === 5 || i === 9) await press(root.getByRole("button", { name: "최대", exact: true }));
-        if (i === 7) await press(root.getByRole("button", { name: "주문 한 마리 빼기" }));
-        await tap("open");
+        if ([8, 9].includes(i))
+          await press(
+            root.locator('[aria-label="오늘의 메뉴"] button:enabled').last(),
+          );
+        if (i === 2 || i === 5)
+          await press(root.locator('[aria-label="판매가"] button').last());
+        if (i === 3)
+          await press(root.locator('[aria-label="판매가"] button').first());
+        if (i === 5 || i === 9)
+          await press(root.getByRole("button", { name: "최대", exact: true }));
+        if (i === 7)
+          await press(root.getByRole("button", { name: "주문 한 마리 빼기" }));
+        await tap(i === 0 ? "quick" : "open");
         dealt = true;
       }
       if (dealt) {
@@ -142,10 +382,13 @@ async function trial(browser, game, i) {
           assert.deepEqual(await read(), saved);
           seen.add("resumed");
         }
+        await playCanvas(day);
         if (car) {
           if ([4, 5, 9].includes(i)) {
             const area = (await read()).state;
-            await press(sel("check").nth([0, 1, 2, 0, 1, 2][(area.seed + day * 5) % 6]));
+            await press(
+              sel("check").nth([0, 1, 2, 0, 1, 2][(area.seed + day * 5) % 6]),
+            );
             await root.getByText(/문제 해결!/).waitFor();
             seen.add("test-drive");
           }
@@ -158,36 +401,33 @@ async function trial(browser, game, i) {
           if (i === 5 && (await bid.count())) {
             await press(bid.first());
             seen.add("bid");
-          } else if (i === 2) await press(sell.filter({ hasText: "즉시 인수" }));
+          } else if (i === 2)
+            await press(sell.filter({ hasText: "즉시 인수" }));
           else if (i === 9 && day >= 2) {
-            const option = sell.filter({ hasText: day >= 5 ? "수집가" : "배송팀" });
+            const option = sell.filter({
+              hasText: day >= 5 ? "수집가" : "배송팀",
+            });
             if (await option.count()) {
               await press(option.first());
               seen.add(day >= 5 ? "collector" : "fleet");
             } else await tap("sell");
           } else await tap("sell");
         } else {
-          if (i === 4 || i === 9) {
-            await tap("heat");
-            if (i === 9) {
-              const adjust = root.getByRole("button", { name: "불 조절" });
-              await press(adjust);
-              await press(adjust);
-            } else {
-              // Poll on the next painted frame. Locator retries can start late in a short timing window.
-              await p.waitForFunction(() =>
-                document.querySelector('[data-game="chicken"]')?.textContent?.includes("노릇해요! 지금!"),
-              );
-            }
-            await tap("scoop");
-            assert.equal((await read()).state.crisp, "gold");
-            seen.add("gold");
-          }
-          if (i === 5 && (await sel("serve").filter({ hasText: "야식 배달" }).count())) {
+          if (
+            i === 5 &&
+            (await sel("serve").filter({ hasText: "야식 배달" }).count())
+          ) {
             await press(sel("serve").filter({ hasText: "야식 배달" }));
             seen.add("delivery");
-          } else if (i === 1) await press(sel("serve").nth(1));
-          else await tap("serve");
+            await packOrder(day, "delivery");
+          } else if (
+            i === 1 ||
+            (i === 8 && day === 2) ||
+            (i === 9 && day === 9)
+          ) {
+            await press(sel("serve").nth(1));
+            await packOrder(day, "club");
+          } else await tap("serve");
         }
       }
       await inspect(day + 1 === days ? "end" : "receipt");
@@ -213,14 +453,27 @@ async function trial(browser, game, i) {
       if (car) {
         assert.ok(seen.has("fleet"));
         assert.ok(seen.has("collector"));
-      } else assert.ok(finished.state.log.some((e) => e.recipe === "마늘 바삭"));
+      } else
+        assert.ok(finished.state.log.some((e) => e.recipe === "마늘 바삭"));
     }
+    if (car) assert.ok(seen.has("park"));
+    if (!car && [1, 5, 8, 9].includes(i)) assert.ok(seen.has("packing"));
+    if (!car && i === 9) assert.ok(seen.has("stamp") && seen.has("garlic"));
     if (i === 6) assert.ok(seen.has("resumed"));
     if (i === 5) assert.ok(seen.has(car ? "bid" : "delivery"));
     await tap(i === 7 ? "reshuffle" : "replay");
     await inspect("market");
     const fresh = await read();
     assert.equal(fresh.previous, finished.state.cash);
+    assert.equal(fresh.state.tours, 1);
+    assert.equal(
+      fresh.state.medals,
+      finished.state.log.filter((e) => e.stamp).length,
+    );
+    assert.equal(
+      +(await root.locator("[data-stamps]").getAttribute("data-stamps")),
+      fresh.state.medals,
+    );
     assert.equal(fresh.state.seed === seed, i !== 7);
     assert.equal(fresh.state.log.length, 0);
     assert.equal(fresh.active, false);
@@ -229,7 +482,7 @@ async function trial(browser, game, i) {
     assert.equal((await read()).active, true);
     assert.deepEqual(errors, []);
     console.log(
-      `PASS ${game} #${i + 1} ${width}px · ${stories[game][i]} · ${days}일 정산 · 재도전 · 런타임 오류 0`,
+      `PASS ${game} #${i + 1} ${width}px · ${stories[game][i]} · Phaser ${i === 8 ? "키보드" : [0, 4, 9].includes(i) ? "터치" : "마우스"} · ${days}일 정산 · 재도전 · 런타임 오류 0`,
     );
   } finally {
     await context.close();
@@ -239,16 +492,26 @@ async function trial(browser, game, i) {
 const browser = await chromium.launch();
 let failed = 0;
 try {
-  for (const game of games) {
-    for (let i = 0; i < 10; i += 2) {
-      const results = await Promise.allSettled([trial(browser, game, i), trial(browser, game, i + 1)]);
-      for (const [index, r] of results.entries())
-        if (r.status === "rejected") {
+  const jobs = games
+    .flatMap((game) => Array.from({ length: 10 }, (_, i) => ({ game, i })))
+    .filter(
+      ({ i }) =>
+        !process.env.QA_ROUNDS ||
+        process.env.QA_ROUNDS.split(",").includes(String(i + 1)),
+    );
+  await Promise.all(
+    Array.from({ length: Number(process.env.QA_WORKERS || 5) }, async () => {
+      while (jobs.length) {
+        const { game, i } = jobs.shift();
+        try {
+          await trial(browser, game, i);
+        } catch (error) {
           failed++;
-          console.error("FAIL", game, i + index + 1, r.reason);
+          console.error("FAIL", game, i + 1, error);
         }
-    }
-  }
+      }
+    }),
+  );
 } finally {
   await browser.close();
 }

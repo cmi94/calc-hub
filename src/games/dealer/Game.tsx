@@ -4,11 +4,19 @@ import { BadgeCheck, Wrench, ScanLine, ArrowRight, Flag, Gauge } from "lucide-re
 import { type PlayEvents, useSeason } from "./useSeason";
 import {
   type State,
+  challenge,
+  challenges,
+  carry,
+  stamps,
+  awarded,
   type Action,
   catalog,
   tools,
   checkCost,
   days,
+  hasStock,
+  offers,
+  rating,
   hot,
   headline,
   isState,
@@ -24,6 +32,8 @@ import {
   transition,
   zones,
 } from "./engine";
+import PhaserStage from "../PhaserStage";
+import { roadScene } from "./road";
 import Auto from "./Auto";
 import ui from "./dealer.module.css";
 
@@ -86,12 +96,14 @@ function Market({ s, act }: Stage) {
           );
         })}
       </div>
-      <button className={ui.work} data-action="work" onClick={() => act({ kind: "work" })}>
-        오늘은 경매 대신 정비소 알바 · 일당 55만
-      </button>
+      {!hasStock(s) && (
+        <button className={ui.work} data-action="work" onClick={() => act({ kind: "work" })}>
+          오늘은 경매 대신 정비소 알바 · 일당 55만
+        </button>
+      )}
       <p className={ui.hint}>
-        가격은 만원 단위예요. 매일 자리세 18만이 나가요. 매입 전에 진단하면 수리비가 보여요. 변속기 수리는
-        리프트가 없으면 235만이에요.
+        차를 사면 손님과 시운전에 나가요. 민트색 문을 모두 통과해야 값을 정할 수 있어요. 매일 자리세 18만원이
+        나가요. 매입 전에 진단하면 수리비가 보여요. 변속기 수리는 리프트가 없으면 235만이에요.
       </p>
     </>
   );
@@ -135,12 +147,41 @@ function Buyer({ id, happy }: { id: number; happy: boolean }) {
 function Sale({ s, act }: Stage) {
   const car = lot(s, s.chosen!);
   const paid = car.price + s.inspected.length * checkCost + overhead + (s.repaired ? car.cost : 0);
-  const monthly = quote(car.grade);
-  const affordable = monthly <= car.budget;
+  const monthly = quote(car.asking);
+  const affordable = car.interested > 0;
+  if (s.mistakes == null)
+    return (
+      <div className={ui.driving}>
+        <div className={ui.news}>
+          <b>
+            {car.name} · {["부두 도로", "항구 공원", "심야 시내"][rank(s)]}
+          </b>{" "}
+          {s.owned.includes(3) ? "유진 동승 · 첫 접촉은 감가 면제" : "무접촉 시세 +28만"}
+        </div>
+        <PhaserStage
+          id="dealer"
+          width={480}
+          height={390}
+          label="시운전 · 좌우로 끌거나 방향키로 민트색 문 통과, 주차는 스페이스"
+          create={(scene) => roadScene(scene, s, (misses) => act({ kind: "drive", misses }))}
+        />
+        <p>
+          차를 좌우로 끌거나 ← → 키로 민트색 문에 맞춰요.{" "}
+          {rank(s) > 0 && "P칸에 맞춘 뒤 아래 빨간 띠를 누르거나 스페이스로 주차해요."}
+        </p>
+        <small>
+          접촉 시 시세가 28만원 가산에서 14만원씩 내려가요. 최대 14만원 감가예요. 코치가 도와도 접촉 기록은
+          남아요. 새로고침하면 시운전을 다시 해요.
+        </small>
+      </div>
+    );
   const check = testDrive(s),
     solved = s.touched === check.area;
   return (
     <>
+      <div className={ui.news}>
+        <b>시운전 완료 · 접촉 {s.mistakes}회</b>시세 {change(rating(s))} 반영
+      </div>
       <div className={ui.voice} aria-live="polite">
         <Buyer id={car.id} happy={solved} />
         <div>
@@ -168,10 +209,10 @@ function Sale({ s, act }: Stage) {
         <div className={ui.inspection}>
           <small>
             {s.touched === null
-              ? "시승 점검은 한 번만! 원인을 찾으면 손님의 예산이 늘어요."
+              ? "손님의 말을 듣고 원인을 한 번만 짚어 보세요. 맞히면 이 손님의 월 한도가 올라요."
               : solved
-                ? "문제 해결! 구매 예산이 늘었어요."
-                : "정비사가 대신 찾았어요 · 예산 그대로"}
+                ? "문제 해결! 시승 손님의 월 한도가 올랐어요."
+                : "정비사가 대신 찾았어요. 월 한도는 그대로예요."}
           </small>
           <div className={ui.stand}>
             <Auto model={car.id} gleam={solved || s.repaired || !car.cost} />
@@ -216,9 +257,38 @@ function Sale({ s, act }: Stage) {
             <p>
               {s.trust === 5
                 ? "단골 5명 달성 · 시세 보너스 최대"
-                : "시세 계약이나 협상에 성공하면 단골 +1 · 최대 5명"}
+                : "가격표 계약이나 협상에 성공하면 단골 +1 · 최대 5명"}
             </p>
           )}
+        </div>
+      </div>
+      <div className={ui.sticker}>
+        <div className={ui.news}>
+          <b>내 가격표 {money(car.asking)}원</b>이 가격에 살 손님 {car.interested}명
+        </div>
+        <div className={ui.prices} role="group" aria-label="시세 대비 판매가 조절">
+          {offers.map((markup) => (
+            <button
+              key={markup}
+              data-action="price"
+              aria-pressed={(s.markup ?? 0) === markup}
+              onClick={() => act({ kind: "price", markup })}
+            >
+              {markup === 0 ? "시세" : change(markup)}
+            </button>
+          ))}
+        </div>
+        <div className={ui.line} data-count={car.interested} aria-live="polite">
+          {Array.from({ length: car.interested }, (_, i) => (
+            <Buyer key={i} id={(car.id + i) % 4} happy />
+          ))}
+          <span>
+            {!affordable
+              ? "“부담돼요.” 가격을 내려 볼까요?"
+              : car.interested > 2
+                ? "“저도 한번 타 볼 수 있나요?”"
+                : "“이 가격이면 살게요.”"}
+          </span>
         </div>
       </div>
       <div className={ui.offers}>
@@ -229,10 +299,10 @@ function Sale({ s, act }: Stage) {
           onClick={() => act({ kind: "sell", mode: "normal" })}
         >
           <b>
-            {affordable ? "시세 계약" : "한도 초과"} {money(car.grade)}
+            {affordable ? "가격표로 계약" : "한도 초과"} {money(car.asking)}
           </b>
           <span>
-            월 {bill(monthly)} {affordable && "· " + change(car.grade + car.premium - paid)}
+            월 {bill(monthly)} {affordable && "· " + change(car.asking + car.premium - paid)}
           </span>
         </button>
         <button data-action="sell" disabled={!car.chance} onClick={() => act({ kind: "sell", mode: "bid" })}>
@@ -269,8 +339,8 @@ function Sale({ s, act }: Stage) {
         )}
       </div>
       <p className={ui.hint}>
-        선수금 20% · 연 6% · 36개월 원리금균등 · 월 한도보다 비싸면 계약 불가{" "}
-        {car.premium > 0 && " · 시세 계약과 협상 성공 시 소개비 +34만"}
+        선수금 20% · 연 6% · 36개월 원리금균등. 가격표는 손님 전체에게 보여 주고, 협상은 시승한 손님과만 해요.{" "}
+        {car.premium > 0 && " · 가격표 계약과 협상 성공 시 소개비 +" + money(car.premium)}
       </p>
     </>
   );
@@ -329,7 +399,7 @@ export default function Game(events: PlayEvents) {
     replay,
     best,
     previous,
-  } = useSeason("dagyesan.dealer.v1", start, isState, transition, events);
+  } = useSeason("dagyesan.dealer.v1", start, isState, transition, events, carry);
   const end = s.phase === "end";
   const count = s.log.length + Number(s.phase === "market" || s.phase === "sale");
   const tier = rank(s);
@@ -388,7 +458,9 @@ export default function Game(events: PlayEvents) {
             : s.phase === "market"
               ? "오늘은 어떤 차를 살까요?"
               : s.phase === "sale"
-                ? "손님과 함께 시승 중"
+                ? s.mistakes == null
+                  ? "손님과 함께 시승 중"
+                  : "가격표를 달아 볼까요?"
                 : "오늘의 거래 내역"}
         </h2>
         <div className={ui.cash}>
@@ -417,12 +489,32 @@ export default function Game(events: PlayEvents) {
         )}
       </div>
       <fieldset className={ui.floor} disabled={!ready}>
+        <div className={ui.quest} data-stamps={awarded(s)} data-round={1 + (s.tours ?? 0)}>
+          <b>
+            {s.phase === "market" || s.phase === "sale"
+              ? "오늘의 별 · " + challenges[challenge(s)]
+              : s.log.at(-1)?.quest
+                ? (s.log.at(-1)?.stamp ? "★ 성공 · " : "☆ 미달 · ") + s.log.at(-1)?.quest
+                : "오늘은 쉬어 가요"}
+          </b>
+          {s.phase !== "sale" && (
+            <small>
+              {(s.tours ?? 0) + 1}회차 · {days - s.log.length}일 남음 · 이번 판 ★ {stamps(s)}/{days} · 누적{" "}
+              {awarded(s)}개<br />
+              {(s.medals ?? 0) >= 5
+                ? "직접 계약 소개비 +12만 적용 중"
+                : awarded(s) >= 5
+                  ? "다음 판부터 직접 계약 소개비 +12만 해금!"
+                  : "누적 별 5개면 다음 판부터 직접 계약 소개비 +12만"}
+            </small>
+          )}
+        </div>
         {expanded && (
           <strong className={ui.welcome} role="status">
             {shop} 입점!{" "}
             {tier === 1
-              ? "배송팀의 첫 주문이 왔어요. 내일부터 소풍밴을 매입하고 배송팀에 팔 수 있어요."
-              : "쇼룸을 보고 수집가가 찾아왔어요. 내일부터 혜성 GT를 매입하고 수집가에게 팔 수 있어요."}
+              ? "배송팀의 첫 주문이 왔어요. 내일은 공원 주차 시험! 소풍밴을 매입하고 배송팀에 팔 수 있어요."
+              : "쇼룸을 보고 수집가가 찾아왔어요. 야간 회전 코스에서 혜성 GT를 매입하고 수집가에게 팔 수 있어요."}
           </strong>
         )}
         {s.phase === "market" ? (
@@ -451,6 +543,12 @@ export default function Game(events: PlayEvents) {
             <p>
               최고 {money(best ?? s.cash)}원{" "}
               {previous !== null && " · 직전 판 대비 " + change(s.cash - previous) + "원"}
+            </p>
+            <p>
+              다음 도전 ·{" "}
+              {stamps(s) >= 8
+                ? "다른 경매표도 전부 별을 받아 보세요!"
+                : "같은 경매표에서도 도로와 오늘의 별이 바뀌어요. 별 하나 더 모아 보세요!"}
             </p>
             <button className={ui.go} data-action="replay" onClick={() => replay(true)}>
               같은 경매표로 다시 도전

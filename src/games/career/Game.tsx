@@ -1,7 +1,24 @@
 "use client";
 
-import { useState } from "react";
-import { career, jobs, keepsakes, offices, options, perks, problem, years } from "./engine";
+import { useEffect, useRef, useState } from "react";
+import {
+  career,
+  jobs,
+  keepsakes,
+  offices,
+  options,
+  perks,
+  problem,
+  years,
+  order,
+  stationNames,
+  perfect,
+  routes,
+  fee,
+  urgent,
+} from "./engine";
+import PhaserStage from "../PhaserStage";
+import { officeScene } from "./floor";
 import { Office } from "./Office";
 import { useJourney, type GameEvents } from "./useJourney";
 import css from "./career.module.css";
@@ -64,17 +81,113 @@ export default function Game(events: GameEvents) {
   const scene = problem(s),
     note = s.journal.at(-1);
   const score = career.score(s);
+  const live = useRef({ s, choose });
+  const desk = useRef<HTMLDivElement>(null);
+  const decisions = useRef<HTMLDivElement>(null);
+  const ticket = order(s);
+  const delivered = ticket.target < 0;
+  const assist =
+    ticket.target === 0 && ticket.stations.length >= 4 ? 3 : ticket.target === 1 && s.rank >= 3 ? 6 : -1;
+  useEffect(() => {
+    live.current = { s, choose };
+  }, [s, choose]);
+  function decide(choice: number) {
+    choose(choice);
+    if (desk.current && desk.current.getBoundingClientRect().top < 0)
+      desk.current.scrollIntoView({ block: "start" });
+  }
   return (
     <section className={css.root} data-game="career" aria-label="모눈문구 직장 생활">
       <div className={css.banner}>
         <b>
-          모눈문구 <span>인사 파일</span>
+          모눈문구 <span>12년 안에 사장 되기</span>
         </b>
-        <span>{done ? "최종 평가" : s.year + 1 + "년 차 / " + years + "년"}</span>
+        <span>{done ? "최종 평가" : s.year + 1 + "년 차 · " + (years - s.year) + "번의 결정 남음"}</span>
       </div>
+      {book.imported !== undefined && book.choices.length === book.imported && (
+        <p role="status" className={css.note}>
+          {book.incomplete
+            ? "이전 기록 중 확인된 부분까지 불러왔어요. 원본은 남아 있어요."
+            : "이전 인사 기록과 급여를 그대로 가져왔어요."}
+          {done ? " 다시 입사하면 해금 혜택을 받아요." : " 이번 해부터 직접 납품하고 수당을 받아요."}
+        </p>
+      )}
       <div className={css.content}>
-        <div className={css.desk}>
-          <Office key={s.rank} {...s} />
+        <div ref={desk} className={css.desk}>
+          {!done ? (
+            <div
+              className={css.ticket}
+              data-work={delivered ? "ready" : "work"}
+              data-next={ticket.stations[ticket.target]}
+              data-help={ticket.stations[assist]}
+              data-cell={s.work.cell}
+              data-step={s.work.step}
+            >
+              <b>
+                {ticket.title} · {delivered ? "납품 완료" : stationNames[ticket.target] + " 칸으로 이동"}
+              </b>
+              <div>
+                {ticket.recipe.map((id, i) => (
+                  <span data-current={i === s.work.step} key={id}>
+                    {i < s.work.step ? "✓ " : ""}
+                    {stationNames[id]}
+                  </span>
+                ))}
+              </div>
+              <p>
+                {delivered
+                  ? (perfect(s) ? "우수 납품 ★ +6점" : "기본 납품") +
+                    (urgent(s).success ? " · 추가 주문 성공 +4점" : " · 추가 주문 미달") +
+                    " · 수당 합계 " +
+                    cash(fee(s))
+                  : s.work.note || "파란 옷이 나예요. 노란 칸부터 눌러요."}
+              </p>
+            </div>
+          ) : null}
+          {done ? (
+            <Office key={s.rank} {...s} />
+          ) : (
+            <PhaserStage
+              id="career"
+              width={500}
+              height={400}
+              label={
+                ticket.title +
+                " · 칸을 누르거나 방향키로 이동해요. " +
+                ticket.recipe.map((id) => stationNames[id]).join(" → ")
+              }
+              create={(scene) => officeScene(scene, () => live.current)}
+            />
+          )}
+          {!done && (
+            <div className={css.route}>
+              {delivered ? (
+                <button type="button" onClick={() => decisions.current?.scrollIntoView({ block: "center" })}>
+                  납품했어요 · 올해의 결정 내리기 ↓
+                </button>
+              ) : (
+                <>
+                  <b>
+                    {perfect(s) ? "★ 목표" : "☆ 기본 납품"} {s.work.steps}/{ticket.limit}칸 ·{" "}
+                    {perfect(s)
+                      ? "성공 시 " + 120 * (s.rank + 1) + "만"
+                      : (s.work.errors ? "순서 실수" : "거리 초과") + " · " + 40 * (s.rank + 1) + "만"}
+                  </b>
+                  <p>
+                    {assist === 3
+                      ? "초록 칸 진에게 가도 돼요. 종이 조달 +30만"
+                      : assist === 6
+                        ? "초록 칸으로 직행하면 봉 기사가 인쇄와 제본을 한 번에!"
+                        : "가로·세로 한 칸씩 계산해요. 누르기, 끌기, 방향키로 이동해요."}
+                  </p>
+                  <p>
+                    추가 주문 · {urgent(s).label} ·{" "}
+                    {s.work.errors ? "순서 실수로 놓쳤어요" : "무실수 시 +80만"}
+                  </p>
+                </>
+              )}
+            </div>
+          )}
           <div className={css.location}>
             {office.name} · {office.staff}명 · 거래처 {office.shops}곳
           </div>
@@ -89,6 +202,11 @@ export default function Game(events: GameEvents) {
             <Meter name="신뢰" value={s.trust} target={progress.trust} />
             <Meter name="체력" value={s.stamina} target={10} />
           </div>
+          {!done && s.finishes > 0 && (
+            <p className={css.perk}>
+              완주 {s.finishes}회 · 신입도 진에게 부탁 가능{s.finishes >= 2 ? " · 우수 납품 한도 +1칸" : ""}
+            </p>
+          )}
           <p className={css.goal}>
             {next
               ? next.title + " 승진 · 실력 " + next.skill + "과 신뢰 " + next.trust + " 필요"
@@ -96,7 +214,8 @@ export default function Game(events: GameEvents) {
           </p>
           {next && (
             <p className={css.next}>
-              {destination.name}에서 {destination.project}
+              {s.finishes && s.rank === 0 ? "진에게 종이 조달 가능" : routes[s.rank]} · {destination.name}에서{" "}
+              {destination.project}
               {next.title === "사장" ? " 첫마디 선택" : " 해금"} · 연봉 +{cash(next.salary - job.salary)}
             </p>
           )}
@@ -114,7 +233,7 @@ export default function Game(events: GameEvents) {
         <div className={css.folder}>
           <div aria-live="polite">
             <p className={css.note} key={s.year}>
-              {note || "한 해에 한 가지씩 골라요. 12년 안에 실력과 신뢰를 쌓아 사장이 돼 보세요."}
+              {note || "납품 뒤 한 해에 결정 하나. 첫 선택은 내년부터 계속 힘이 돼요."}
             </p>
           </div>
           {!done ? (
@@ -125,14 +244,15 @@ export default function Game(events: GameEvents) {
                   <b>{scene.from}</b> “{scene.line}”
                 </p>
               </div>
-              <div className={css.choices}>
+              <div className={css.choices} ref={decisions}>
+                {!delivered && <p>사무실에서 배달을 마치면 한 해를 마칠 수 있어요.</p>}
                 {options(s).map((opt, i) => (
                   <button
                     type="button"
                     data-action={i}
                     key={i}
-                    disabled={!ready || opt.locked}
-                    onClick={() => choose(i)}
+                    disabled={!ready || !delivered || opt.locked}
+                    onClick={() => decide(i)}
                   >
                     <span className={css.stamp}>{labels[i]}</span>
                     <span>
@@ -143,7 +263,7 @@ export default function Game(events: GameEvents) {
                           .join(" · ")}
                         {opt.locked && " · 체력 부족, 휴식으로 회복"}
                       </small>
-                      {s.year === 0 && <small>내년부터 {talents[i]} 추가</small>}
+                      {s.year === 0 && <small>내년부터 매년 · {talents[i]}</small>}
                       {opt.bonus > 0 && <small>이 직급에서 한 번 · 성과급 +{cash(opt.bonus)}</small>}
                     </span>
                   </button>
@@ -176,6 +296,14 @@ export default function Game(events: GameEvents) {
               )}
               <dl>
                 <div>
+                  <dt>우수 납품</dt>
+                  <dd>★ {s.stars}회</dd>
+                </div>
+                <div>
+                  <dt>추가 주문 성공</dt>
+                  <dd>{s.rush}회</dd>
+                </div>
+                <div>
                   <dt>누적 세전 급여</dt>
                   <dd>{cash(s.income)}</dd>
                 </div>
@@ -191,10 +319,32 @@ export default function Game(events: GameEvents) {
                   </dd>
                 </div>
               </dl>
-              <button type="button" data-replay="same" onClick={() => restart(true)}>
-                같은 사건으로 재도전
+              <p>
+                누적 완주 {s.finishes + 1}회 ·{" "}
+                {s.finishes === 0
+                  ? "다음 입사부터 신입도 진에게 종이 조달을 맡길 수 있어요."
+                  : s.finishes === 1
+                    ? "다음 입사부터 진과 협업 가능 · 우수 납품 한도도 매년 +1칸"
+                    : "협업과 이동 한도 +1칸 유지 · 이번엔 우수 납품 10회에 도전하세요."}
+              </p>
+              <button
+                type="button"
+                data-replay="same"
+                onClick={() => {
+                  restart(true);
+                  desk.current?.scrollIntoView?.({ block: "start" });
+                }}
+              >
+                같은 사건에 다시 도전 · 추가 주문은 바뀌어요
               </button>
-              <button type="button" data-replay="new" onClick={() => restart(false)}>
+              <button
+                type="button"
+                data-replay="new"
+                onClick={() => {
+                  restart(false);
+                  desk.current?.scrollIntoView?.({ block: "start" });
+                }}
+              >
                 업무 순서를 바꿔 새로 입사
               </button>
             </div>
@@ -204,11 +354,18 @@ export default function Game(events: GameEvents) {
       <details className={css.history}>
         <summary>인사 기록 · {s.year}건 · 승진과 점수 규칙</summary>
         <p>
-          매년 한 가지를 고르면 그해 급여를 받고 최대 한 직급 올라요. 새 연봉은 승진 다음 해부터 받아요.
-          사장이 되면 취임식으로 끝나요. 체력이 부족할 때는 쉬어 가세요. 특별 프로젝트를 택하면 그해의 일반
-          업무는 팀이 대신해요.
+          매년 주문을 완성하고 결정 하나를 고르면 그해 급여를 받고 최대 한 직급 올라요. 새 연봉은 승진 다음
+          해부터 받아요. 사장이 되면 취임식으로 끝나요. 체력이 부족할 때는 쉬어 가세요. 특별 프로젝트를 택하면
+          그해의 일반 업무는 팀이 대신해요.
         </p>
-        <p>승진당 100점, 실력과 신뢰 중 낮은 값의 3배, 남은 체력, 누적 급여 1천만 원당 1점을 더해요.</p>
+        <p>
+          칸 수는 가로와 세로 이동을 더해요. 잘못 들른 작업대 없이 목표 칸 안에 도착하면 별 1개와 수당 3배를
+          받아요. 초과해도 기본 수당은 받아요. 빈칸으로 돌아가 같은 곳에 다시 들를 수 있어요.
+        </p>
+        <p>
+          승진당 100점, 실력과 신뢰 중 낮은 값의 3배, 남은 체력, 누적 급여 1천만 원당 1점, 별 하나당 6점을
+          더해요. 실수 없이 추가 주문을 달성하면 4점과 80만 원을 받아요.
+        </p>
         <ol>
           {s.journal.map((item, i) => (
             <li key={i}>

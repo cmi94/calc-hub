@@ -67,9 +67,37 @@ try {
     page.evaluate(() =>
       window.dataLayer.filter((x) => x[0] === "event" && x[1].startsWith("game_")).map((x) => [x[1], x[2]]),
     );
-  const choose = () => page.locator("[data-choice]:enabled").first().click();
+  async function choose(i = 0) {
+    const canvas = page.locator("[data-stage=love][data-ready=true] canvas");
+    await canvas.waitFor();
+    await canvas.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    const box = await canvas.boundingBox();
+    const x = (n) => box.x + (n * box.width) / 480,
+      y = (n) => box.y + (n * box.height) / 300;
+    assert.equal(await page.locator("[data-choice]:enabled").count(), 0);
+    const face = i ? (i % 2 ? 320 : 160) : 85;
+    const develop = [3, 5, 7].includes(i);
+    if ([2, 4, 6, 7].includes(i)) {
+      await page.mouse.move(x(480 - face), y(185));
+      await page.mouse.down();
+      await page.locator("[data-phase=eyes]").waitFor();
+      await page.mouse.up();
+    }
+    await page.mouse.move(x(face), y(144));
+    await page.mouse.down();
+    await page.locator(develop ? "[data-phase=print]" : "[data-phase=done]").waitFor();
+    await page.mouse.up();
+    if (develop) {
+      await page.mouse.move(x(32), y(154));
+      await page.mouse.down();
+      await page.mouse.move(x(448), y(158), { steps: 6 });
+      await page.mouse.up();
+      await page.locator("[data-phase=done]").waitFor();
+    }
+    await page.locator("[data-choice]:enabled").first().click();
+  }
   assert.deepEqual(await events(), []);
-  for (let i = 0; i < 8; i++) await choose();
+  for (let i = 0; i < 8; i++) await choose(i);
   await page.locator("[data-ending]").waitFor();
   await page.locator("[data-replay]").first().click();
   assert.equal((await events()).length, 3);

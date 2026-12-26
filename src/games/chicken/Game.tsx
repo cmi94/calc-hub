@@ -1,14 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Minus, Plus, ArrowRight, Store, Bike, ClipboardCheck, Phone, Star } from "lucide-react";
 import { type PlayEvents, useSeason } from "../dealer/useSeason";
 import {
   type State,
+  packingList,
+  packingTip,
+  sides,
+  challenge,
+  challenges,
+  carry,
+  stamps,
+  awarded,
   type Action,
   type Ticket,
   advance,
-  colorAt,
+  marketShift,
   event,
   estimate,
   gear,
@@ -29,6 +37,9 @@ import {
   unitCost,
   venue,
 } from "./engine";
+import PhaserStage from "../PhaserStage";
+import { packingScene } from "./packing";
+import { kitchenScene } from "./kitchen";
 import Stall from "./Stall";
 import ui from "./chicken.module.css";
 
@@ -65,7 +76,10 @@ function Setup({ s, act, t, set }: Stage & { t: Ticket; set: (ticket: Ticket) =>
       <div className={ui.columns}>
         <div>
           <div className={ui.label}>
-            오늘의 메뉴 <span>마리당 원가 {money(cost)}</span>
+            오늘의 메뉴{" "}
+            <span>
+              마리당 {money(cost)} · {["도매가 하락", "보통 시세", "도매가 상승"][marketShift(s) + 1]}
+            </span>
           </div>
           <div className={ui.choices} role="group" aria-label="오늘의 메뉴">
             {recipes.map((recipe, i) => (
@@ -134,7 +148,12 @@ function Setup({ s, act, t, set }: Stage & { t: Ticket; set: (ticket: Ticket) =>
           </div>
         </div>
       </div>
-      <button className={ui.primary} data-action="open" onClick={() => act({ kind: "open", ticket: t })}>
+      <button
+        className={ui.primary}
+        data-action="open"
+        disabled={t.batch > max}
+        onClick={() => act({ kind: "open", ticket: t })}
+      >
         {t.batch}마리 준비하고 문 열기 <ArrowRight size={17} />
       </button>
       <small>
@@ -148,109 +167,47 @@ function Setup({ s, act, t, set }: Stage & { t: Ticket; set: (ticket: Ticket) =>
   );
 }
 
-function Fryer({ s, act }: Stage) {
-  const [position, setPosition] = useState(0);
-  const [heating, setHeating] = useState(false);
-  const [manual, setManual] = useState(false);
-  const speed = 1750 - 200 * tier(s);
+function Packing({ s, act }: Stage) {
+  const read = useRef({ s, submit: (item: number) => act({ kind: "pack", item }) });
   useEffect(() => {
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) setManual(true);
-  }, []);
-  useEffect(() => {
-    if (!heating || s.crisp || manual) return;
-    const start = performance.now();
-    let frame: number;
-    function animate(time: number) {
-      const cycle = (Math.max(time - start, 0) / speed) % 2;
-      setPosition(1 - Math.abs(cycle - 1));
-      frame = requestAnimationFrame(animate);
-    }
-    frame = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(frame);
-  }, [heating, manual, s.crisp, speed]);
-  const color = s.crisp ?? colorAt(position);
-  const gold = color === "gold";
-  const fill = { pale: "#ffdf94", gold: "#fb9b1e", dark: "#a85732" }[color];
-  const result = gold
-    ? "바삭! 판매 한 마리당 팁 1,000원"
-    : color === "pale"
-      ? "조금 일러서 한 번 더 튀겼어요. 다음엔 노릇해질 때까지!"
-      : "너무 진해졌어요. 다음엔 한 박자 빨리!";
+    read.current = { s, submit: (item: number) => act({ kind: "pack", item }) };
+  }, [s, act]);
+  const pack = s.pack!;
+  const queue = packingList(s, pack.route);
+  const { requested, delivery } = rush(s, s.ticket!);
+  const club = pack.route === "club";
+  const count = club ? requested : delivery;
+  const canCancel = pack.step === Number(s.gear.includes(3)) && !pack.errors;
   return (
-    <div className={ui.fryer}>
-      <svg viewBox="0 0 100 84" width="85" height="72" aria-hidden="true">
-        <path d="M4 42H96L89 78H11Z" fill="#724637" stroke="#582e28" strokeWidth="3" />
-        <ellipse cx="50" cy="43" rx="46" ry="19" fill="#ffcd52" stroke="#582e28" strokeWidth="3" />
-        <g className={heating && !s.crisp ? ui.sizzle : undefined}>
-          <path
-            d="M54 35L75 16Q73 4 82 6Q86 7 86 12Q98 11 93 21Q90 24 83 22L65 44Z"
-            fill="#fff4d1"
-            stroke="#632e28"
-            strokeWidth="3"
-          />
-          <path
-            d="M29 25Q41 13 52 22Q72 22 67 38Q65 51 52 51Q42 66 30 57Q16 56 16 43Q14 28 29 25Z"
-            fill={fill}
-            stroke="#632e28"
-            strokeWidth="3"
-          />
-          <path
-            d="M22 39Q23 31 33 31M37 26H43M42 44H47M54 33H58M29 49H34"
-            stroke="#fff0a0"
-            strokeWidth="4"
-            strokeLinecap="round"
-          />
-        </g>
-        {[10, 38, 71, 84].map((x, i) => (
-          <circle fill="#fff7c9" key={x} cx={x} cy={i % 2 ? 52 : 43} r={i % 2 ? 3 : 4} />
-        ))}
-        {gold && (
-          <path
-            d="M13 6L16 14L22 17L16 20L13 29L10 20L3 17L10 14Z M65 4L67 9L72 11L67 14L65 19L63 14L58 11L63 9Z"
-            fill="#fcaf16"
-          />
-        )}
-      </svg>
-      <div>
-        {s.crisp ? (
-          <b role="status">{result}</b>
-        ) : (
-          <>
-            <strong>
-              {heating
-                ? gold
-                  ? "노릇해요! 지금!"
-                  : manual
-                    ? "불 조절로 노릇하게!"
-                    : color === "pale"
-                      ? "아직 연해요"
-                      : "너무 진해요"
-                : "노릇할 때 건지면 팁! 바로 팔아도 돼요."}
-            </strong>
-            <div className={ui.scale} aria-hidden="true">
-              <i style={{ left: position * 100 + "%" }} />
-            </div>
-            <div className={ui.timing}>
-              {!heating ? (
-                <button data-action="heat" onClick={() => setHeating(true)}>
-                  직접 튀기기
-                </button>
-              ) : (
-                <button data-action="scoop" onClick={() => act({ kind: "scoop", position })}>
-                  지금 건지기
-                </button>
-              )}
-              {manual && heating ? (
-                <button onClick={() => setPosition((p) => (p + 0.25) % 1)}>불 조절</button>
-              ) : (
-                <button aria-pressed={manual} onClick={() => setManual(!manual)}>
-                  {manual ? "수동 ✓" : "수동"}
-                </button>
-              )}
-            </div>
-          </>
-        )}
+    <div className={ui.kitchen} data-pack={pack.route} data-packed={pack.step} data-errors={pack.errors}>
+      <div className={ui.news}>
+        <b>
+          {club ? event(s).club : "야식 배달팀"} · {count}마리
+        </b>
+        포장 실수 {pack.errors}회
       </div>
+      <strong>{queue.map((item, i) => (i < pack.step ? "✓ " : "") + sides[item]).join(" → ")}</strong>
+      <PhaserStage
+        id="chicken-pack"
+        width={480}
+        height={378}
+        label="포장대 · 번호로 물건을 고르고 Enter로 상자에 담기"
+        create={(scene) => packingScene(scene, () => read.current)}
+      />
+      <b role="status">포장으로 달라질 금액 {profit(packingTip(count, pack.errors))}</b>
+      <p>
+        {s.gear.includes(3) && "솔이 첫 물건을 챙겼어요. "}상자에 끌어 놓거나 숫자 1~3으로 고른 뒤 Enter로 담아요.
+        마지막 물건을 담으면 바로 정산해요.
+      </p>
+      <small>
+        한 번 틀리면 포장 팁만 사라져요. 두 번 이상 틀리면 이 주문에 마리당 재포장비 1,000원이 붙어요.
+        처음 상자에 놓기 전까지만 취소할 수 있어요.
+      </small>
+      {canCancel && (
+        <button data-action="cancel-pack" onClick={() => act({ kind: "cancel" })}>
+          포장 취소 · 다른 주문 보기
+        </button>
+      )}
     </div>
   );
 }
@@ -262,16 +219,45 @@ function Serve({ s, act }: Stage) {
   const afterClub = Math.min(regulars, t.batch - requested);
   const spend = t.batch * unitCost(s, t.recipe) + rent(s);
   const fans = (served: number) =>
-    regulars - served > 4
+    regulars - served + (s.handoff?.lost ?? 0) > 4
       ? s.fans
         ? "단골 이탈"
         : "긴 대기 줄"
-      : regulars - served <= 1
+      : regulars - served + (s.handoff?.lost ?? 0) <= 1
         ? s.fans === 7
           ? "단골 가득"
           : "새 단골"
         : "단골 유지";
   const bonus = tip(s);
+  if (s.pack) return <Packing s={s} act={act} />;
+  if (!s.handoff)
+    return (
+      <div className={ui.kitchen}>
+        <div className={ui.news}>
+          <b>
+            {recipes[t.recipe].name} · {t.batch}마리
+          </b>
+          {s.gear.includes(3) ? "솔과 함께 조리 중" : "첫 상자로 오늘의 팁을 정해요"}
+        </div>
+        <PhaserStage
+          id="chicken"
+          width={480}
+          height={490}
+          label="조리대 · 드래그 또는 스페이스로 집고 방향키로 이동하고 스페이스로 놓기"
+          create={(scene) =>
+            kitchenScene(scene, s, (position, errors) => act({ kind: "handoff", position, errors }))
+          }
+        />
+        <p>
+          노란 테두리 안의 물건을 민트색 칸으로 끌어요. 흰 눈금이 초록 구간에 올 때 집으면 판매한 닭 한 마리당
+          팁 1,000원!
+        </p>
+        <small>
+          스페이스로 집고 방향키로 옮긴 뒤 스페이스로 놓아요. Esc로 돌려놓을 수 있어요. 튀김 색이 짙거나 다른
+          손님에게 주면 최대 세 명이 떠나요.
+        </small>
+      </div>
+    );
   return (
     <>
       <div className={ui.news}>
@@ -282,7 +268,14 @@ function Serve({ s, act }: Stage) {
           매장 손님 {regulars}명 · 마리당 {money(t.price)}
         </span>
       </div>
-      <Fryer s={s} act={act} />
+      <strong role="status">
+        {s.crisp === "gold"
+          ? "바삭! 마리당 팁 1,000원"
+          : s.crisp === "dark"
+            ? "색이 짙어요. 다음에는 초록 구간을 넘기기 전에!"
+            : "조금 빨랐어요. 다음에는 초록 구간까지 기다려요."}{" "}
+        · {s.handoff.lost ? s.handoff.lost + "명이 떠났어요" : "첫 상자 전달 완료!"}
+      </strong>
       <div className={ui.speech}>
         <Phone size={19} />
         <div>
@@ -311,7 +304,7 @@ function Serve({ s, act }: Stage) {
           data-action="serve"
           onClick={() => act({ kind: "serve", route: "club" })}
         >
-          <b>단체 예약 먼저 받기</b>
+          <b>단체 예약 수락 · 추가 포장</b>
           <span>
             단체 {requested}마리 · 매장 {afterClub}명 · {fans(afterClub)}
           </span>
@@ -326,7 +319,7 @@ function Serve({ s, act }: Stage) {
           >
             <b>
               <Bike size={17} />
-              야식 배달
+              야식 배달 · 추가 포장
             </b>
             <span>
               {delivery
@@ -340,8 +333,9 @@ function Serve({ s, act }: Stage) {
         )}
       </div>
       <small>
-        버튼에 오늘의 순이익을 표시했어요. 매장에서 놓친 손님이 1명 이하면 단골이 늘고, 5명 이상이면 줄어요.
-        단골은 최대 7명이에요.
+        단체와 배달은 추가 포장이 있어요. 한 번에 맞히면 표시한 순이익에 해당 주문 한 마리당
+        1,000원이 더해져요. 두 번 이상 틀리면 반대로 1,000원씩 빠져요. 조리 중 떠난 분까지 합쳐 놓친 손님이 1명 이하면 단골이 늘고 5명 이상이면 줄어요. 단골은 최대
+        7명이에요.
       </small>
     </>
   );
@@ -377,6 +371,12 @@ function Receipt({ s, act }: Stage) {
           폐기 {entry.waste}마리 · 놓친 손님 {entry.missed}명{" "}
           <span>단골 {entry.fans > 0 ? "+1" : entry.fans}명</span>
         </p>
+        {entry.packing && (
+          <p>
+            추가 포장 · 실수 {entry.packing.errors}회{" "}
+            <strong>매출에 {profit(entry.packing.extra)} 반영</strong>
+          </p>
+        )}
         <blockquote>“{entry.review}”</blockquote>
       </div>
       {s.phase === "receipt" && (
@@ -424,7 +424,7 @@ export default function Game(events: PlayEvents) {
     warning,
     best,
     previous,
-  } = useSeason("dagyesan.chicken.v1", start, isState, advance, events);
+  } = useSeason("dagyesan.chicken.v1", start, isState, advance, events, carry);
   const [draft, setDraft] = useState<Ticket | null>(null);
   const t = s.ticket ?? draft ?? suggest(s);
   const end = s.phase === "end";
@@ -458,14 +458,31 @@ export default function Game(events: PlayEvents) {
           <Star size={14} fill="currentColor" /> 단골 {s.fans}명
         </div>
       </div>
-      <Stall
-        key={level}
-        level={level}
-        visitors={visitors}
-        recipe={Math.max(0, lastRecipe)}
-        equipment={s.gear}
-        busy={s.phase === "sale"}
-      />
+      {s.phase === "market" && maxOrder(s, 0) >= 4 && (
+        <div className={ui.quick}>
+          <button
+            className={ui.primary}
+            data-action="quick"
+            disabled={!ready || maxOrder(s, t.recipe) < t.batch}
+            onClick={() => dispatch({ kind: "open", ticket: t })}
+          >
+            {draft ? "선택한 메뉴로 시작" : "바로 튀기기"} · {recipes[t.recipe].name} {t.batch}마리{" "}
+            <ArrowRight size={17} />
+          </button>
+          <p>닭다리를 기름에 끌어 넣고 노릇할 때 상자로 옮겨요.</p>
+          <small>한 마리 {money(t.price)} · 아래에서 메뉴와 가격을 바꿀 수 있어요.</small>
+        </div>
+      )}
+      {s.phase !== "sale" && (
+        <Stall
+          key={level}
+          level={level}
+          visitors={visitors}
+          recipe={Math.max(0, lastRecipe)}
+          equipment={s.gear}
+          busy={false}
+        />
+      )}
       <div className={ui.wallet}>
         <div>
           <b>{s.phase === "sale" ? "정산 전 잔액" : "가게 잔액"}</b>
@@ -492,6 +509,26 @@ export default function Game(events: PlayEvents) {
             : "10일 마감까지 " + money(target) + "을 모아 2호점 열기"}
       </div>
       <fieldset className={ui.floor} disabled={!ready}>
+        <div className={ui.quest} data-stamps={awarded(s)} data-round={1 + (s.tours ?? 0)}>
+          <b>
+            {s.phase === "market" || s.phase === "sale"
+              ? "오늘의 별 · " + challenges[challenge(s)]
+              : s.log.at(-1)?.quest
+                ? (s.log.at(-1)?.stamp ? "★ 성공 · " : "☆ 미달 · ") + s.log.at(-1)?.quest
+                : "오늘은 쉬어 가요"}
+          </b>
+          {s.phase !== "sale" && (
+            <small>
+              {(s.tours ?? 0) + 1}회차 · {nights - s.log.length}일 남음 · 이번 판 ★ {stamps(s)}/{nights} ·
+              누적 {awarded(s)}개<br />
+              {(s.medals ?? 0) >= 5
+                ? "추가 솥으로 하루 +2마리 적용 중"
+                : awarded(s) >= 5
+                  ? "다음 판부터 추가 솥으로 하루 +2마리 해금!"
+                  : "누적 별 5개면 다음 판부터 추가 솥으로 하루 +2마리"}
+            </small>
+          )}
+        </div>
         {s.phase === "market" ? (
           <Setup s={s} act={dispatch} t={t} set={setDraft} />
         ) : s.phase === "sale" ? (
@@ -525,6 +562,12 @@ export default function Game(events: PlayEvents) {
             <p>
               최고 {money(best ?? s.cash)}{" "}
               {previous !== null && " · 직전 판 대비 " + profit(s.cash - previous)}
+            </p>
+            <p>
+              다음 도전 ·{" "}
+              {stamps(s) >= 10
+                ? "다른 상권에서도 열흘 연속 별 받기!"
+                : "같은 상권에서도 오늘의 별이 바뀌어요. 다음 판엔 별 하나 더 모아 보세요!"}
             </p>
             <button data-action="replay" className={ui.primary} onClick={() => replay(true)}>
               같은 상권으로 다시 도전

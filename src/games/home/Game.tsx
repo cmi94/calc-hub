@@ -1,9 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import PhaserStage from "../PhaserStage";
+import { roomScene } from "./room";
 import { useJourney, type GameEvents } from "../career/useJourney";
 import {
   budget,
+  blueprint,
+  furniture,
   decisions,
   deposits,
   encounters,
@@ -39,6 +43,16 @@ export default function Game(events: GameEvents) {
   const together = s.friendship === encounters.length;
   const item = property && upgrades[property.level];
   const score = home.score(s);
+  const live = useRef({ s, choose });
+  const activities = useRef<HTMLDivElement>(null);
+  const board = blueprint(s);
+  useEffect(() => {
+    live.current = { s, choose };
+  }, [s, choose]);
+  const quest =
+    board.leak >= 0
+      ? "파란 칸의 누수부터 막기"
+      : furniture[board.wish] + " · " + board.clue + (board.clue.endsWith("든") ? " 놓기" : "에 놓기");
   function replay(same: boolean) {
     select(0);
     setPlan(0);
@@ -52,7 +66,7 @@ export default function Game(events: GameEvents) {
     }
   }
   const milestone = !property
-    ? "입주하면 원금을 더 갚을 수 있어요. 한 분기 살면 작업실을 꾸며 보세요."
+    ? "계약은 바로 끝나요. 입주 후 한 계절을 보내면 작업실을 열 수 있어요."
     : item
       ? property.level + 1 + "분기 거주 · " + money(item.price) + " 모아 " + item.name + " 열기"
       : s.meetings < 4
@@ -75,14 +89,71 @@ export default function Game(events: GameEvents) {
     <section ref={screen} data-game="home" className={css.root} aria-label="달맞이동 내 집 마련">
       <div className={css.header}>
         <h3>{place}</h3>
-        <b>
-          {done ? "결산" : season(s.q)} · {Math.min(quarters, s.q + Number(!done))}/{quarters}
-        </b>
+        <b>{done ? "결산" : season(s.q) + " · " + (quarters - s.q) + "계절 남음"}</b>
       </div>
+      {book.imported !== undefined && book.choices.length === book.imported && (
+        <p role="status" className={css.note}>
+          {book.incomplete
+            ? "이전 기록 중 확인된 부분까지 불러왔어요. 원본은 남아 있어요."
+            : "이전 살림과 가계부를 그대로 가져왔어요."}
+          {done ? " 새 판부터 그림판을 쓸 수 있어요." : " 이번 계절부터 빈 방에 가구를 직접 놓아요."}
+        </p>
+      )}
       <div className={css.grid}>
         <div className={css.left}>
           <div>
-            <Town key={place + property?.level} s={s} selected={location} />
+            {!done && (
+              <div
+                className={css.quest}
+                data-work={s.placed ? "ready" : "work"}
+                data-tray={board.tray.join(",")}
+                data-goal={board.goal.join(",")}
+                data-leak={board.leak}
+                data-room={s.room.join(",")}
+              >
+                <b>
+                  {s.placed ? "이웃의 별 " + s.love + "개 · 배치 완료" : board.patron + "의 부탁 · " + quest}
+                </b>
+                <p>
+                  {s.placed
+                    ? s.diary.at(-1)
+                    : board.leak >= 0
+                      ? "공구를 ‘수리’ 칸으로 끌어요. 물이 멎으면 가구를 놓아요."
+                      : "물건을 끌거나 물건과 빈칸을 차례로 눌러요. 부탁한 가구를 ✦에 놓으면 별과 90만!"}
+                </p>
+                {!s.placed && board.leak < 0 && (
+                  <p>
+                    보너스 +40만 ·{" "}
+                    {board.combo === 0
+                      ? "맨 왼쪽이나 오른쪽 칸에 놓기"
+                      : board.combo === 1
+                        ? "놓을 가구와 종류가 다른 가구 두 개 이상에 붙이기"
+                        : "부탁대로 놓기"}
+                  </p>
+                )}
+              </div>
+            )}
+            <PhaserStage
+              id="home"
+              width={480}
+              height={520}
+              label={quest + " · 숫자 1~3으로 물건을 고르고 방향키로 이동한 뒤 Enter로 놓으세요."}
+              create={(scene) => roomScene(scene, () => live.current)}
+            />
+            {!done && (
+              <div className={css.tip}>
+                {s.placed ? (
+                  <button
+                    type="button"
+                    onClick={() => activities.current?.scrollIntoView({ block: "center" })}
+                  >
+                    배치 끝 · 활동 하나로 이번 계절 마치기 ↓
+                  </button>
+                ) : (
+                  <span>다른 종류와 한 면이 닿을 때마다 +20만 · 1~3으로 선택, 방향키, Enter로 놓기</span>
+                )}
+              </div>
+            )}
             {!done && (
               <button
                 type="button"
@@ -113,7 +184,8 @@ export default function Game(events: GameEvents) {
             </div>
           </div>
           <div className={css.mission}>
-            <b>3년 후 내 집 · 현금 600만 · 여유 6 이상</b>
+            <b>3년 뒤 내 집 · 현금 600만 이상 · 여유 6 이상</b>
+            {!done && s.finishes > 0 && <p>완주 {s.finishes}회 · 그림판을 놓으면 전시 수입 +60만</p>}
             {!done && <p>{milestone}</p>}
             {!done && (
               <button
@@ -128,6 +200,7 @@ export default function Game(events: GameEvents) {
           {!done &&
             (!property ? (
               <div className={css.market} ref={counter}>
+                <Town key={place + location} s={s} selected={location} />
                 <div role="group" className={css.places} aria-label="동네 선택">
                   {listings.map((l, i) => (
                     <button key={i} type="button" aria-pressed={location === i} onClick={() => select(i)}>
@@ -165,12 +238,13 @@ export default function Game(events: GameEvents) {
                   onClick={() => renovate(sale.action)}
                 >
                   {sale.due > s.cash
-                    ? "입주까지 " + shortage(sale.due - s.cash)
+                    ? "입주 자금 " + shortage(sale.due - s.cash)
                     : money(sale.due) + " 내고 바로 입주"}
                 </button>
               </div>
             ) : (
               <div className={css.market} ref={counter}>
+                <Town key={place + property.level} s={s} selected={location} />
                 <h4>
                   {property.settled}분기 거주 · {property.level}/3 공간 완성
                 </h4>
@@ -188,7 +262,7 @@ export default function Game(events: GameEvents) {
                       <b>{item.name}</b> · {item.effect}
                     </p>
                     <p>
-                      새 활동 <b>{item.action}</b>이 열려요.
+                      새 활동 <b>{item.action}</b>이 열려요. 새 가구는 {furniture[property.level + 4]}예요.
                     </p>
                     <button
                       data-upgrade
@@ -215,7 +289,7 @@ export default function Game(events: GameEvents) {
         <div className={css.right}>
           <p className={css.note} key={s.diary.length} aria-live="polite">
             {s.diary.at(-1) ??
-              "지금 계약할까요, 더 모을까요? 활동 하나에 한 계절이 가요. 계약과 집 꾸미기는 바로 끝나요."}
+              "활동 하나에 한 계절이 가요. 물건 후보는 매번 바뀌고 이미 놓은 가구는 이사해도 남아요."}
           </p>
           {!done ? (
             <>
@@ -239,7 +313,7 @@ export default function Game(events: GameEvents) {
                 </div>
                 <div>
                   {property
-                    ? "원금 " +
+                    ? "이번 분기 원금 " +
                       money(bill.principal) +
                       " · 이자 " +
                       money(bill.interest) +
@@ -253,15 +327,18 @@ export default function Game(events: GameEvents) {
                 </div>
               </div>
               <h4>이번 분기엔 뭘 할까?</h4>
-              <p className={css.hint}>아래 금액은 생활비와 집에 드는 비용까지 뺀 이번 분기 현금 변화예요.</p>
-              <div className={css.actions}>
+              <p className={css.hint}>
+                금액은 생활비와 주거비를 뺀 뒤 늘거나 줄 돈이에요. 여유는 활동 후 값이에요.
+              </p>
+              {!s.placed && <p className={css.block}>먼저 방에 물건을 놓아야 이번 계절을 보낼 수 있어요.</p>}
+              <div className={css.actions} ref={activities}>
                 {decisions(s).map((a) => (
                   <button
                     key={a.title}
                     type="button"
                     data-action={a.id}
-                    disabled={!ready || !!a.unavailable}
-                    onClick={() => choose(a.id)}
+                    disabled={!ready || !s.placed || !!a.unavailable}
+                    onClick={() => renovate(a.id)}
                   >
                     <span>
                       <b>{a.title}</b>
@@ -288,6 +365,12 @@ export default function Game(events: GameEvents) {
             <div data-ending className={css.ending} aria-live="polite">
               <h3>{won(s) ? "드디어, 우리 동네" : property ? "이사는 왔는데…" : "조금 더 살기로 했다"}</h3>
               <p>{reason}</p>
+              <p className={css.postcard}>
+                누적 완주 {s.finishes + 1}회 ·{" "}
+                {s.finishes === 0
+                  ? "다음 판부터 그림판이 열려요. 이웃의 부탁 대신 솔이의 전시를 도우면 60만!"
+                  : "그림판 해금 유지 · 다음 판엔 이웃의 별 12개에 도전해요."}
+              </p>
               {s.meetings >= 4 && (
                 <p className={css.postcard}>
                   『달맞이동의 밤』 초판. 이웃들이 모두 서명한 첫 책을 우리 집 책장에 꽂았어요.
@@ -301,6 +384,10 @@ export default function Game(events: GameEvents) {
                 </p>
               )}
               <div className={css.lines}>
+                <div>
+                  <span>이웃의 별</span>
+                  <b>{s.love}개</b>
+                </div>
                 <div>
                   <span>순자산</span>
                   <b>{money(equity(s))} 원</b>
@@ -318,7 +405,7 @@ export default function Game(events: GameEvents) {
                 </div>
               </div>
               <button className={css.primary} data-replay="same" type="button" onClick={() => replay(true)}>
-                같은 시세로 재도전
+                같은 시세로 재도전 · 이웃의 부탁은 바뀌어요
               </button>
               <button className={css.alt} data-replay="new" type="button" onClick={() => replay(false)}>
                 동네 소식과 시세를 바꿔 시작
@@ -335,7 +422,7 @@ export default function Game(events: GameEvents) {
         </p>
         <p>
           순자산은 현금과 집값을 더하고 대출을 뺀 값이에요. 순자산 100만당 1점, 여유 1당 4점, 거주 분기당 3점,
-          꾸민 공간당 30점, 목표 달성 100점을 더해요.
+          꾸민 공간당 30점, 이웃의 별 하나당 5점, 보너스 성공마다 3점, 목표 달성 100점을 더해요.
         </p>
         {s.diary.map((item, i) => (
           <p key={i}>{item}</p>

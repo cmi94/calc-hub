@@ -1,95 +1,143 @@
-import { cleanup, fireEvent, render } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import Game from "./Game";
-import { budget, decisions, equity, home, offer, upgrades, won } from "./engine";
-
+import { cleanup, renderHook, act } from "@testing-library/react";
+import { it, expect, afterEach, vi } from "vitest";
+import {
+  budget,
+  decisions,
+  equity,
+  home,
+  offer,
+  upgrades,
+  won,
+  blueprint,
+  placement,
+  positionCost,
+  type HomeState,
+} from "./engine";
+import { useJourney } from "../career/useJourney";
 afterEach(() => {
   cleanup();
   localStorage.clear();
 });
-
-describe("달맞이동", () => {
-  it("첫 입주의 계약금, 이사비, 관리비, 상환액이 예고와 일치한다", () => {
-    const first = home.create(1);
-    const quote = offer(first, 0, 0);
-    expect(quote.due).toBe(2160 + 80);
-    expect(quote.payment).toEqual({ principal: 210, interest: 50, fees: 55, total: 315 });
-    const move = home.advance(first, quote.action);
-    expect(move.q).toBe(0);
-    expect(move.cash).toBe(110);
-    expect(equity(move)).toBe(2270);
-    const after = home.advance(move, 0);
-    expect(after.apt?.balance).toBe(5040 - 210);
-    expect(after.cash).toBe(275);
-    expect(budget(after).bill.interest).toBe(48);
-    expect(home.advance(after, 10)).toBe(after);
-  });
-  it("계약, 거주와 설치가 새 공간과 새 활동을 연다", () => {
-    let s = home.create(1);
-    expect(home.advance(s, 14)).toBe(s);
-    expect(home.advance(s, 8)).toBe(s);
-    expect(decisions(s)).toHaveLength(3);
-    for (const action of [10, 0, 1, 8, 4, 8, 5, 4, 8, 6, 4, 6, 5, 6, 4, 6]) {
-      const next = home.advance(s, action);
-      expect(next).not.toBe(s);
-      if (action === 8) {
-        const index = s.apt!.level;
-        expect(s.cash - next.cash).toBe(upgrades[index].price);
-        expect(next.apt?.level).toBe(index + 1);
-        expect(decisions(next)[index + 4].title).toBe(upgrades[index].action);
-      }
-      if (action === 6) {
-        expect(next.meetings).toBe(s.meetings + 1);
-        expect(home.advance(next, 6)).toBe(next);
-        const unprepared = home.advance({ ...s, lastAction: 0 }, 6);
-        expect(next.cash - unprepared.cash).toBe(110);
-      }
-      s = next;
+function place(s: HomeState) {
+  const { leak } = blueprint(s);
+  if (leak >= 0) s = home.advance(s, placement(3, leak));
+  const { wish, goal } = blueprint(s);
+  return home.advance(s, placement(wish, goal[0]));
+}
+it("계약·대출·설치비는 예고와 같고 배치 전에는 계절이 지나지 않는다", () => {
+  const s = home.create(1);
+  const quote = offer(s, 0, 0);
+  expect(quote.due).toBe(2240);
+  expect(quote.payment).toEqual({ principal: 210, interest: 50, fees: 55, total: 315 });
+  const move = home.advance(s, 10);
+  expect(move.cash).toBe(110);
+  expect(equity(move)).toBe(2270);
+  expect(home.advance(move, 0)).toBe(move);
+  const decorated = place(move);
+  const after = home.advance(decorated, 0);
+  expect(after.cash).toBe(decorated.cash + 165);
+  expect(after.apt?.balance).toBe(4830);
+  expect(budget(after).bill.interest).toBe(48);
+});
+it("가구 겹침과 수리 칸이 아닌 곳에 놓는 공구를 거절한다", () => {
+  const a = home.create(1);
+  const b = place(a);
+  expect(b.love).toBe(1);
+  expect(home.advance(b, placement(0, 0))).toBe(b);
+  const c = home.advance(b, 0),
+    { leak } = blueprint(c);
+  expect(leak).toBeGreaterThanOrEqual(0);
+  expect(home.advance(c, placement(3, (leak + 1) % 16))).toBe(c);
+  expect(home.advance(c, placement(0, leak))).toBe(c);
+  const fixed = home.advance(c, placement(3, leak));
+  expect(fixed.fixed).toBe(true);
+  expect(home.advance(fixed, placement(1, 12))).toBe(fixed);
+  expect(positionCost(fixed, 1, 13).neighbors).toBe(1);
+});
+it("작업실과 정원 및 책방이 실제 새 물건과 활동을 연다", () => {
+  let s = home.create(1);
+  for (const id of [10, 0, 1, 8, 4, 8, 5, 4, 8, 6, 4, 6, 5, 6, 4, 6]) {
+    if (id < 8) s = place(s);
+    const next = home.advance(s, id);
+    expect(next).not.toBe(s);
+    if (id === 8) {
+      const level = s.apt!.level;
+      expect(s.cash - next.cash).toBe(upgrades[level].price);
+      expect(decisions(next)[level + 4].title).toBe(upgrades[level].action);
+      const { leak } = blueprint(next);
+      const fixed = leak < 0 ? next : home.advance(next, placement(3, leak));
+      expect(blueprint(fixed).tray).toContain(level + 4);
     }
-    expect(won(s)).toBe(true);
-    expect(s.cash).toBe(6224);
-    expect(s.meetings).toBe(4);
-    expect(home.score(s)).toBe(377);
-    expect(home.advance(s, 0)).toBe(s);
-  });
-  it("추가 상환 시 원금과 현금이 같은 만큼 줄고 이자를 이중 차감하지 않는다", () => {
-    const s = [10, 1, 1].reduce(home.advance, home.create(1));
-    const extra = home.advance(s, 3),
-      normal = home.advance(s, 0);
-    expect(normal.apt!.balance - extra.apt!.balance).toBe(500);
-    expect(normal.cash - extra.cash).toBe(500);
-    expect(equity(extra)).toBe(equity(normal));
-  });
-  it("고양이는 한 계절에 한 번만 방문하며 집을 구한 뒤에 함께 산다", () => {
-    let state = home.create(1);
-    for (let q = 0; q < 4; q++) {
-      const met = home.advance(state, 9);
-      expect(home.advance(met, 9)).toBe(met);
-      expect(met.q).toBe(q);
-      expect(home.score(met)).toBe(home.score(state));
-      state = home.advance(met, 0);
+    if (id === 6) {
+      expect(next.cash - home.advance({ ...s, lastAction: 0 }, 6).cash).toBe(110);
+      expect(next.meetings).toBe(s.meetings + 1);
     }
-    expect(home.advance(state, 9)).toBe(state);
-    expect([10, 9, 0, 9].reduce(home.advance, state).friendship).toBe(6);
-  });
-  it("거주지·시장과 이력은 복원되며 마지막 활동만 결산한다", () => {
-    const onStart = vi.fn(),
-      onFinish = vi.fn();
-    const mount = () => render(<Game onStart={onStart} onFinish={onFinish} />);
-    const click = (query: string) => fireEvent.click(document.querySelector(query)!);
-    mount();
-    click("[data-buy]");
-    cleanup();
-    mount();
-    expect(document.querySelector("[data-upgrade]")).not.toBeNull();
-    for (let i = 0; i < 12; i++) click('[data-action="0"]');
-    expect(onStart).toHaveBeenCalledOnce();
-    expect(onFinish).toHaveBeenCalledOnce();
-    cleanup();
-    mount();
-    expect(onFinish).toHaveBeenCalledOnce();
-    click('[data-replay="new"]');
-    click('[data-action="1"]');
-    expect(onStart).toHaveBeenCalledTimes(2);
-  });
+    s = next;
+  }
+  expect(won(s)).toBe(true);
+  expect(s.love).toBe(12);
+  expect(s.room.filter((i) => i >= 0)).toHaveLength(12);
+});
+it("추가 상환은 순자산을 바꾸지 않고 이자만 낮춘다", () => {
+  let s = home.advance(home.create(1), 10);
+  s = home.advance(place(s), 1);
+  s = place(s);
+  const normal = home.advance(s, 0),
+    extra = home.advance(s, 3);
+  expect(normal.apt!.balance - extra.apt!.balance).toBe(500);
+  expect(equity(normal)).toBe(equity(extra));
+  expect(budget(normal).bill.interest).toBeGreaterThan(budget(extra).bill.interest);
+});
+it("단추는 계절에 한 번 오고 그림판은 완주 뒤 등장한다", () => {
+  const s = home.create(1),
+    friend = home.advance(s, 9);
+  expect(home.advance(friend, 9)).toBe(friend);
+  expect(blueprint(s).tray).not.toContain(7);
+  const sequel = home.create(1, 1);
+  expect(blueprint(sequel).tray).toContain(7);
+  expect(blueprint(s).wish).not.toBe(blueprint(sequel).wish);
+  expect(blueprint(sequel).combo).toBe(0);
+});
+it("보너스를 제시할 때 이번 분기에 달성 가능한 자리와 가구가 있다", () => {
+  for (const finishes of [0, 1, 2]) {
+    let s = home.create(1, finishes);
+    for (let i = 0; i < 12; i++) {
+      const leak = blueprint(s).leak;
+      if (leak >= 0) s = home.advance(s, placement(3, leak));
+      const { tray } = blueprint(s);
+      expect(
+        tray.some((item) => s.room.some((v, cell) => v === -1 && positionCost(s, item, cell).pair)),
+      ).toBe(true);
+      s = home.advance(home.advance(s, placement(tray[0], s.room.indexOf(-1))), 0);
+    }
+  }
+});
+it("배치된 가구를 복원하고 엔딩을 한 번만 기록하며 영구 해금을 유지한다", () => {
+  const events = { onStart: vi.fn(), onFinish: vi.fn() };
+  const mount = () => renderHook(() => useJourney(home, events));
+  let h = mount();
+  const click = (id: number) => act(() => h.result.current.choose(id));
+  click(placement(0, 12));
+  h.unmount();
+  h = mount();
+  expect(h.result.current.state.room[12]).toBe(0);
+  for (let q = 0; q < 12; q++) {
+    const { leak } = blueprint(h.result.current.state);
+    if (leak >= 0) click(placement(3, leak));
+    const { wish, goal } = blueprint(h.result.current.state);
+    if (q > 0) click(placement(wish, goal[0]));
+    click(0);
+  }
+  expect(h.result.current.done).toBe(true);
+  expect(events.onFinish).toHaveBeenCalledOnce();
+  h.unmount();
+  h = mount();
+  expect(events.onFinish).toHaveBeenCalledOnce();
+  act(() => h.result.current.restart(false));
+  h.unmount();
+  h = mount();
+  expect(blueprint(h.result.current.state).tray).toContain(7);
+  expect(events.onStart).toHaveBeenCalledOnce();
+  click(placement(7, 1));
+  expect(events.onStart).toHaveBeenCalledTimes(2);
 });

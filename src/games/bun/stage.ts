@@ -64,6 +64,9 @@ export function mountStage(parent: HTMLDivElement, bridge: StageBridge) {
     private street!: Phaser.Textures.CanvasTexture;
     private frame!: Phaser.GameObjects.Image;
     private last = -Infinity;
+    private line: { ticket: number; who: number; x: number; y: number; opacity: number; leaving: boolean }[] =
+      [];
+    private previous?: Shift;
     create() {
       this.street = this.textures.createCanvas("street", size(), 94)!;
       this.frame = this.add.image(0, 0, "street").setOrigin(0);
@@ -92,12 +95,33 @@ export function mountStage(parent: HTMLDivElement, bridge: StageBridge) {
       const t = reduced.matches || bridge.paused() ? 0 : time / 1000;
       paintStreet(c, w, 94, t);
       landmark(c, w, s.shop.level, t);
-      const next = s.orders[at + 1];
-      if (next && w > 218) {
+      // Keep the same pedestrians as the sign changes. Refusals walk away from the stand.
+      if (this.previous?.shop.day !== s.shop.day || this.previous.shop.level !== s.shop.level) this.line = [];
+      this.previous = s;
+      const queue = s.orders.slice(at + 1);
+      const slots = queue.length;
+      const room = w / 2 - 56;
+      const step = Math.min(27, (room - 6) / Math.max(1, slots - 1));
+      this.line = this.line.filter((p) => p.ticket > s.orders[at].ticket);
+      for (const o of queue)
+        if (!this.line.some((row) => row.ticket === o.ticket))
+          this.line.push({ ticket: o.ticket, who: o.who, x: -14, y: 88, opacity: 0, leaving: false });
+      for (const p of this.line) {
+        const pos = queue.findIndex((o) => o.ticket === p.ticket);
+        p.leaving = pos < 0;
+        const dest = p.leaving ? -18 : w / 2 - 60 - step * pos;
+        p.x = reduced.matches ? dest : p.x + (dest - p.x) * (p.leaving ? 0.15 : 0.28);
+        p.opacity = reduced.matches ? 1 : Math.min(1, p.opacity + 0.19);
+        p.y = 91 - Math.max(0, pos) * 2;
+      }
+      this.line = this.line.filter((p) => !p.leaving || p.x > -14);
+      for (const p of [...this.line].sort((a, b) => a.y - b.y)) {
         c.save();
-        c.translate(w / 2 - 95, 91);
-        c.scale(0.69, 0.69);
-        paintGuest(c, 0, 0, t, next.who, false);
+        c.globalAlpha = p.opacity;
+        c.translate(Math.round(p.x), p.y + Math.round(Math.sin(t * 8 + p.who)));
+        const zoom = Math.min(0.76, Math.max(0.44, (step + 10) / 40));
+        c.scale(p.leaving ? -zoom : zoom, zoom);
+        paintGuest(c, 0, 0, t, p.who, false);
         c.restore();
       }
       const enter = reduced.matches || at === 0 ? 0 : Math.max(0, 1 - (s.elapsed % s.period) / 300);

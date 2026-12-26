@@ -242,56 +242,10 @@
 .speech p {
   margin-top: 4px;
 }
-.fryer {
-  display: grid;
-  align-items: center;
-  grid-template-columns: 85px 1fr;
-  gap: 8px;
-  padding: 9px;
-  border-radius: 12px;
-  background: #fff9e8;
-}
-.fryer > div {
-  text-align: center;
-}
-.fryer strong,
-.fryer b {
-  color: var(--chili);
-  font-weight: 850;
-}
-.scale {
-  height: 11px;
-  background: linear-gradient(90deg, #ecd0a2 0 35%, #e8871c 35% 65%, #914940 65%);
-  margin: 10px 8px;
-  border-radius: 8px;
-  position: relative;
-}
-.scale i {
-  display: block;
-  position: absolute;
-  width: 6px;
-  border-radius: 3px;
-  top: -3px;
-  height: 17px;
-  background: var(--ink);
-  transform: translateX(-50%);
-}
-.timing {
-  display: flex;
-  gap: 5px;
-  justify-content: center;
-  flex-wrap: wrap;
-}
-.timing button {
-  font-size: 13px;
-  padding: 5px 8px;
-  min-height: 44px;
-}
-.timing button:first-child {
-  background: var(--basil);
-  color: #fff6de;
-  border-color: #135644;
-}
+.kitchen {display:grid;gap:9px;width:100%;max-width:530px;margin:auto;}
+.kitchen canvas {touch-action:none;border-radius:12px;cursor:grab;}
+.kitchen canvas:active {cursor:grabbing;}
+.game[data-phase="sale"] .wallet {display:none;}
 .unlock {
   color: #fff9d5;
   background: var(--basil);
@@ -438,3 +392,10 @@
     animation: arrive 0.5s ease-out;
   }
 }
+.quest { display:grid; gap:3px; font-size:13px; border-left:3px solid #b23e20;padding-left:9px; }
+.quest b { color:#8d3220; }
+.quest small {color:var(--cocoa);}
+.quick {display:grid;gap:5px;text-align:center;padding:11px 10px 8px;background:#ffe7aa;}
+.quick .primary {font-size:clamp(13px,4cqw,17px);margin-bottom:4px;min-height:48px;}
+.quick p {font-weight:800;font-size:13px;}
+.quick small {font-size:11px;}

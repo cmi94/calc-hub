@@ -6,6 +6,8 @@ import {
   estimate,
   event,
   gear,
+  kitchenSteps,
+  packingList,
   initial,
   isState,
   maxOrder,
@@ -19,9 +21,18 @@ import {
   tier,
   unitCost,
   venue,
+  challenge,
+  carry,
+  awarded,
   type State,
 } from "./engine";
 
+import { doneness } from "./kitchen";
+function finishPack(s: State) {
+  for (let i = 0; s.pack && i < 4; i++)
+    s = act(s, { kind: "pack", item: packingList(s, s.pack.route)[s.pack.step] });
+  return s;
+}
 function play(seed: number, invest = true) {
   let s = start(seed);
   const states: State[] = [];
@@ -29,9 +40,9 @@ function play(seed: number, invest = true) {
     const ticket = suggest(s);
     if (invest) ticket.batch = maxOrder(s, ticket.recipe);
     s = act(s, { kind: "open", ticket });
-    s = act(s, { kind: "scoop", position: invest ? 0.5 : 0.8 });
+    s = act(s, { kind: "handoff", errors: 0, position: invest ? 0.5 : 0.8 });
     const next = (["regular", "club", "delivery"] as const)
-      .map((route) => act(s, { kind: "serve", route }))
+      .map((route) => finishPack(act(s, { kind: "serve", route })))
       .filter((x) => x.phase !== "sale");
     s = invest ? next.sort((a, b) => b.cash - a.cash)[0] : next[0];
     if (invest && i === 0) for (const k of [0, 2, 1]) s = act(s, { kind: "upgrade", i: k });
@@ -42,6 +53,36 @@ function play(seed: number, invest = true) {
 }
 
 describe("달밤 치킨", () => {
+  it("결산을 마친 뒤 같은 조건으로 재도전해도 별과 해금이 남고 임무가 바뀐다", () => {
+    const first = start(3);
+    const end = play(3).at(-1)!;
+    const replay = carry(first, end);
+    expect(replay.medals).toBe(awarded(end));
+    expect(replay.log).toHaveLength(0);
+    expect(challenge(replay)).not.toBe(challenge(first));
+    const veteran = carry(first, { ...end, medals: 5 });
+    expect(capacity(veteran)).toBe(capacity(first) + 2);
+  });
+  it("손으로 건네기 전에는 정산 불가, 보조와 영업일과 확장에 따른 변화", () => {
+    const s = start(88);
+    const ticket = suggest(s);
+    const open = act(s, { kind: "open", ticket });
+    expect(act(open, { kind: "serve", route: "regular" })).toBe(open);
+    const dark = { kind: "handoff", errors: 1, position: 0.9 } as const;
+    expect(act(open, dark).handoff?.lost).toBe(2);
+    expect(act({ ...open, gear: [3] }, dark).handoff?.lost).toBe(1);
+    expect(colorAt(doneness(2200, true, false))).toBe("gold");
+    expect(colorAt(doneness(2200, false, false))).toBe("dark");
+    const run = play(5);
+    expect(unitCost(s, 0)).not.toBe(unitCost({ ...s, log: [run[0].log[0]] }, 0));
+    expect(kitchenSteps({ ...run[8], ticket: { ...ticket, recipe: 2 } })).toEqual([
+      "raw",
+      "fry",
+      "garlic",
+      "stamp",
+      "serve",
+    ]);
+  });
   it("주문 수, 조리 한도, 원가와 수요가 서로 맞물린다", () => {
     const s = start(200),
       ticket = suggest(s);
@@ -57,23 +98,37 @@ describe("달밤 치킨", () => {
     const s = start(129),
       ticket = suggest(s);
     const sale = act(s, { kind: "open", ticket });
-    const gold = act(sale, { kind: "scoop", position: 0.35 });
+    const gold = act(sale, { kind: "handoff", errors: 0, position: 0.35 });
     expect(colorAt(0.65)).toBe("gold");
     expect(colorAt(0.34)).toBe("pale");
     expect(colorAt(0.66)).toBe("dark");
-    expect(act(gold, { kind: "scoop", position: 0.8 })).toBe(gold);
+    expect(act(gold, { kind: "handoff", errors: 0, position: 0.8 })).toBe(gold);
     const perfect = act(gold, { kind: "serve", route: "regular" });
-    const base = act(sale, { kind: "serve", route: "regular" });
+    const base = act(act(sale, { kind: "handoff", errors: 0, position: 0.2 }), {
+      kind: "serve",
+      route: "regular",
+    });
     expect(perfect.cash - base.cash).toBe(sold(perfect));
-    expect(base.cash).toBe(initial + sold(base) * ticket.price - ticket.batch * 8 - rent(s));
+    expect(base.cash).toBe(initial + sold(base) * ticket.price - ticket.batch * unitCost(s, 0) - rent(s));
     expect(perfect.log[0].waste + sold(perfect)).toBe(ticket.batch);
   });
   it("단체 주문은 손님 대기열에 영향을 주고 장비로 야식 판매가 열린다", () => {
     const s = { ...start(12), gear: [1, 0] };
     const ticket = { recipe: 0, price: 21, batch: 22 };
-    const sale = act(s, { kind: "open", ticket });
-    const group = act(sale, { kind: "serve", route: "club" });
-    const delivery = act(sale, { kind: "serve", route: "delivery" });
+    const sale = act(act(s, { kind: "open", ticket }), { kind: "handoff", errors: 0, position: 0.5 });
+    const accepted = act(sale, { kind: "serve", route: "club" });
+    expect(accepted.phase).toBe("sale");
+    expect(act(accepted, { kind: "cancel" })).toEqual(sale);
+    expect(act(accepted, { kind: "serve", route: "regular" })).toBe(accepted);
+    const wrong = { kind: "pack", item: (packingList(accepted, "club")[0] + 1) % 3 } as const;
+    const firstError = act(accepted, wrong);
+    expect(act(firstError, { kind: "cancel" })).toBe(firstError);
+    expect(isState(JSON.parse(JSON.stringify(firstError)))).toBe(true);
+    const group = finishPack(accepted);
+    const delivery = finishPack(act(sale, { kind: "serve", route: "delivery" }));
+    expect(group.cash - finishPack(act(firstError, wrong)).cash).toBe(2 * group.log[0].extra);
+    expect(act({ ...sale, gear: [3] }, { kind: "serve", route: "club" }).pack?.step).toBe(1);
+    expect(group.log).toHaveLength(1);
     expect(group.log[0].extra).toEqual(rush(s, ticket).requested);
     expect(delivery.log[0].extra).toBeGreaterThan(0);
     expect(delivery.log[0].extra).toBeLessThanOrEqual(6);

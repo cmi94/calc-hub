@@ -1,6 +1,8 @@
 // Run with node scripts/qa-love-life.mjs [http://127.0.0.1:4173/games/] [love|life].
 // Only the browser controls change the story. No player data or simulated events are sent.
 import assert from "node:assert/strict";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { chromium } from "@playwright/test";
 
 const base = new URL(process.argv[2] || process.env.GAMES_BASE_URL || "http://127.0.0.1:4173/games/");
@@ -45,7 +47,7 @@ async function scenario(browser, slug, index) {
     viewport: { width, height: width < 400 ? 680 : 880 },
     locale: "ko-KR",
     hasTouch: width < 500,
-    reducedMotion: index % 2 ? "reduce" : "no-preference",
+    reducedMotion: index === 2 || index === 7 ? "no-preference" : "reduce",
   });
   try {
     const page = await context.newPage();
@@ -85,14 +87,97 @@ async function scenario(browser, slug, index) {
       );
       assert.deepEqual(defects, [], "가로 넘침 " + defects.join(", "));
     }
+    const canvas = game.locator("[data-stage][data-ready=true] canvas");
     async function ready() {
-      await game.locator("[data-choice]:enabled").first().waitFor();
+      await canvas.waitFor();
       if (quiet) await press(game.locator("[data-story-mode]"));
+    }
+    async function play(i, digit, replay = false) {
+      await canvas.waitFor();
+      await canvas.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      const box = await canvas.boundingBox();
+      assert.ok(box);
+      const x = (v) => box.x + (v * box.width) / 480,
+        y = (v) => box.y + (v * box.height) / (slug === "love" ? 300 : 360);
+      assert.equal(await game.locator("[data-choice]:enabled").count(), 0, "장면을 넘기는 선택 차단");
+      if (index === 0 && [0, 3, 6, 8].includes(i) && !replay)
+        await canvas.screenshot({ path: join(tmpdir(), "dgy-" + slug + "-" + i + ".png") });
+      if (slug === "love") {
+        const route = Number(code[0]);
+        const face = i ? ((i + route) % 2 === 0 ? 160 : 320) : 85 + Number(digit) * 155;
+        const develop = [3, 5, 7].includes(i);
+        if ([2, 4, 6, 7].includes(i)) {
+          await page.mouse.move(x(480 - face), y(185));
+          await page.mouse.down();
+          await game.locator("[data-phase=eyes]").waitFor();
+          await page.mouse.up();
+        }
+        const photo = game.locator(develop ? "[data-phase=print]" : "[data-phase=done]");
+        if (index === 8 && i === 0 && !replay) {
+          await canvas.focus();
+          for (let k = 0; k < 6; k++) await page.keyboard.press("ArrowUp");
+          for (let k = 0; k < 10 * Math.abs(Number(digit) - 1); k++)
+            await page.keyboard.press(Number(digit) === 0 ? "ArrowLeft" : "ArrowRight");
+          await page.keyboard.down("Space");
+          await photo.waitFor();
+          await page.keyboard.up("Space");
+        } else {
+          await page.mouse.move(x(face), y(144));
+          await page.mouse.down();
+          await photo.waitFor();
+          await page.mouse.up();
+        }
+        if (develop) {
+          const start = index % 2 || (index === 0 && i === 5) ? 448 : 32;
+          await page.mouse.move(x(start), y(154));
+          await page.mouse.down();
+          await page.mouse.move(x(480 - start), y(158), { steps: 6 });
+          await page.mouse.up();
+          await game.locator("[data-phase=done]").waitFor();
+        }
+      } else {
+        const seed = replay && index % 2 === 0 ? 1 : 0;
+        const bridge = 1 + (((i + seed * 3 + (i ? Number(code[0]) : 0) + Number(replay)) * 3 + 1) % 7);
+        const n = await game.locator("[data-choice]").count();
+        const door = 4 + (((Number(digit) + Number(replay)) % n) - (n - 1) / 2) * (n === 3 ? 3 : 2);
+        const nav = game.locator("[data-gate]");
+        const tap = async (col, row) => {
+          const X = x(48 + 48 * col),
+            Y = y(108 + 44 * row);
+          if (width < 500) await page.touchscreen.tap(X, Y);
+          else await page.mouse.click(X, Y);
+        };
+        if (i >= 3 && i < 12) {
+          await tap(bridge <= 4 ? 7 : 1, 5);
+          await game.locator("[data-carrying=true]").waitFor();
+        }
+        if (index === 8 && !i && !replay) {
+          await canvas.focus();
+          for (const key of ["ArrowLeft", "ArrowLeft", "ArrowUp", "ArrowUp"]) {
+            await page.keyboard.press(key);
+            await page.waitForTimeout(130);
+          }
+        } else await tap(bridge, 3);
+        await nav.filter({ hasText: /분홍 편지|체크 깃발/ }).waitFor();
+        if (i >= 6 && i < 12) {
+          await tap(bridge < 5 ? 7 : 1, 2);
+          await game.locator("[data-given=true]").waitFor();
+        }
+        if ((i < 3 || (index === 0 && [4, 9].includes(i))) && index % 2 === 0 && !replay) {
+          await tap(bridge <= 4 ? 0 : 8, 1);
+          await game.locator("[data-letter=true]").waitFor();
+        }
+        await tap(door, 0);
+        await game.locator('[data-gate="' + digit + '"]').waitFor();
+      }
     }
     await page.goto(new URL(slug, base).href, { waitUntil: "domcontentloaded" });
     await ready();
     const story = [];
+    const started = Date.now();
+    let actionMs = 0;
     for (const [i, digit] of Array.from(code).entries()) {
+      await canvas.waitFor();
       await layout();
       const screen = await game.innerText();
       story.push(screen);
@@ -110,15 +195,18 @@ async function scenario(browser, slug, index) {
       const target = choice(digit);
       if ((slug === "love" && digit === "3" && i < 7) || (slug === "life" && i === 11 && digit !== "0"))
         assert.equal(await target.getAttribute("data-unlocked"), "true");
+      const startAction = Date.now();
+      await play(i, digit);
+      actionMs += Date.now() - startAction;
       assert.ok(await target.isEnabled(), "선택 잠김 " + i + "/" + digit);
       await press(target);
       const progress = await read();
       assert.deepEqual(progress.history, Array.from(code.slice(0, i + 1), Number));
       if ([1, 4, 9].includes(index) && i === Math.floor(code.length / 2)) {
-        const before = await game.innerText();
+        await canvas.waitFor();
         await page.reload({ waitUntil: "domcontentloaded" });
         await ready();
-        assert.equal(await game.innerText(), before);
+        assert.equal(await game.locator("[data-choice]:enabled").count(), 0);
         assert.deepEqual(await read(), progress);
       }
     }
@@ -129,6 +217,9 @@ async function scenario(browser, slug, index) {
     const ending = game.locator('[data-ending="' + id + '"]');
     assert.equal(await ending.locator("h3").innerText(), title);
     assert.equal(/최고 [0-9]+점/.test(await ending.innerText()), !quiet);
+    const elapsed = Date.now() - started;
+    if (index === 0)
+      assert.match(await ending.innerText(), slug === "life" ? /세 시절의 소인/ : /낮과 밤을 모두 담은/);
     const complete = await read();
     assert.equal(complete.runs, 1);
     assert.ok(complete.best > 0 && complete.best <= 100);
@@ -152,19 +243,40 @@ async function scenario(browser, slug, index) {
     assert.deepEqual(replay.album, [id]);
     assert.equal(replay.best, complete.best);
     if (slug === "life") assert.equal(replay.seed, newEvents ? 1 : 0);
-    await press(choice((Number(code[0]) + 1) % 3));
+    const first = (Number(code[0]) + 1) % 3;
+    await play(0, first, true);
+    await press(choice(first));
     assert.equal((await read()).history.length, 1);
     assert.deepEqual(issues, []);
+    const marks = slug === "love" ? complete.prints : complete.mail;
+    assert.equal(marks.length, code.length);
+    if (slug === "life") {
+      // Later five-door routes may also pass directly over a letter. Verify the
+      // three intentional detours separately from these legitimate pickups.
+      assert.equal(marks.slice(0, 3).filter((n) => n % 2).length, index % 2 ? 0 : 3);
+      assert.ok(
+        marks.slice(6, 12).every((n) => n >= 2),
+        "친구에게 소포를 전달한 기록",
+      );
+    } else {
+      assert.ok(marks.every((n) => n >= 1));
+      for (const k of [3, 5, 7]) assert.equal(marks[k] % 4, index % 2 || (index === 0 && k === 5) ? 3 : 2);
+    }
     return [
       "PASS",
       slug,
       "#" + (index + 1),
       width + "px",
       label,
+      "자동 조작 " + (actionMs / 1000).toFixed(1) + "초 / 결말 " + (elapsed / 1000).toFixed(1) + "초",
       "→",
       title,
       quiet ? "· 점수 숨김" : "· 점수 표시",
-      "· 재도전 · 런타임 오류 0",
+      "· " +
+        (slug === "love" ? "촬영·인화" : "이동·배달") +
+        " " +
+        marks.length +
+        "회 · 재도전 · 런타임 오류 0",
     ].join(" ");
   } finally {
     await context.close();
@@ -173,16 +285,23 @@ async function scenario(browser, slug, index) {
 
 const browser = await chromium.launch();
 try {
-  for (const index of widths.keys()) {
-    const results = await Promise.allSettled(games.map((slug) => scenario(browser, slug, index)));
-    for (const [i, result] of results.entries()) {
-      if (result.status === "fulfilled") console.log(result.value);
-      else {
-        process.exitCode = 1;
-        console.error("FAIL", games[i], "#" + (index + 1), result.reason);
+  const scenarios = widths
+    .flatMap((_, index) => games.map((slug) => ({ slug, index })))
+    .filter(({ index }) => !process.env.QA_INDEX || process.env.QA_INDEX.split(",").includes(String(index)));
+  let cursor = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(4, scenarios.length) }, async () => {
+      while (cursor < scenarios.length) {
+        const { slug, index } = scenarios[cursor++];
+        const [result] = await Promise.allSettled([scenario(browser, slug, index)]);
+        if (result.status === "fulfilled") console.log(result.value);
+        else {
+          process.exitCode = 1;
+          console.error("FAIL", slug, "#" + (index + 1), result.reason);
+        }
       }
-    }
-  }
+    }),
+  );
 } finally {
   await browser.close();
 }

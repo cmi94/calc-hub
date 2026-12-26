@@ -24,6 +24,7 @@ export function useSeason<S extends Season, A>(
   valid: (s: S) => boolean,
   advance: (s: S, action: A) => S,
   events: PlayEvents,
+  carry?: (fresh:S, finished:S)=>S,
 ) {
   const [book, setBook] = useState<RecordBook<S>>(() => ({
     state: create(808),
@@ -77,7 +78,8 @@ export function useSeason<S extends Season, A>(
 
   function replay(same: boolean) {
     if (!ready || book.state.phase !== "end") return;
-    const state = create(same ? book.state.seed : (book.state.seed + 7919) % 1000000);
+    const fresh = create(same ? book.state.seed : (book.state.seed + 7919) % 1000000);
+    const state = carry?.(fresh,book.state) ?? fresh;
     commit({ ...book, previous: book.state.cash, active: false, state });
   }
   return { ...book, ready, warning, act, replay };

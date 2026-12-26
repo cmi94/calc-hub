@@ -1,7 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Film } from "./Film";
+import { Film, CastSheet } from "./Film";
+import PhaserStage from "../PhaserStage";
+import { filmScene } from "./filmScene";
+import { cameraHint, canReply, tones, type Capture } from "./camera";
 import {
   backOfKeepsake,
   cast,
@@ -20,7 +23,7 @@ import { useStory, type StoryEvents } from "./useStory";
 import s from "./Game.module.css";
 
 export default function Game(events: StoryEvents) {
-  const { frame, save, ready, temporary, select, write } = useStory(
+  const { frame, save, ready, temporary, select, write, begin } = useStory(
     "dagyesan.love.v1",
     readLove,
     chooseLove,
@@ -44,6 +47,20 @@ export default function Game(events: StoryEvents) {
   } = loveState(save.history);
   const [confirm, setConfirm] = useState(false);
   const [quiet, setQuiet] = useState(false);
+  const [capture, setCapture] = useState<Capture>({ phase: "eyes", candidate: -1, stamp: 0, miss: false });
+  const [take, retake] = useState(0);
+  const prints = save.prints ?? [];
+  const gold = prints.filter((n) => n >= 4).length;
+  const mission = 4 + (Math.max(0, save.runs - Number(!!ending)) % 3);
+  const printed = prints.filter((n) => n % 4 >= 2);
+  const currentGold = gold + Number(capture.phase === "done" && capture.stamp >= 4);
+  const warm = printed.filter((n) => n % 4 === 2).length;
+  const restart = () => {
+    retake((n) => n + 1);
+    setCapture({ phase: "eyes", candidate: -1, stamp: 0, miss: false });
+  };
+  const person = cast[turn ? route : Math.max(0, capture.candidate)];
+  const hint = cameraHint(turn, capture, person.name);
   const place = ending
     ? "다음 계절"
     : turn === 0
@@ -62,7 +79,8 @@ export default function Game(events: StoryEvents) {
       : (quiet ? quietGoals : loveGoals)[turn]?.replace("{동료}", guestNames[route]);
   const replay = () => {
     setConfirm(false);
-    write({ ...save, history: [] });
+    restart();
+    write({ ...save, history: [], prints: [] });
   };
   const options =
     turn === 0
@@ -88,20 +106,61 @@ export default function Game(events: StoryEvents) {
       </div>
       <div className={s.layout}>
         <div className={s.left}>
+          {!ending && (
+            <div className={s.task}>
+              <span>
+                {currentGold >= mission
+                  ? "★ 마지막 한마디 해금"
+                  : "★ 선명한 사진 " + currentGold + "/" + mission}
+              </span>
+              <span>
+                {save.runs > 0 ? "광각 렌즈 · " : ""}남은 장면 {turnCount - turn}
+              </span>
+            </div>
+          )}
           <div className={s.art}>
-            <Film
-              route={route}
-              turn={turn}
-              smile={!!ending || (previous?.spark ?? 0) >= 2}
-              worried={worried}
-              crew={crew}
-              place={place}
-            />
+            <div hidden={!ending}>
+              <Film
+                route={route}
+                turn={turn}
+                smile={!!ending || (previous?.spark ?? 0) >= 2}
+                worried={worried}
+                crew={crew}
+                place={place}
+                background={!ending}
+              />
+              <CastSheet />
+            </div>
+            {ready && !ending && (
+              <PhaserStage
+                key={turn + "-" + take}
+                id="love"
+                width={480}
+                height={300}
+                label="영화제 카메라. 화살표로 조준하고 스페이스를 눌러 촬영. 인화는 좌우 화살표."
+                create={filmScene({ turn, route, wide: save.runs > 0, crew, begin, report: setCapture })}
+              />
+            )}
             <div className={s.stamp}>
               {!ending && <b>{days[turn]}</b>}
               {place}
             </div>
           </div>
+          {!ending && (
+            <div
+              data-phase={capture.phase}
+              data-candidate={capture.candidate}
+              className={s.director}
+              aria-live="polite"
+            >
+              <span>{hint}</span>
+              {capture.phase === "done" && (
+                <button data-reshoot type="button" onClick={restart}>
+                  다시 찍기
+                </button>
+              )}
+            </div>
+          )}
           <div className={s.info}>
             {turn > 0 ? (
               <div className={s.stats}>
@@ -161,11 +220,42 @@ export default function Game(events: StoryEvents) {
               <h3>{ending.title}</h3>
               {ending.note && <strong>{ending.note}</strong>}
               <p>{ending.story}</p>
+              {printed.length > 0 && (
+                <p className={s.cut}>
+                  {warm >= 2
+                    ? "극장 유리문에 건 사진에 늦은 오후의 햇살이 들었다."
+                    : "달빛처럼 푸른 사진을 상영관 스크린에 비췄다."}{" "}
+                  {gold >= mission
+                    ? [
+                        "윤슬이 내 눈에도 별 모양 반사판이 보인다며 웃었다.",
+                        "도하는 사진 너머로 웃음소리가 들린다고 했다.",
+                        "가온은 여백마다 그날의 대사를 채워 주었다.",
+                      ][route]
+                    : "흔들린 장면까지 우리 영화에 담겼다."}
+                </p>
+              )}
               {!quiet && (
                 <div className={s.summary}>
                   둘의 호흡 {ending.score}점 · 최고 {save.best}점
                 </div>
               )}
+              {printed.length === 3 && warm > 0 && warm < 3 && (
+                <p className={s.cut}>
+                  낮과 밤을 모두 담은 필름이 돌아간다.{" "}
+                  {
+                    [
+                      "윤슬이 유리창에 비친 내 모습도 오려 붙였다.",
+                      "도하가 낮에 딴 웃음소리 위에 밤 파도를 얹었다.",
+                      "가온이 마지막 자막에 ‘두 번의 여름’이라고 썼다.",
+                    ][route]
+                  }
+                </p>
+              )}
+              <p className={s.cut}>
+                {gold >= mission ? "선명한 필름 임무 성공!" : "초점 임무는 아쉽게 놓쳤어요."} 다음 영화제엔
+                광각 렌즈를 가져가요. 눈을 맞출 수 있는 범위가 넓어져요. 새 목표는 선명한 사진{" "}
+                {4 + (save.runs % 3)}장입니다.
+              </p>
               <button type="button" data-replay onClick={replay} className={s.replay}>
                 첫날로 돌아가 동료 다시 고르기
               </button>
@@ -175,7 +265,7 @@ export default function Game(events: StoryEvents) {
               <div className={s.cue} key={turn}>
                 {turn === 0 ? (
                   <>
-                    <h3>누구와 함께 일할까요?</h3>
+                    <h3>첫 사진에 누구를 담을까요?</h3>
                     <p>
                       극장이 문을 닫기까지 두 달. 스물일곱의 여름, 마지막 영화제에 쓸 내 명찰 옆으로 세 장이
                       더 놓였다.
@@ -201,8 +291,27 @@ export default function Game(events: StoryEvents) {
               </div>
               <div className={s.goal}>
                 {canHelp && <b>새 선택 열림 · </b>}
-                {nextGoal}
+                {capture.phase === "print"
+                  ? "낮과 밤의 빛을 모두 담으면 마지막에 보너스 장면이 나와요."
+                  : turn === 0
+                    ? "마지막 상영까지 선명한 사진 " + mission + "장을 남겨요. 둘만의 한마디가 열려요."
+                    : nextGoal}
               </div>
+              {capture.phase === "done" && turn > 0 && (
+                <p className={s.cut}>
+                  {capture.stamp % 4 === 2
+                    ? "“빛이 꼭 귤 색깔이네요. 이대로 간직해요.”"
+                    : capture.stamp % 4 === 3
+                      ? "“파란 밤에 둘만 남겨진 것 같아요.”"
+                      : capture.stamp >= 4
+                        ? [
+                            "“렌즈 뒤에서 웃는 거 다 보여요.”",
+                            "“셔터 소리도 녹음했어요. 들어 볼래요?”",
+                            "“이 사진이 우리 책의 첫 장이겠네요.”",
+                          ][route]
+                        : "“조금 흔들려도 좋아요. 딱 오늘 같아서.”"}
+                </p>
+              )}
               <div className={s.options}>
                 {options.map((label, i) => (
                   <button
@@ -210,10 +319,12 @@ export default function Game(events: StoryEvents) {
                     key={i}
                     data-choice={i}
                     data-unlocked={canHelp && i === 3 ? "true" : undefined}
-                    disabled={!ready}
+                    disabled={!ready || !canReply(capture, turn, i)}
                     onClick={() => {
                       setConfirm(false);
-                      select(i);
+                      if (!canReply(capture, turn, i)) return;
+                      select(i, capture.stamp);
+                      restart();
                     }}
                   >
                     <b>{i === 3 && canHelp ? "★" : i + 1}</b>
@@ -232,6 +343,22 @@ export default function Game(events: StoryEvents) {
         <summary>
           필름첩 · 결말 {save.album.length}/15 · {save.runs}회 완주
         </summary>
+        <p className={s.help}>
+          눈높이에 원이 차도록 꾹 눌러요. 키보드로는 화면을 선택한 뒤 방향키로 조준하고 스페이스를 길게
+          눌러요. 소품이 빛나면 먼저 찍어요. 인화는 한쪽 끝부터 반대쪽까지 밀거나 좌우 방향키를 사용하세요.
+          선명한 사진 {mission}장을 모으면 마지막에 상대가 특별한 한마디를 남겨요.
+        </p>
+        {prints.length > 0 && (
+          <div className={s.frames}>
+            {prints.map((n, i) => (
+              <div key={i} data-tone={n % 4}>
+                <b>{days[i]}</b>
+                {n >= 4 ? "★ " : ""}
+                {tones[n % 4]}
+              </div>
+            ))}
+          </div>
+        )}
         {memories.length > 0 && (
           <ol>
             {memories.map((r, i) => (

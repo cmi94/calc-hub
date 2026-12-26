@@ -540,26 +540,27 @@ export function finale(t: JourneyState) {
   return { id, ...destinations[id], score, town: towns[t.town], title: t.log.at(-1)?.name };
 }
 
-export type LifeSave = { history: number[]; seed: number; album: number[]; runs: number; best: number };
+export type LifeSave = { history: number[]; mail?:number[]; seed: number; album: number[]; runs: number; best: number };
 const fresh: LifeSave = { history: [], seed: 0, album: [], runs: 0, best: 0 };
 export function lifeState(save: LifeSave) {
   return save.history.reduce(arrive, makeJourney(save.seed));
 }
-export function chooseLife(save: LifeSave, index: number) {
+export function chooseLife(save: LifeSave, index: number,stamp=0) {
   const state = lifeState(save);
   const next = arrive(state, index);
   if (state === next) return save;
   const end = finale(next);
   const history = [...save.history, index];
+  const mail=[...(save.mail??save.history.map(()=>0)),stamp];
   return end
     ? {
         ...save,
-        history,
+        history,mail,
         runs: save.runs + 1,
         best: Math.max(end.score, save.best),
         album: [...new Set([...save.album, end.id])],
       }
-    : { ...save, history };
+    : { ...save, history, mail };
 }
 const nonnegative = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) >= 0;
 export function readLife(raw: string | null): LifeSave {
@@ -572,6 +573,7 @@ export function readLife(raw: string | null): LifeSave {
       nonnegative(save.best) &&
       save.best <= 100 &&
       nonnegative(save.runs) &&
+      (save.mail===undefined||(Array.isArray(save.mail)&&save.mail.length===save.history.length&&save.mail.every(v=>nonnegative(v)&&v<=3)))&&
       Array.isArray(save.album) &&
       save.album.every((v) => nonnegative(v) && v < destinations.length) &&
       Array.isArray(save.history) &&

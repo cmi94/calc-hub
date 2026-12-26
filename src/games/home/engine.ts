@@ -120,6 +120,12 @@ type Apartment = {
   settled: number;
 };
 export type HomeState = {
+  finishes: number;
+  pairs: number;
+  room: number[];
+  fixed: boolean;
+  placed: boolean;
+  love: number;
   round: number;
   q: number;
   cash: number;
@@ -136,8 +142,14 @@ export function episode(s: HomeState) {
   const q = Math.min(s.q, quarters - 1);
   return calendar[(q + ((s.round - 1) % 3) * 4) % calendar.length];
 }
-function create(round: number): HomeState {
+function create(round: number, finishes = 0): HomeState {
   return {
+    finishes,
+    pairs: 0,
+    room: Array(16).fill(-1),
+    fixed: false,
+    placed: false,
+    love: 0,
     round,
     q: 0,
     cash: 2350,
@@ -245,7 +257,7 @@ export function decisions(s: HomeState) {
     return { ...action, ease, delta, unavailable, prepaid: i === 3 ? prepaid : 0 };
   });
 }
-function advance(s: HomeState, action: number): HomeState {
+function quarter(s: HomeState, action: number): HomeState {
   if (done(s) || !Number.isInteger(action)) return s;
   const log = (line: string) => [...s.diary, season(s.q) + " · " + line];
   if (action === 9) {
@@ -281,6 +293,8 @@ function advance(s: HomeState, action: number): HomeState {
   return {
     ...s,
     q: s.q + 1,
+    fixed: false,
+    placed: false,
     ease: plan.ease,
     cash: s.cash + plan.delta,
     raises: s.raises + Number(action === 2),
@@ -306,7 +320,128 @@ function score(s: HomeState) {
     Math.floor(equity(s) / 100) +
       s.ease * 4 +
       (s.apt ? s.apt.settled * 3 + s.apt.level * 30 : 0) +
-      (won(s) ? 100 : 0),
+      (won(s) ? 100 : 0) +
+      s.love * 5 +
+      s.pairs * 3,
   );
 }
-export const home = { key: "dagyesan.home.1", create, advance, done, score };
+export const home = {
+  key: "dagyesan.home.2",
+  legacyKey: "dagyesan.home.1",
+  restoreDecision: quarter,
+  create,
+  advance,
+  done,
+  score,
+};
+export const furniture = ["소파", "스탠드", "화분", "공구", "재봉틀", "감귤나무", "책장", "그림판"];
+export function blueprint(s: HomeState) {
+  const level = s.apt?.level ?? 0;
+  const recipe = [0, 1, 2, 4, 5, 6].slice(0, 3 + level);
+  const turn = s.q + s.round - 1 + s.finishes;
+  const wish = level && s.q % 2 === 0 ? 3 + level : recipe[turn % recipe.length];
+  const empty = s.room.flatMap((item, i) => (item === -1 ? [i] : []));
+  const near = (cell: number) =>
+    s.room.some(
+      (v, i) => v !== -1 && Math.abs((cell % 4) - (i % 4)) + Math.abs((cell >> 2) - (i >> 2)) === 1,
+    );
+  const special = empty.filter((cell) =>
+    wish === 0 ? cell >> 2 === 3 : wish === 2 || wish === 5 ? cell >> 2 === 0 : near(cell),
+  );
+  const goal = special.length ? special : empty;
+  const clue = special.length
+    ? wish === 0
+      ? "문 가까이 맨 아래 줄"
+      : wish === 2 || wish === 5
+        ? "햇살 드는 맨 위 줄"
+        : "다른 가구 바로 옆"
+    : "빈자리 어디든";
+  const leak =
+    !s.placed && !s.fixed && (s.q % 3 === 1 || (!!s.apt && s.q % 2 === 1))
+      ? empty[(turn * 5 + 1) % empty.length]
+      : -1;
+  const pick = [
+    ...new Set([
+      wish,
+      ...(level ? [3 + level] : []),
+      ...(s.finishes > 0 ? [7] : []),
+      ...recipe.slice().sort((a, b) => ((a + turn) % 7) - ((b + turn) % 7)),
+    ]),
+  ].slice(0, 3);
+  const tray = leak >= 0 ? [3] : pick.slice(turn % 3).concat(pick.slice(0, turn % 3));
+  const patron = ["옆집 솔이", "관리인 봉 씨", "이삿짐 기사", "밤샘 작가", "동네 꼬마", "책방 손님"][
+    turn % 6
+  ];
+  // Test the actual spaces left before advertising an optional arrangement.
+  const wall = empty.some((i) => i % 4 === 0 || i % 4 === 3);
+  const pair = empty.some((i) => pick.some((id) => neighborCount(s, id, i) >= 2));
+  const combo = pair && (!wall || turn % 2 === 1) ? 1 : wall ? 0 : 2;
+  return { level, goal, wish, clue, leak, tray, patron, combo };
+}
+function neighborCount(s: HomeState, item: number, cell: number) {
+  return s.room.filter(
+    (v, i) => v >= 0 && v !== item && Math.abs((cell % 4) - (i % 4)) + Math.abs((cell >> 2) - (i >> 2)) === 1,
+  ).length;
+}
+export function positionCost(s: HomeState, item: number, cell: number) {
+  const { wish, goal, combo } = blueprint(s);
+  const match = wish === item && goal.includes(cell);
+  const neighbors = neighborCount(s, item, cell);
+  const pair = combo === 0 ? cell % 4 === 0 || cell % 4 === 3 : combo === 1 ? neighbors >= 2 : match;
+  return {
+    match,
+    neighbors,
+    pair,
+    tip: (match ? 90 : 0) + neighbors * 20 + (pair ? 40 : 0) + (item === 7 ? 60 : 0),
+  };
+}
+export const placement = (item: number, cell: number) => 100 + item * 16 + cell;
+function advance(s: HomeState, action: number): HomeState {
+  if (done(s) || !Number.isInteger(action)) return s;
+  if (action < 100) {
+    if (action < 8 && !s.placed) return s;
+    return quarter(s, action);
+  }
+  if (s.placed) return s;
+  const item = Math.floor((action - 100) / 16),
+    cell = (action - 100) % 16;
+  const { tray, leak, patron } = blueprint(s);
+  if (s.room[cell] !== -1 || !tray.includes(item)) return s;
+  const entry = (line: string) => [...s.diary, season(s.q) + " · " + line];
+  if (leak >= 0)
+    return cell !== leak
+      ? s
+      : { ...s, fixed: true, diary: entry("뚝뚝 새던 물이 멎었어요. 이제 가구를 들여요.") };
+  const { match, tip, neighbors, pair } = positionCost(s, item, cell);
+  const room = s.room.slice();
+  room[cell] = item;
+  const line = [
+    "“푹신해서 일어날 수가 없네!”",
+    "“이제 밤에도 일기를 쓰겠어.”",
+    "“창밖의 벌이 꽃을 찾았어!”",
+    "",
+    "“찢어진 바짓단 좀 부탁해요.”",
+    "“첫 열매는 꼭 반씩 나눠요.”",
+    "“빌려 간 책을 돌려주러 왔어요.”",
+  ][item];
+  return {
+    ...s,
+    room,
+    placed: true,
+    love: s.love + Number(match),
+    pairs: s.pairs + Number(pair),
+    cash: s.cash + tip,
+    diary: entry(
+      furniture[item] +
+        " 배치 · " +
+        (match
+          ? patron + " " + line
+          : item === 7
+            ? "솔이가 골목을 그려 전시했어요."
+            : "내 취향으로 꾸몄어요.") +
+        (neighbors ? " 이웃 가구 " + neighbors + "개" : "") +
+        (pair ? " · 보너스 성공" : "") +
+        (tip ? " 사례금 +" + tip + "만" : ""),
+    ),
+  };
+}

@@ -3,8 +3,60 @@ import { fireEvent, render } from "@testing-library/react";
 import Game from "./Game";
 import { cast, chooseLove, endings, freshLove, loveState, readLove, turnCount } from "./story";
 
+import { aim, expose, cameraRun, composition, captureState, canReply, type Capture } from "./camera";
+
+// Simulate camera input without a browser. The renderer alone is substituted for this test.
+vi.mock("./filmScene", () => ({
+  filmScene: (o: { turn: number; route: number; report: (s: Capture) => void; begin: () => void }) => () => {
+    o.begin();
+    const run = cameraRun(o.turn, o.route, true);
+    for (let i = 0; i < 20; i++) {
+      const targets = composition(run);
+      aim(run, run.phase === "prop" ? targets.prop : targets.heads[0], true);
+      expose(run, 60, true);
+    }
+    if (run.phase === "print") {
+      aim(run, { x: 5, y: 0 }, true);
+      aim(run, { x: 459, y: 0 }, true);
+    }
+    o.report(captureState(run));
+  },
+}));
+vi.mock("../PhaserStage", () => ({
+  default: ({ create }: { create: () => void }) => (
+    <button data-focus="" onClick={create}>
+      촬영
+    </button>
+  ),
+}));
+
 describe("영사실의 여름", () => {
   beforeEach(() => localStorage.clear());
+  it("소품에 초점을 먼저 맞추고 인화지를 쓸기 전에는 대화할 수 없다", () => {
+    const m = cameraRun(7, 1, true);
+    const frame = composition(m);
+    aim(m, frame.heads[0], true);
+    expose(m, 60, true);
+    expect(m.misfire).toBe(true);
+    for (const spot of [frame.prop, frame.heads[0]])
+      for (let n = 0; n < 10; n++) {
+        aim(m, spot, true);
+        expose(m, 60, true);
+      }
+    expect(m.phase).toBe("print");
+    expect(canReply(captureState(m), 7, 0)).toBe(false);
+    aim(m, { x: 435, y: 180 }, true);
+    aim(m, { x: 11, y: 180 }, true);
+    expect(captureState(m).stamp).toBe(7);
+    expect(canReply(captureState(m), 7, 0)).toBe(true);
+  });
+  it("첫날 촬영한 사람의 명찰만 열린다", () => {
+    const m = cameraRun(0, 0, true);
+    aim(m, composition(m).heads[2], true);
+    for (let n = 0; n < 8; n++) expose(m, 60, true);
+    expect(canReply(captureState(m), 0, 0)).toBe(false);
+    expect(canReply(captureState(m), 0, 2)).toBe(true);
+  });
 
   it("동료 선택에 따라 다음 사건과 인물이 달라진다", () => {
     const locations = new Set(cast.map((_, i) => loveState([i]).current?.place));
@@ -50,7 +102,10 @@ describe("영사실의 여름", () => {
   it("점수를 가려도 숨은 쪽지를 읽을 수 있고 장면은 넘어가지 않는다", () => {
     const ui = render(<Game onStart={vi.fn()} onFinish={vi.fn()} />);
     fireEvent.click(ui.container.querySelector("[data-story-mode]")!);
-    for (const i of [0, 1]) fireEvent.click(ui.container.querySelector('[data-choice="' + i + '"]')!);
+    for (const i of [0, 1]) {
+      fireEvent.click(ui.container.querySelector("[data-focus]")!);
+      fireEvent.click(ui.container.querySelector('[data-choice="' + i + '"]')!);
+    }
     expect(ui.container).not.toHaveTextContent("신뢰 4");
     fireEvent.click(ui.getByText(/숨은 쪽지/));
     expect(ui.container.querySelector("details[open]")).toHaveTextContent("가리킨 건 나였다");
@@ -66,7 +121,10 @@ describe("영사실의 여름", () => {
   it("저장된 이야기를 이어서 마치고 다시 시작해도 시작과 종료는 각 한 번만 기록한다", () => {
     const props = { onStart: vi.fn(), onFinish: vi.fn() };
     let ui = render(<Game {...props} />);
-    const choose = (i: number) => fireEvent.click(ui.container.querySelector(`[data-choice="${i}"]`)!);
+    const choose = (i: number) => {
+      fireEvent.click(ui.container.querySelector("[data-focus]")!);
+      fireEvent.click(ui.container.querySelector(`[data-choice="${i}"]`)!);
+    };
     [0, 1, 0, 0].forEach(choose);
     ui.unmount();
     ui = render(<Game {...props} />);

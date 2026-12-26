@@ -112,6 +112,26 @@ function Portrait({ n, smile, worried }: { n: number; smile: boolean; worried?: 
   );
 }
 
+// Six cel drawings share a fixed eye line and become a single local Phaser atlas.
+export function CastSheet() {
+  return (
+    <div hidden>
+      <svg data-cast="" width="960" height="720" viewBox="0 0 480 360" xmlns="http://www.w3.org/2000/svg">
+        {[0, 1, 2].flatMap((n) =>
+          [0, 1].map((smile) => (
+            <g
+              key={n + ":" + smile}
+              transform={"translate(" + (80 + n * 160) + " " + (85 + smile * 180) + ")"}
+            >
+              <Portrait n={n} smile={!!smile} />
+            </g>
+          )),
+        )}
+      </svg>
+    </div>
+  );
+}
+
 export function Film({
   route,
   turn,
@@ -119,6 +139,7 @@ export function Film({
   worried,
   crew,
   place,
+  background = false,
 }: {
   route: number;
   turn: number;
@@ -126,6 +147,7 @@ export function Film({
   worried: boolean;
   crew: boolean;
   place: string;
+  background?: boolean;
 }) {
   const id = useId().replace(/[^a-z0-9]/gi, "");
   const night = turn === 2 || turn === 4 || turn >= 6;
@@ -134,6 +156,10 @@ export function Film({
   return (
     <svg
       aria-hidden="true"
+      xmlns="http://www.w3.org/2000/svg"
+      data-backdrop={background ? "film" : undefined}
+      width="960"
+      height="600"
       viewBox="0 0 460 242"
       className={styles.film}
       preserveAspectRatio="xMidYMax slice"
@@ -268,7 +294,7 @@ export function Film({
           <circle cy="12" cx="1" r="5" fill="#ffedac" />
         </g>
       ))}
-      {crew && turn === 4 && (
+      {!background && crew && turn === 4 && (
         <g transform="translate(115 177) scale(.78)">
           <Portrait n={(route + 1) % 3} smile />
           <path d="M-43 -36Q-37 -88 0 -82Q40 -86 42 -36Z" fill="#a24065" stroke="#332646" strokeWidth="2" />
@@ -276,7 +302,7 @@ export function Film({
           <rect x="-26" y="-21" width="52" height="13" rx="6" fill="#372944" />
         </g>
       )}
-      {turn === 0 ? (
+      {background ? null : turn === 0 ? (
         [0, 1, 2].map((i) => (
           <g key={i} transform={`translate(${118 + i * 112} ${i === 1 ? 161 : 174}) scale(.98)`}>
             <Portrait n={i} smile={i === 2} />
@@ -287,7 +313,7 @@ export function Film({
           <Portrait n={route} smile={smile && !worried} worried={worried} />
         </g>
       )}
-      {turn === 2 && route === 0 && (
+      {!background && turn === 2 && route === 0 && (
         <g className={styles.rain} stroke="#e8efff" opacity=".6" strokeWidth="1.6">
           {Array.from({ length: 62 }, (_, i) => (
             <path key={i} d={`M${(i * 89) % 485} ${((i * 59) % 287) - 42}l-3 11`} />

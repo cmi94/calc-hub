@@ -1,76 +1,103 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import Game from "./Game";
-import { career, jobs, offices, options, problem } from "./engine";
-
+import { cleanup, renderHook, act } from "@testing-library/react";
+import { it, expect, afterEach, vi } from "vitest";
+import { career, jobs, order, offices, options, fee, problem, perfect, urgent, type Career } from "./engine";
+import { useJourney } from "./useJourney";
 afterEach(() => {
   cleanup();
-  window.localStorage.clear();
+  localStorage.clear();
 });
-
-describe("모눈문구", () => {
-  it.each(["0001211221", "1001202201", "2001201201"])("각 재능으로 사장에 오를 수 있다 (%s)", (path) => {
+function deliver(s: Career, auto = false) {
+  while (order(s).target !== -1) {
+    const { stations, target } = order(s);
+    const task =
+      auto && target === 0 && stations[3] !== undefined
+        ? 3
+        : auto && target === 1 && stations[6] !== undefined
+          ? 6
+          : target;
+    const next = career.advance(s, 100 + stations[task]);
+    expect(next.work.step).toBeGreaterThan(s.work.step);
+    s = next;
+  }
+  return s;
+}
+it.each(["0001211221", "1001202201", "2001201201", "01033332"])(
+  "납품하고 승진하며 부서마다 새 설비와 사건을 만난다 %s",
+  (path) => {
     let s = career.create(1);
-    const posts = new Set([offices[s.rank].name]);
+    const sites = new Set([offices[0].name]);
     for (const digit of path) {
-      const next = career.advance(s, Number(digit));
-      expect(next.year).toBe(s.year + 1);
-      expect(next.income - s.income).toBe(jobs[s.rank].salary);
-      expect(next.stamina).toBeGreaterThanOrEqual(0);
-      expect(next.stamina).toBeLessThanOrEqual(10);
-      if (next.rank > s.rank && next.rank < 5) {
-        expect(options(next)[3].title).toBe(offices[next.rank].project);
-        expect(offices[next.rank].staff).toBeGreaterThan(offices[s.rank].staff);
-        expect(offices[next.rank].shops).toBeGreaterThan(offices[s.rank].shops);
+      expect(career.advance(s, Number(digit))).toBe(s);
+      const receipt = deliver(s);
+      const n = career.advance(receipt, Number(digit));
+      expect(n.year).toBe(s.year + 1);
+      expect(n.income - s.income).toBe(
+        jobs[s.rank].salary + fee(receipt) + options(receipt)[Number(digit)].bonus,
+      );
+      expect(n.stamina).toBeGreaterThanOrEqual(0);
+      if (n.rank > s.rank && n.rank < 5) {
+        expect(order(n).stations.length).toBeGreaterThan(order(s).stations.length);
+        expect(options(n)[3].title).toBe(offices[n.rank].project);
+        expect(offices[n.rank].staff).toBeGreaterThan(offices[s.rank].staff);
       }
-      posts.add(offices[next.rank].name);
-      s = next;
+      sites.add(offices[n.rank].name);
+      s = n;
     }
-    expect(posts.size).toBe(6);
-    expect(s.rank).toBe(5);
+    expect(sites.size).toBe(6);
     expect(career.done(s)).toBe(true);
-    expect(career.advance(s, 2)).toBe(s);
-  });
-  it("소진되면 쉬어야 하고 특별 프로젝트는 직급별 한 번이다", () => {
-    const entry = career.create(1);
-    expect(career.advance(entry, 3)).toBe(entry);
-    const exhausted = [0, 0, 0].reduce(career.advance, entry);
-    expect(career.advance(exhausted, 0)).toBe(exhausted);
-    const deputy = [2, 0, 1].reduce(career.advance, entry);
-    const result = career.advance(deputy, 3);
-    expect(result.income - deputy.income).toBe(3900 + 200);
-    expect(career.advance(result, 3)).toBe(result);
-  });
-  it("다른 시작은 다음 업무를 바꾸며, 승진 목표에 실패한 결말도 닫힌다", () => {
-    expect(problem(career.advance(career.create(1), 0)).topic).not.toBe(
-      problem(career.advance(career.create(2), 0)).topic,
-    );
-    const outcome = Array.from({ length: 12 }, () => 2).reduce(career.advance, career.create(2));
-    expect(outcome.rank).toBeLessThan(5);
-    expect(career.done(outcome)).toBe(true);
-  });
-  it("새로고침 시 같은 업무를 보여 주며 결말 이벤트를 중복 전송하지 않는다", () => {
-    const onStart = vi.fn(),
-      onFinish = vi.fn();
-    const mount = () => render(<Game onStart={onStart} onFinish={onFinish} />);
-    const click = (i: number) => fireEvent.click(document.querySelector('[data-action="' + i + '"]')!);
-    mount();
-    click(0);
-    const title = document.querySelector("h3")!.textContent;
-    cleanup();
-    mount();
-    expect(screen.getByText(title!)).toBeVisible();
-    for (const ch of "001211221") click(Number(ch));
-    fireEvent.click(document.querySelector("[data-speech]")!);
-    expect(document.querySelector("[data-ceremony] p")).toBeVisible();
-    expect(onStart).toHaveBeenCalledTimes(1);
-    expect(onFinish).toHaveBeenCalledTimes(1);
-    cleanup();
-    mount();
-    expect(onFinish).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByText("같은 사건으로 재도전"));
-    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(career.advance(s, 100)).toBe(s);
+  },
+);
+it("인쇄 순서 오류는 만회할 수 있지만 우수 수당은 사라진다", () => {
+  const s = career.create(1);
+  const mistake = career.advance(s, 102);
+  expect(mistake.work.errors).toBe(1);
+  expect(perfect(mistake)).toBe(false);
+  expect(fee(deliver(mistake))).toBeLessThan(fee(deliver(s)));
+});
+it("대리의 조달 위임과 팀장의 자동 인쇄로 손이 덜 간다", () => {
+  const s = { ...career.create(1), rank: 3 };
+  const helper = career.advance(s, 105);
+  expect(helper.work.helper).toBe(true);
+  const next = career.advance(helper, 100 + order(helper).stations[order(helper).target]);
+  expect(career.advance(next, 109).work.step).toBe(next.work.step + 2);
+  expect(order(deliver(s, true)).target).toBe(-1);
+});
+it("첫 입사와 재입사 도전 및 사건을 구분한다", () => {
+  const a = career.create(1),
+    b = career.create(2, 1);
+  expect(order(a).stations).toHaveLength(3);
+  expect(order(b).stations).toHaveLength(4);
+  expect(urgent(a).label).not.toBe(urgent(b).label);
+  expect(problem(career.advance(deliver(a), 0)).topic).not.toBe(problem(career.advance(deliver(b), 0)).topic);
+});
+it("12년을 쉬어도 결말을 보여 주며 재입사 때 동료를 유지한다", () => {
+  const events = { onStart: vi.fn(), onFinish: vi.fn() };
+  const mount = () => renderHook(() => useJourney(career, events));
+  let h = mount();
+  const click = (id: number) => act(() => h.result.current.choose(id));
+  click(100);
+  h.unmount();
+  h = mount();
+  expect(h.result.current.state.work.step).toBe(1);
+  for (let i = 0; i < 12; i++) {
+    for (let j = 0; j < 7; j++) {
+      const ticket = order(h.result.current.state);
+      if (ticket.target < 0) break;
+      click(100 + ticket.stations[ticket.target]);
+    }
     click(2);
-    expect(onStart).toHaveBeenCalledTimes(2);
-  });
+  }
+  expect(h.result.current.state.rank).toBeLessThan(5);
+  expect(h.result.current.done).toBe(true);
+  h.unmount();
+  h = mount();
+  expect(events.onFinish).toHaveBeenCalledOnce();
+  act(() => h.result.current.restart(true));
+  h.unmount();
+  h = mount();
+  expect(h.result.current.state.finishes).toBe(1);
+  expect(events.onStart).toHaveBeenCalledOnce();
+  click(105);
+  expect(events.onStart).toHaveBeenCalledTimes(2);
 });
