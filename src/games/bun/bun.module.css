@@ -793,68 +793,6 @@
     margin-top: 2px;
   }
 }
-@container (min-width:640px) {
-  .desk:has(.grill) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 262px;
-    gap: 2px 10px;
-    align-items: start;
-  }
-  .desk:has(.grill) > * {
-    grid-column: 1;
-  }
-  .desk:has(.grill) > .market {
-    grid-column: 2;
-    grid-row: 1/5;
-    align-self: stretch;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 6px;
-  }
-  .market .quote {
-    font-size: 12px;
-    flex-wrap: wrap;
-  }
-  .market .priceRow {
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  .priceRow label {
-    width: 100%;
-    text-align: center;
-  }
-  .market .priceRow output {
-    margin: 0 10px;
-  }
-  .desk:has(.grill) > .more,
-  .desk:has(.grill) > .help,
-  .desk:has(.grill) > .festival,
-  .desk:has(.grill) > .target {
-    grid-column: 1/-1;
-  }
-  .desk:has(.grill) > .crew,
-  .desk:has(.grill) > .gift,
-  .desk:has(.grill) > .note {
-    grid-column: 1/-1;
-  }
-  .desk:has(.grill) > .note:has(+ .status) {
-    grid-column: 1;
-  }
-  .desk:has(.grill) > .grill {
-    margin: 3px 0;
-  }
-  .desk:has(.grill) > .message {
-    margin-top: 0;
-  }
-}
-
-@media (min-width: 1024px) {
-  .stage {
-    scroll-margin-top: 64px;
-  }
-}
-
 .game .procure,
 .cart footer button {
   display: flex;
@@ -1098,34 +1036,7 @@
   }
 }
 
-.ticket {
-  display: none;
-}
 @media (max-height: 630px) {
-  .game[data-mode="live"] .status {
-    scroll-margin-top: 4px;
-  }
-  .game[data-mode="live"] .status > b {
-    display: none;
-  }
-  .ticket {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    justify-content: space-between;
-    background: var(--cream);
-    color: var(--ink);
-    text-shadow: none;
-    border-radius: 6px;
-    padding: 6px;
-    font-size: 13px;
-    font-weight: 750;
-    flex: 1;
-  }
-  .ticket b {
-    color: #973820;
-    white-space: nowrap;
-  }
   .game[data-mode="live"] .grill button canvas {
     max-height: 32px;
     object-fit: contain;
@@ -1327,28 +1238,6 @@
     animation: none;
   }
 }
-@container (min-width:640px) {
-  .game[data-mode="live"] .desk:has(.grill) > .shelf {
-    grid-column: 2;
-    grid-row: 5/7;
-    align-self: center;
-    margin: 0;
-  }
-  .game[data-mode="live"] .desk:has(.grill) > .market {
-    grid-row: 1/5;
-  }
-  .desk:has(.grill) > .eventBox {
-    grid-column: 1/-1;
-    grid-row: 1;
-  }
-  .desk:has(.eventBox) > .market {
-    grid-row: 2/7;
-  }
-  .game .shelfHead button {
-    font-size: 11px;
-    padding: 2px 4px;
-  }
-}
 @media (max-height: 700px) {
   .game[data-mode="live"] .rack button {
     min-height: 48px;
@@ -1364,12 +1253,6 @@
 @media (max-height: 450px) {
   .game[data-mode="live"] .shelf {
     margin: 0;
-  }
-  .game[data-mode="live"] .desk:has(.grill) > .shelf {
-    grid-row: 3/5;
-  }
-  .game[data-mode="live"] .desk:has(.grill) > .market {
-    grid-row: 5/7;
   }
   .game[data-mode="live"] .shelfHead button {
     min-height: 32px;
@@ -1491,71 +1374,14 @@
 .game .lane[hidden] {
   display: none;
 }
-.game[data-mode="live"][data-preparing="true"] .desk > .shelf {
-  grid-row: 1/6;
-}
-.game[data-mode="setup"] .market {
-  margin: 6px 0;
-}
 .game[data-mode="setup"] .desk {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
-.game[data-mode="setup"] .desk > .market {
-  order: -2;
-}
-.game[data-mode="setup"] .desk > .mission {
-  order: -3;
-}
 .game .paper [data-confirm-close] {
   width: 100%;
   margin: 12px auto 0;
-}
-
-.shortTurn {
-  display: none;
-}
-@media (max-height: 630px) and (min-width: 370px) {
-  .shortTurn {
-    display: inline;
-  }
-}
-.game [data-event-result] {
-  line-height: 1.55;
-  word-break: keep-all;
-}
-
-.shutter {
-  position: absolute;
-  top: 24px;
-  right: 5%;
-  border: 2px solid #351e2c;
-  border-radius: 4px;
-  background: repeating-linear-gradient(0deg, #6c3226 0 3px, #7c412b 3px 6px);
-  box-shadow:
-    inset 0 0 0 2px #c7774b,
-    0 3px #351e2c;
-  transform: rotate(3deg);
-  color: #ffeba3;
-  padding: 9px 14px;
-  font-weight: 900;
-  font-size: clamp(13px, 3.3cqw, 16px);
-}
-.shutter::before,
-.shutter::after {
-  content: "";
-  position: absolute;
-  width: 3px;
-  height: 42px;
-  background: #edd39c;
-  box-shadow: 1px 0 #321833;
-  top: -39px;
-  left: 10px;
-}
-.shutter::after {
-  left: auto;
-  right: 10px;
 }
 
 .game button.customer {
@@ -1751,5 +1577,410 @@
   }
   .shelfHead {
     font-size: 11px;
+  }
+}
+
+/* Keep frequently used controls in reach. All management views open on demand. */
+.game {
+  scroll-margin-top: 6px;
+}
+@media (min-width: 1024px) {
+  .game {
+    scroll-margin-top: 68px;
+  }
+}
+.game[data-mode="setup"] .lane {
+  height: clamp(159px, 46cqw, 244px);
+}
+.game .setupMenu {
+  position: absolute;
+  right: 10px;
+  top: 15px;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--cream);
+  background: var(--ink);
+  box-shadow: 0 3px #1a162e66;
+}
+.balanceLine,
+.balanceLine b,
+.balanceLine button,
+.hud,
+.hud > div,
+.hud b,
+.hud button,
+.panel header,
+.shelfHead span,
+.shelfHead button,
+.crew button,
+.game .resume {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+}
+.balanceLine,
+.panel header,
+.hud {
+  justify-content: space-between;
+}
+.balanceLine {
+  padding: 2px 4px;
+  min-height: 44px;
+  justify-content: center;
+}
+.balanceLine:has(button) {
+  justify-content: space-between;
+}
+.balanceLine b {
+  font-size: 20px;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px var(--ink);
+}
+.balanceLine button {
+  background: #562634;
+  font-size: 13px;
+}
+.game .procure,
+.game .launch button {
+  min-height: 56px;
+  font-size: 18px;
+}
+.dock {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  padding: 6px 0 2px;
+}
+.game .dock button {
+  display: grid;
+  place-items: center;
+  gap: 6px;
+  padding: 11px 0;
+  background: #442233;
+  color: var(--cream);
+  box-shadow:
+    inset 0 2px #985252,
+    0 3px #391f2a;
+  font-size: clamp(11px, 3.3cqw, 14px);
+  white-space: nowrap;
+}
+.dock svg {
+  color: var(--gold);
+  width: 22px;
+  height: 22px;
+}
+.dock button:nth-child(even) svg {
+  color: var(--mint);
+}
+.hud {
+  padding: 3px 6px;
+  gap: 0;
+}
+.hud b {
+  font-size: 17px;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+.hud b[data-ending-soon="true"] {
+  color: #ffab85;
+}
+.hud > div {
+  gap: 1px;
+}
+.game .hud button {
+  padding: 3px 5px;
+  min-width: 42px;
+  font-size: 13px;
+}
+.hud svg {
+  width: 20px;
+  height: 20px;
+}
+.hud button[data-pause] {
+  background: #503448;
+  color: var(--gold);
+}
+.hud button:hover,
+.dock button:hover {
+  filter: brightness(1.25);
+  background: #573448;
+}
+.game .resume {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  width: 100%;
+  background: #251931c9;
+  font-size: 17px;
+  color: var(--gold);
+}
+.game .quiet {
+  background: #281e31df;
+  border: 0;
+  font-size: 13px;
+  padding: 6px 10px;
+  top: 10px;
+  right: 10px;
+  width: auto;
+}
+.game .prep:has(.tiers button:only-child) {
+  display: flex;
+}
+.prep .tiers:has(button:only-child) {
+  min-width: 20%;
+}
+.prep .portions {
+  flex: 1;
+}
+.portions span:not(:has(b:not(:empty))) {
+  padding: 0;
+}
+.portions span b:empty {
+  display: none;
+}
+.reader {
+  position: absolute;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+}
+.grill button {
+  position: relative;
+}
+.grill button small {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  background: #602539;
+  z-index: 1;
+}
+.game .shelfHead {
+  padding: 1px 2px 5px 8px;
+}
+.game .shelfHead button[data-open-shop] {
+  background: var(--gold);
+  color: var(--ink);
+  font-size: 14px;
+  padding-inline: 16px;
+  min-height: 40px;
+}
+.game .crew {
+  background: none;
+  padding: 0;
+}
+.game .crew button[data-clear-mode] {
+  flex: 0 0 44px;
+  color: var(--cream);
+  background: #492231;
+}
+.crew [data-clear-mode][aria-pressed="true"] {
+  outline: 2px solid var(--gold);
+}
+.game .crew button[data-assist] {
+  background: #442230;
+  color: var(--cream);
+}
+.game .crew button[data-fast-wait] {
+  color: var(--mint);
+  background: #28343c;
+}
+.game .panel {
+  width: min(440px, 95vw);
+  max-width: none;
+  max-height: min(88dvh, 640px);
+  margin: auto;
+  padding: 0;
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  background: #382331;
+  color: var(--cream);
+  box-shadow: 0 12px 48px #150b2366;
+  overscroll-behavior: contain;
+  overflow: auto;
+  touch-action: pan-y;
+}
+.panel::backdrop {
+  background: #16101fd4;
+}
+.panel header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: #512d37;
+  border-bottom: 2px solid #bc744c;
+  padding: 5px 8px 5px 16px;
+}
+.panel h2 {
+  font-size: 18px;
+  font-weight: 850;
+  color: var(--gold);
+}
+.panel header button {
+  background: #351d2c;
+  min-width: 44px;
+}
+.panelBody {
+  padding: 12px;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+.panelBody > p,
+.panelBody > b {
+  display: block;
+  padding: 8px;
+}
+.panelBody > b {
+  color: var(--gold);
+}
+.game .panelBody > button {
+  display: block;
+  width: 100%;
+  background: #663945;
+  color: var(--cream);
+  margin: 6px 0;
+}
+.game .panelBody > button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--mint);
+}
+.game .panelBody .mission {
+  display: block;
+  padding: 12px;
+}
+.game .panelBody .help {
+  padding: 10px;
+  line-height: 1.65;
+  font-size: 14px;
+}
+.game .paper button[data-receipt-details] {
+  margin: 8px 0;
+  width: 100%;
+  background: #f0d5ac;
+  color: #4d2a26;
+}
+@container (min-width: 540px) {
+  .game[data-mode="live"] .desk:has(.grill) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: 6px 10px;
+    align-items: center;
+  }
+  .game[data-mode="live"] .desk:has(.grill) > .shelf {
+    grid-column: 2;
+    grid-row: 1/3;
+    margin: 0;
+  }
+  .game[data-mode="live"] .grill {
+    grid-column: 1;
+    grid-row: 2;
+    margin: 0;
+  }
+  .game[data-mode="live"] .prep {
+    grid-column: 1;
+    grid-row: 1;
+    margin: 0;
+  }
+  .game[data-mode="live"] .crew,
+  .game[data-mode="live"] .gift {
+    grid-column: 1/-1;
+  }
+}
+@container (max-width:315px) {
+  .game .hud button {
+    min-width: 38px;
+  }
+  .hud b {
+    font-size: 15px;
+  }
+  .game .hud {
+    padding-inline: 4px;
+  }
+}
+@media (max-height: 650px) {
+  .game[data-mode="live"] .lane {
+    height: 110px;
+  }
+  .game[data-mode="live"] .desk {
+    padding-block: 3px;
+  }
+  .game[data-mode="live"] .prep {
+    margin: 0;
+  }
+  .game[data-mode="live"] .rack:has(button:nth-child(5)) button {
+    min-height: 32px;
+  }
+}
+@media (max-height: 450px) and (min-width: 540px) {
+  .game[data-mode="live"] .lane {
+    height: 95px;
+  }
+  .game[data-mode="live"] .desk:has(.grill) {
+    gap: 2px 6px;
+  }
+  .game[data-mode="live"] .crew,
+  .game[data-mode="live"] .gift {
+    margin-top: 1px;
+    min-height: 34px;
+  }
+  .game[data-mode="live"] .crew button,
+  .game[data-mode="live"] .gift button {
+    min-height: 34px;
+  }
+  .game[data-mode="live"] .rack:has(button:nth-child(5)) button {
+    min-height: 28px;
+  }
+  .game[data-mode="live"] .prep .portions button,
+  .game[data-mode="live"] .prep .tiers button {
+    min-height: 31px;
+  }
+  .game[data-mode="live"] .hud button {
+    min-height: 36px;
+  }
+}
+
+.game .paper p.shopNotice {
+  margin-top: 12px;
+  background: #fae1a3;
+  color: #562534;
+  border-radius: 6px;
+  padding: 6px;
+}
+
+@media (max-height: 350px) and (min-width: 540px) {
+  .game[data-mode="live"] {
+    scroll-margin-top: 0;
+  }
+  .game[data-mode="live"] .lane {
+    height: 80px;
+  }
+  .game[data-mode="live"] button.talk {
+    top: 3px;
+    padding: 3px 4px;
+  }
+  .game[data-mode="live"] .desk:has(.gift) .crew {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .game[data-mode="live"] .gift {
+    grid-column: 1;
+    grid-row: 3;
+    padding: 0;
+    gap: 2px;
+  }
+  .game[data-mode="live"] .gift span {
+    display: none;
+  }
+  .game[data-mode="live"] .gift button {
+    padding: 2px;
+    line-height: 1.15;
+  }
+  .game[data-mode="live"] .shelfHead button[data-open-shop] {
+    min-height: 32px;
   }
 }

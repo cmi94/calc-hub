@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "node scripts/review-games.mjs && next build",
     "build:preview": "next build",
-    "qa:games": "node scripts/qa-arcade.mjs && node scripts/qa-library.mjs && node scripts/qa-career-home.mjs && node scripts/qa-dealer-chicken.mjs && node scripts/qa-love-life.mjs && node scripts/qa-bun.mjs && node scripts/qa-stand.mjs && node scripts/qa-reset.mjs",
+    "qa:games": "node scripts/qa-arcade.mjs && node scripts/qa-library.mjs && node scripts/qa-career-home.mjs && node scripts/qa-dealer-chicken.mjs && node scripts/qa-love-life.mjs && node scripts/qa-bun.mjs && node scripts/qa-bun-hud.mjs && node scripts/qa-stand.mjs && node scripts/qa-reset.mjs",
     "qa:calculators": "node scripts/qa-calculators.mjs",
     "review:games": "node scripts/review-games.mjs",
     "start": "next start",

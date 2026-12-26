@@ -29,6 +29,26 @@ const defaults = [
   [9, 5, 3, 3],
   [11, 5, 3, 2, 2, 2],
 ];
+async function openPanel(game, name) {
+  await game.locator("[data-open-panel=" + name + "]").click();
+  await game.locator("[data-panel-close]").waitFor();
+}
+async function closePanel(game) {
+  const close = game.locator("[data-panel-close]");
+  await close.click();
+  await close.waitFor({ state: "hidden" });
+}
+async function compact(game) {
+  assert.equal(
+    await game
+      .locator(
+        "[data-panel-close],[data-environment],[data-mission],[data-pledge-progress],[data-festival],[data-speed],[data-market],[data-sign]",
+      )
+      .count(),
+    0,
+    "접힌 정보가 영업대에 남아 있음",
+  );
+}
 async function beforeOpening(game) {
   await game.locator("[data-turn=prep]").waitFor();
   assert.equal(
@@ -97,13 +117,13 @@ try {
     assert.match(raw, /^\d+$/, name + " 금액 누락");
     return Number(raw);
   };
-  const shop = async (first = false) => {
+  const shop = async (tier, first = false) => {
     const previous = await read();
     const budget = previous?.cash ?? capital;
     const level = previous?.level ?? 0;
     const target = defaults[level];
-    const tier = Number(await section.locator("[data-sign]").getAttribute("data-sign"));
     await beforeOpening(section);
+    await compact(section);
     assert.equal(await money(balance, "cash"), budget);
     assert.equal(await money(balance, "available"), budget);
     if (first) {
@@ -210,9 +230,13 @@ try {
     if (i === 8) {
       await section.getByText(/예상 순익 [0-9,]+원/).waitFor();
       await button("이 가격으로 장사하기").click();
+      await openPanel(section, "menu");
+      await button("순이익 계산기 열기").click();
+      await section.getByText(/예상 순익 [0-9,]+원/).waitFor();
+      await button("이 가격으로 장사하기").click();
     }
     // Wait for hydration to restore the actual day before reading its market.
-    await section.locator('[data-turn=prep][data-round="' + (i + 1) + '"]').waitFor();
+    await page.locator('[data-turn=prep][data-round="' + (i + 1) + '"]').waitFor();
     assert.equal(await section.locator("[data-round-event],[data-pan],[data-ending]").count(), 0);
     await beforeOpening(section);
     const sign = section.locator("[data-sign]"),
@@ -225,23 +249,39 @@ try {
       }
       throw Error("price sign");
     };
+    await compact(section);
+    await openPanel(section, "price");
     await setPrice(tier);
     const quote = await market.getAttribute("data-cost");
+    await closePanel(section);
+    await openPanel(section, "goals");
+    await section.locator("[data-environment]").waitFor();
     assert.ok(await section.locator("[data-mission]").isVisible());
-    if (i === 7) await section.locator("[data-festival]").click();
-    if (i === 9) await section.locator("[data-speed]").click();
+    if (i === 7) {
+      await section.locator("[data-festival]").click();
+      await section.locator('[data-festival][aria-pressed="true"]').waitFor();
+    }
+    await closePanel(section);
+    if (i === 9) {
+      await openPanel(section, "menu");
+      await section.locator("[data-speed]").click();
+      await section.locator('[data-speed][aria-pressed="true"]').waitFor();
+      await closePanel(section);
+    }
     const before = await read();
     const lvl = before?.level ?? 0;
     levels.add(lvl);
 
-    const invoice = await shop(i === 0);
+    const invoice = await shop(tier, i === 0);
     await repeatableStreet(page, seeds[i]);
     await section.locator("[data-begin-day]").click();
-    await section.locator("[data-turn=play]").waitFor();
+    await page.locator("[data-turn=play]").waitFor();
     const hud = section.locator("[data-counter-status]");
     const seconds = async () => Number(await hud.getAttribute("data-seconds"));
     const flour = () => section.locator("[data-batter]").getAttribute("data-batter").then(Number);
     const stock = await flour();
+    await compact(section);
+    assert.equal(await hud.getAttribute("data-sold"), "0");
     assert.equal(await section.locator("[data-pan]").count(), 3 + Number(before?.tools.includes(2) || false));
     assert.equal(await section.locator("[data-shelf]").count(), 10 + 2 * lvl);
     assert.equal(await section.locator("[data-teams]").count(), 0);
@@ -255,28 +295,35 @@ try {
     assert.equal(Number(await hud.getAttribute("data-queue")), 0);
     await section.locator("[data-continue]").click();
     if (i === 1) {
-      await button("일시정지").click();
+      await section.locator("[data-pause]").click();
       const stopped = await seconds();
       await page.waitForTimeout(1150);
       assert.equal(await seconds(), stopped);
-      await button("계속").click();
+      await section.locator("[data-pause]").click();
     }
     const first = section.locator("[data-guest]");
     await first.waitFor({ timeout: 55000 });
     await first.locator('[data-order-progress="0"]').waitFor();
     if (i === 0) {
       assert.equal(invoice, 3600);
-      assert.match(await first.innerText(), /팥\s*2마리/);
+      assert.equal(await first.getAttribute("data-flavor"), "팥");
+      assert.match(await first.innerText(), /팥\s*2/);
       assert.equal(Number(await hud.getAttribute("data-queue")), 0);
     }
     // Keep the first customer's agreed price while changing the sign. Don't
     // inspect a future queue or change the order used to stock the stand.
-    const quoted = await first.locator("small").innerText();
+    const quoted = await money(first, "price");
+    await openPanel(section, "price");
+    const stopped = await seconds();
     await setPrice(tier + 1);
-    assert.equal(await first.locator("small").innerText(), quoted);
+    if (i === 0) await page.waitForTimeout(1150);
+    assert.equal(await seconds(), stopped, "가격표를 보는 동안 영업 시계 정지");
+    assert.equal(await money(first, "price"), quoted);
     await setPrice(tier);
+    await closePanel(section);
+    await compact(section);
     if (i === 6) {
-      const flavor = (await first.locator("b").innerText()).split(" ")[0];
+      const flavor = await first.getAttribute("data-flavor");
       await section.locator("[data-menu]").filter({ hasText: flavor }).click();
       await page.keyboard.press("1");
       await section.locator('[data-pan="0"][data-stage=fill]').waitFor();
@@ -363,13 +410,14 @@ try {
             await frame();
             continue;
           }
-          const order = buyer.querySelector("b").textContent.split(" ")[0];
+          const order = buyer.dataset.flavor;
           const flavor = all("[data-menu]").find((b) => b.textContent.startsWith(order));
           if (!flavor) throw Error("없는 맛 " + order);
           const match = all("[data-shelf][data-fill]").filter((b) => b.dataset.fill === flavor.dataset.menu);
           const pack = one("[data-pack-guest]:enabled");
           const active = pans.filter((p) => p.dataset.stage !== "empty").length;
-          let portions = Math.floor((parseInt(flavor.querySelector("small").textContent) || 0) / 15);
+          let portions = Math.floor(Number(flavor.dataset.grams) / 15);
+          if (!Number.isFinite(portions)) throw Error("재고 누락 " + order);
           const batter = Number(one("[data-batter]").dataset.batter);
           if (match.length && (match.length >= left || (!active && (!portions || batter < 50)))) {
             if (!pack) throw Error("포장 버튼 비활성 " + order);
@@ -378,6 +426,8 @@ try {
             pack.click();
             await frame();
             sales += handed;
+            if (game.dataset.mode === "live" && Number(one("[data-counter-status]").dataset.sold) !== sales)
+              throw Error("판매 수량과 포장량 불일치");
             bags++;
             if (handed >= 2 && handed === left) bundled += handed;
             const after = one("[data-guest]");
@@ -440,7 +490,7 @@ try {
       },
       { i, chapters: before?.memories || [0, 0, 0, 0] },
     );
-    await section.locator("[data-turn=close]").waitFor();
+    await page.locator("[data-turn=close]").waitFor();
     const took = (Date.now() - openAt) / 1000;
     const after = await read();
     assert.equal(data.spill, 0);
@@ -448,11 +498,15 @@ try {
     assert.equal(data.sales, after.total - (before?.total || 0), "매대 포장량과 판매 장부 대조");
     assert.ok(data.fills >= data.stocked);
     assert.ok(data.lowest <= 1 || data.declined > 0, "품절 마감 외에는 60초 경과");
-    assert.ok(await section.locator("[data-verdict]").isVisible());
     assert.equal(after.day, i + 2);
-    const bill = await section.locator("[data-ending]").innerText();
-    const receipt = await section.locator("[data-ending] strong").innerText();
-    const income = Number(receipt.match(/(-?[\d,]+)원/)[1].replaceAll(",", ""));
+    const ending = section.locator("[data-ending]");
+    const income = Number(await ending.getAttribute("data-income"));
+    const receipt = "영업 순이익 " + income.toLocaleString("ko-KR") + "원";
+    assert.ok((await ending.innerText()).includes(income.toLocaleString("ko-KR")));
+    assert.equal(await ending.locator("[data-portion-report]").isVisible(), false);
+    await ending.locator("[data-receipt-details]").click();
+    await ending.locator("[data-verdict]").waitFor();
+    const bill = await ending.innerText();
     const prize = Number(bill.match(/겨울장 상금\s*\+?([\d,]+)원/)?.[1].replaceAll(",", "") ?? 0);
     const opening = before?.cash ?? capital;
     const debt = before?.debt ?? principal;
@@ -492,10 +546,11 @@ try {
       assert.equal(after.badges, 1);
     }
     if (before?.tools.includes(3)) assert.equal(data.flips, 0);
-    await section.locator("[data-turn=close]").waitFor();
+    await page.locator("[data-turn=close]").waitFor();
     assert.equal(await section.locator("[data-stock-open],[data-pan],[data-round-event]").count(), 0);
     await section.locator("[data-confirm-close]").click();
-    await section.locator("[data-environment]").waitFor();
+    await page.locator('[data-turn=prep][data-round="' + (i + 2) + '"]').waitFor();
+    await compact(section);
     await button("가게 키우기").click();
     // Spend two shifts at each location before moving again. Reserve
     // supplies first, buying tools only from the surplus after every move.
@@ -542,12 +597,15 @@ try {
   assert.equal(pictures.size, 4);
   assert.equal((await read()).stamp, true);
   assert.deepEqual((await read()).memories, [3, 3, 3, 3]);
-  await shop();
+  await openPanel(section, "price");
+  const replayTier = await money(section.locator("[data-sign]"), "sign");
+  await closePanel(section);
+  await shop(replayTier);
   await section.locator("[data-bake-ahead]").click();
   await page.locator("[data-game=bun][data-preparing=true]").waitFor();
   await beforeOpening(section);
   await section.locator("[data-open-shop]").click();
-  await section.locator("[data-turn=play]").waitFor();
+  await page.locator("[data-turn=play]").waitFor();
   await section.locator('[data-pan="0"]').tap();
   assert.equal(await section.getAttribute("data-mode"), "live");
   assert.equal(await page.evaluate(() => localStorage.getItem("dgy:replay:v1:bungeoppang")), "-1");
@@ -595,8 +653,8 @@ try {
   }
   await page.locator('[data-tray][data-count="2"]').waitFor();
   await page.locator('[data-guest="0"][data-left="2"]').waitFor();
-  await button("일시정지").tap();
-  await button("계속").tap();
+  await page.locator("[data-pause]").tap();
+  await page.locator("[data-pause]").tap();
   await page.locator("[data-pack-guest]:enabled").tap();
   await page.locator('[data-tray][data-count="0"]').waitFor();
   await page.locator('[data-guest="0"][data-left="0"]').waitFor();
@@ -604,7 +662,8 @@ try {
     await page.locator("[data-next-guest]:enabled").tap();
   await page.locator("[data-close-early]:enabled,[data-turn-away]:enabled").first().tap();
   // Two 20 g fillings leave just 5 g. The pair earned a 100 won bundle tip.
-  assert.match(await page.locator("[data-ending]").innerText(), /영업 순이익 1,075원/);
+  await page.locator('[data-ending][data-income="1075"]').waitFor();
+  assert.match(await page.locator("[data-ending]").innerText(), /1,075원/);
   assert.deepEqual(errors, []);
   console.log("WebKit 터치로 장보기·20g 조리·정지와 재개·팥 품절 마감 통과");
   await page.close();
@@ -635,7 +694,7 @@ try {
   await landscape.locator("[data-continue]").tap();
   await pan("fill").tap();
   await pan("front").waitFor();
-  assert.equal(await landscape.locator("[data-pause]").textContent(), "일시정지");
+  assert.ok(await landscape.locator("[data-pause]").isEnabled());
   assert.equal(await landscape.locator("[data-fast-wait]").isDisabled(), true);
   assert.deepEqual(errors, []);
   console.log("WebKit 680×320 가로 화면에서 반죽·속 넣기·앞면 굽기 통과");

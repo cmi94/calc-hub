@@ -1,6 +1,10 @@
 # 다계산 게임 출시 검수
 
-이번 막차 붕어빵은 [5천 원으로 다시 시작해 10억 원 갚기](capital.md)를 적용했다. [장사와 자금 검수 1~10회](capital-play-check.md), [미리 굽기와 장비 검수 11~20회](capital-touch-check.md), [브라우저 실행 기록](capital-qa.md)을 함께 본다.
+이번 막차 붕어빵은 [기본 화면의 정보 줄이기](quiet.md)를 적용했다. [목표와 메뉴 검수 1~10회](quiet-play-check.md), [기기별 독립 검수 11~20회](quiet-touch-check.md), [브라우저 기록](quiet-qa.md)을 함께 본다.
+
+## 앞선 판의 자금과 상환
+
+막차 붕어빵은 [5천 원으로 다시 시작해 10억 원 갚기](capital.md)를 적용했다. [장사와 자금 검수 1~10회](capital-play-check.md), [미리 굽기와 장비 검수 11~20회](capital-touch-check.md), [브라우저 실행 기록](capital-qa.md)을 함께 본다.
 
 ## 앞선 판의 영업시간과 매대
 

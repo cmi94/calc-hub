@@ -150,6 +150,8 @@ checkBenchmarks();
 checkPlaytime();
 function checkUiReview() {
   for (const [name, games, count, start = 1] of [
+    ["quiet-play-check", 1, 10],
+    ["quiet-touch-check", 1, 10, 11],
     ["capital-play-check", 1, 10],
     ["capital-touch-check", 1, 10, 11],
     ["rush-play-check", 1, 10],
@@ -175,6 +177,7 @@ function checkUiReview() {
         name === "bun-stock-check" ||
         name === "bun-opening-check" ||
         name.startsWith("event-") ||
+        name.startsWith("quiet-") ||
         name.startsWith("capital-") ||
         name.startsWith("rush-") ||
         name.startsWith("reset-")
@@ -216,7 +219,7 @@ for (const [group, games] of Object.entries(groups)) {
   const paths = [
     ...common,
     "scripts/qa-" + group + ".mjs",
-    ...(group === "bun" ? ["scripts/qa-stand.mjs"] : []),
+    ...(group === "bun" ? ["scripts/qa-stand.mjs", "scripts/qa-bun-hud.mjs"] : []),
     "scripts/pace-" + group + ".mjs",
     ...games.flatMap((k) => ["src/games/" + k, "public/games-art/" + k + ".png"]),
   ];
@@ -228,6 +231,10 @@ for (const [group, games] of Object.entries(groups)) {
       root + "/" + group + "-text.md",
       ...(group === "bun"
         ? [
+            root + "/quiet.md",
+            root + "/quiet-qa.md",
+            root + "/quiet-play-check.md",
+            root + "/quiet-touch-check.md",
             root + "/bun-sources.md",
             root + "/bun-market.md",
             root + "/bun-stock-check.md",

@@ -62,25 +62,31 @@ try {
       const status = el.querySelector("[data-counter-status]");
       const controls = (selector) => [...el.querySelectorAll(selector)];
       const available = (selector) => !!el.querySelector(selector + ":enabled");
-      const menu = controls("[data-menu]").map((b) => ({
-        id: b.dataset.menu,
-        label: b.firstChild.textContent.trim(),
-        active: b.getAttribute("aria-pressed") === "true",
-        enabled: !b.disabled,
-      }));
-      const say = talk?.querySelector("b")?.innerText || "";
-      const taste = menu.find((m) => say.startsWith(m.label));
+      const flavor = talk?.dataset.flavor;
+      const item =
+        flavor &&
+        controls("[data-menu]").find(
+          (b) => b.dataset.flavor === flavor || b.textContent.trim().startsWith(flavor),
+        );
+      const taste = item && {
+        id: item.dataset.menu,
+        label: flavor,
+        grams: Number(item.dataset.grams),
+        active: item.getAttribute("aria-pressed") === "true",
+        enabled: !item.disabled,
+      };
       const pans = controls("[data-pan]").map((b) => ({
         phase: b.dataset.stage,
         active: !b.disabled,
         hot: b.dataset.hot === "true",
-        filling: b.querySelector("small")?.innerText?.split(/\s/)[0],
+        filling: b.dataset.flavor,
       }));
       const shelf = controls("[data-shelf]");
       return {
         guest: talk?.dataset.guest ?? null,
         left: Number(talk?.dataset.left || 0),
-        say,
+        price: Number(talk?.dataset.price),
+        sold: Number(status?.dataset.sold),
         taste,
         pans,
         seconds: Number(status?.dataset.seconds),
@@ -96,7 +102,7 @@ try {
         early: available("[data-close-early]"),
         canSpeed: available("[data-fast-wait]"),
         speeding: el.querySelector("[data-fast-wait]")?.getAttribute("aria-pressed") === "true",
-        paused: el.querySelector("[data-pause]")?.innerText === "계속",
+        paused: el.querySelector("[data-pause]")?.getAttribute("aria-label") === "계속",
       };
     });
   // Live buttons can disappear if someone walks away while we reach for them.
@@ -202,14 +208,50 @@ try {
     assert.equal((await readBudget()).available, available, "투자 후 남은 재료비 불일치");
     console.log("SHOP", day, JSON.stringify({ reserve, bought, available }));
   };
-  const supply = async (day, lastCustomers, festival) => {
+  const openPanel = async (name) => {
+    await tap(one('[data-open-panel="' + name + '"]'));
+    await one("[data-panel-close]").waitFor();
+  };
+  const closePanel = async () => {
+    const close = one("[data-panel-close]");
+    if (await close.isVisible()) await tap(close);
+    await close.waitFor({ state: "hidden" });
+  };
+  const planDay = async (day, lastCustomers) => {
+    await one('[data-turn=prep][data-round="' + day + '"]').waitFor();
+    await openPanel("goals");
+    const mission = await one("[data-mission]").innerText();
+    const forecast = await one("[data-environment]").innerText();
+    await timer.read((day === 1 ? mission : mission.split("\n").slice(0, 3).join(" ")) + " " + forecast, 2);
+    const festival = await one("[data-festival]").isVisible();
+    if (festival) {
+      await timer.read(await one("[data-festival]").innerText(), 2);
+      if ((await one("[data-festival]").getAttribute("aria-pressed")) !== "true")
+        await tap(one("[data-festival]"));
+    }
+    await closePanel();
+    await openPanel("price");
+    const market = one("[data-market]");
+    const price = Number(await market.getAttribute("data-cost"));
+    assert.ok(price > 0, "한 마리 재료비 누락");
+    await timer.read(
+      (await market.innerText()).split("붕어빵 판매가")[0] + " " + (await one("[data-sign]").innerText()),
+    );
+    if (day === 2) await tap(btn("판매가 올리기"));
+    if (day === 3) await tap(btn("판매가 내리기"));
+    if (festival && lastCustomers < 7 && (await btn("판매가 내리기").isEnabled()))
+      await tap(btn("판매가 내리기"));
+    const sign = amount(await one("[data-sign]").innerText());
+    await closePanel();
+    return { festival, price, sign };
+  };
+  const supply = async (day, lastCustomers, { festival, price }) => {
     if (await one("[data-work]:enabled").isVisible()) {
       await timer.read(await one("[data-work]").innerText(), 2);
       await tap(one("[data-work]"));
     }
     const start = await readBudget();
     if (day === 1) assert.deepEqual(start, { cash: 5000, available: 5000 }, "시작 자금 확인");
-    const price = Number(await one("[data-market]").getAttribute("data-cost"));
     const goal = Math.max(15, Math.min(39, 3 * (lastCustomers + 1)));
     await grow(day, start.available, Math.max(350, price) * goal + 500);
     const wallet = await readBudget();
@@ -368,25 +410,8 @@ try {
     const ledger = one("[data-ledger-open]");
     assert.equal(Number(await ledger.getAttribute("data-debt")), debt, "개점 전 상환 장부 불일치");
     if (day === 1) await timer.read(await ledger.innerText());
-    const mission = await one("[data-mission]").innerText();
-    const market = await one("[data-market]").innerText();
-    await timer.read(
-      (day === 1 ? mission : mission.split("\n").slice(2, 4).join(" ")) +
-        " " +
-        market.split("붕어빵 판매가")[0] +
-        " " +
-        (await one("[data-environment]").innerText()),
-      2,
-    );
-    if (day === 2) await tap(btn("판매가 올리기"));
-    if (day === 3) await tap(btn("판매가 내리기"));
-    const festival = await one("[data-festival]").isVisible();
-    if (festival) {
-      await timer.read(await one("[data-festival]").innerText(), 2);
-      await tap(one("[data-festival]"));
-      if (lastCustomers < 7 && (await btn("판매가 내리기").isEnabled())) await tap(btn("판매가 내리기"));
-    }
-    const stock = await supply(day, lastCustomers, festival);
+    const plan = await planDay(day, lastCustomers);
+    const stock = await supply(day, lastCustomers, plan);
     const pre = await bakeAhead(day, stock);
     if (day === 1) await timer.read(await one("[data-begin-day]").innerText());
     await tap(one("[data-begin-day]"));
@@ -422,7 +447,8 @@ try {
       longestQueue = 0,
       boosts = 0,
       firstSeen;
-    let lastTick = performance.now(),
+    let sold = 0,
+      lastTick = performance.now(),
       idle = false,
       prevSeconds = first.seconds;
     while (true) {
@@ -434,6 +460,8 @@ try {
       if (!ui) break;
       assert.ok(ui.seconds >= 0 && ui.seconds <= prevSeconds, "마감 시계가 되돌아감");
       prevSeconds = ui.seconds;
+      assert.ok(Number.isInteger(ui.sold) && ui.sold >= sold, "판매량 누락 또는 감소");
+      sold = ui.sold;
       assert.ok(Number.isInteger(ui.queue) && ui.queue >= 0, "대기 인원 누락");
       longestQueue = Math.max(longestQueue, ui.queue);
       idle = ui.guest === null && ui.pans.every((p) => p.phase === "empty");
@@ -446,6 +474,8 @@ try {
         continue;
       }
       if (ui.guest !== null && !visitors.has(ui.guest)) {
+        assert.ok(ui.taste && ui.price >= plan.sign, "손님 주문 맛 또는 가격 누락");
+        assert.ok(Number.isSafeInteger(ui.taste.grams) && ui.taste.grams >= 0, "메뉴 재고 누락");
         visitors.add(ui.guest);
         firstSeen ??= 60 - ui.seconds;
         await timer.move();
@@ -549,13 +579,24 @@ try {
       }
       await page.waitForTimeout(85);
     }
-    await one("[data-ending]").waitFor();
+    await one('[data-ending][data-turn=close][data-round="' + day + '"]').waitFor();
+    const serviceSeconds = (performance.now() - cooking) / 1000;
+    if (day === 1 || day === 4) await shot("summary" + day);
+    const summary = await one("[data-ending] strong").innerText();
+    const detailsButton = one("[data-receipt-details]");
+    assert.equal(await detailsButton.getAttribute("aria-expanded"), "false");
+    await timer.read(summary);
+    await tap(detailsButton);
+    await one("[data-tray-report]").waitFor();
+    assert.equal(await detailsButton.getAttribute("aria-expanded"), "true");
     const title = await one("[data-ending] h2").innerText(),
       verdict = await one("[data-verdict]").innerText(),
       ending = await one("[data-ending]").innerText(),
       trayReport = await one("[data-tray-report]").innerText();
     const guests = Number(ending.match(/줄 선 손님\s*(\d+)팀/)?.[1] ?? visitors.size);
     const complete = Number(ending.match(/팁 합계\s*(\d+)팀/)?.[1] ?? served.size);
+    const traySales = Number(trayReport.match(/매대 판매\s*(\d+)마리/)?.[1] ?? sold);
+    assert.ok(traySales >= sold, "마감 후 판매량 감소");
     lastCustomers = guests;
     console.log(
       "SERVICE",
@@ -563,7 +604,8 @@ try {
       JSON.stringify({
         title,
         verdict,
-        seconds: (performance.now() - cooking) / 1000,
+        seconds: serviceSeconds,
+        sold: traySales,
         eventSeconds,
         firstSeen: firstSeen ?? null,
         longestQueue,
@@ -590,7 +632,10 @@ try {
     if (day === 1) assert.ok(guests > 0 && packs > 0, "첫날 손님 포장 누락");
     if (day === 4 || day === 1) await shot("d" + day);
     // Do not subtract the reservation twice. Net income already includes purchased bags.
-    const profit = amount(await one("[data-ending] strong").innerText());
+    const profit = await one("[data-ending]").evaluate((n) => Number(n.dataset.income));
+    assert.ok(Number.isSafeInteger(profit), "영업 순이익 누락");
+    assert.equal(amount(summary), profit, "요약 영수증 순이익 불일치");
+    assert.equal(amount(await one("[data-ending] strong").innerText()), profit, "상세 영수증 순이익 불일치");
     const prize = ending.includes("겨울장 상금") ? amount(ending.split("겨울장 상금")[1]) : 0;
     const cost = stock.invoice;
     assert.equal(Math.abs(amount(ending.split("오늘 산 재료")[1])), cost + pre.extra, "영수증 재료비 불일치");
