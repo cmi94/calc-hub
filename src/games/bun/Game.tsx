@@ -3,6 +3,11 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import type { PlayEvents } from "../catalog";
 import { pastry } from "./art";
 import {
+  assist,
+  available,
+  hands,
+  sweep,
+  wrapping,
   buy,
   challenge,
   callNext,
@@ -120,9 +125,11 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
           ? next
             ? "다음 주문은 " + menus[next.menu].name + " " + next.count + "마리"
             : "마지막 주문까지 끝났어요!"
-          : auto
-            ? "뒤집기는 자동! 초록 틀을 눌러 팔아요"
-            : "반죽 → 뒤집기 → 팔기";
+          : need(s) > s.slot.length && available(s, "oven")
+            ? "틀이 부족해요! 진우에게 한 마리를 맡겨요"
+            : auto
+              ? "뒤집기는 자동! 초록 틀을 눌러 팔아요"
+              : "반죽 → 뒤집기 → 팔기";
   const mission = challenge(s);
   const change = s.supply.costs[s.selected] - market(Math.max(1, display.day - 1)).costs[s.selected];
   function writeSign(tier: number) {
@@ -175,6 +182,39 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
     state.mode = nextMode;
     state.paused = false;
     setTools(false);
+    repaint();
+  }
+  const drag = useRef<{ pointer: number; from: number; action: Phase; customer: number } | null>(null);
+  const suppress = useRef(false);
+  const [across, showAcross] = useState<number[]>([]);
+  function slide(e: React.PointerEvent<HTMLButtonElement>, release = false) {
+    const d = drag.current;
+    if (!d || d.pointer !== e.pointerId) return;
+    const group = e.currentTarget.parentElement!;
+    const pans = Array.from(group.querySelectorAll("button"));
+    const to = pans.findIndex((b) => {
+      const r = b.getBoundingClientRect();
+      return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    });
+    if (!release) {
+      showAcross(
+        to < 0 || to === d.from
+          ? []
+          : pans.map((_, i) => i).filter((i) => i >= Math.min(d.from, to) && i <= Math.max(d.from, to)),
+      );
+      return;
+    }
+    showAcross([]);
+    drag.current = null;
+    suppress.current = to !== d.from || d.customer !== idx;
+    if (to < 0 || d.customer !== idx || to === d.from || state.paused || (!setup && !live)) return;
+    if (!sweep(s, d.from, to, d.action)) return;
+    if (setup) {
+      state.mode = "live";
+      state.msg = "";
+      onStart();
+    }
+    fx(d.action === "empty" ? "pour" : d.action === "ready" ? "sale" : "flip");
     repaint();
   }
   function act(i: number) {
@@ -421,8 +461,8 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                   ? s.festival
                     ? "맛을 직접 골라요 · 7팀 이상 모두 정가에 완판!"
                     : auto
-                      ? "틀을 누르면 시작 · 자동으로 뒤집힌 뒤 초록 틀을 눌러요"
-                      : "틀을 눌러 시작 → 노란 틀 뒤집기 → 초록 틀 팔기"
+                      ? "가로로 그어 반죽 · 뒤집기는 자동 · 초록 틀 모아 팔기"
+                      : "틀을 누르거나 가로로 그어요 · 노랑 뒤집기 → 초록 팔기"
                   : state.paused
                     ? "계속을 눌러 이어서 장사하세요"
                     : tip}
@@ -456,7 +496,23 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                     data-stage={stage.name}
                     disabled={!state.ready || state.paused}
                     aria-label={i + 1 + "번 틀 " + word}
-                    onClick={() => act(i)}
+                    data-sweep={across.includes(i) || undefined}
+                    onPointerDown={(e) => {
+                      if (e.button !== 0 || !e.isPrimary) return;
+                      suppress.current = false;
+                      drag.current = { pointer: e.pointerId, from: i, action: stage.name, customer: idx };
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                    }}
+                    onPointerMove={(e) => slide(e)}
+                    onPointerUp={(e) => slide(e, true)}
+                    onPointerCancel={() => {
+                      drag.current = null;
+                      showAcross([]);
+                    }}
+                    onClick={(e) => {
+                      if (e.detail === 0 || !suppress.current) act(i);
+                      suppress.current = false;
+                    }}
                   >
                     <small>{item ? menus[item.menu].name : i + 1 + "번 틀"}</small>
                     <Fish state={stage.name} />
@@ -466,6 +522,57 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                 );
               })}
             </div>
+            {live && (
+              <div className={css.crew} data-hands={hands(s)}>
+                {finished && !s.slot.some(Boolean) ? (
+                  <button
+                    disabled={state.paused}
+                    className={css.call}
+                    onClick={() => {
+                      callNext(s);
+                      repaint();
+                    }}
+                  >
+                    {next ? "다음 손님 바로 부르기" : "막차 보내고 마감하기"}
+                  </button>
+                ) : wrapping(s) ? (
+                  <span>나래가 포장 중 · {auto ? "반죽만 부어 주세요" : "노란 틀을 뒤집어 주세요"}</span>
+                ) : hands(s) > 0 ? (
+                  <>
+                    <span>일손 {hands(s)}회</span>
+                    <button
+                      data-assist="oven"
+                      disabled={state.paused || !available(s, "oven")}
+                      onClick={() => {
+                        if (assist(s, "oven")) fx("sale");
+                        repaint();
+                      }}
+                    >
+                      진우 · 1마리 굽기
+                    </button>
+                    {level > 0 && (
+                      <button
+                        data-assist="wrap"
+                        disabled={state.paused || !available(s, "wrap")}
+                        onClick={() => {
+                          if (assist(s, "wrap")) fx("flip");
+                          repaint();
+                        }}
+                      >
+                        나래 · 포장 맡기기
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <span>
+                    {next
+                      ? "다음은 " + menus[next.menu].name + " " + next.count + "마리"
+                      : "이번 팀이 마지막이에요"}{" "}
+                    · 일손은 내일 다시 와요
+                  </span>
+                )}
+              </div>
+            )}
             {live && finished && s.gifts[idx] === -1 && q.chapter < 3 && !state.paused ? (
               <div className={css.gift}>
                 <span>{guests[order.who]}에게</span>
@@ -543,18 +650,6 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                 {s.tier > 0 ? " 간판값을 내려 보세요." : " 내일은 더 많은 손님을 모아 봐요."}
               </p>
             )}
-            {live && finished && !s.slot.some(Boolean) && (
-              <button
-                disabled={state.paused}
-                className={css.call}
-                onClick={() => {
-                  callNext(s);
-                  repaint();
-                }}
-              >
-                {next ? "다음 손님 바로 부르기" : "막차 보내고 마감하기"}
-              </button>
-            )}
             {!live && (
               <p className={css.voice} role="status">
                 {state.msg ||
@@ -598,14 +693,17 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
             </button>
             {tools && (
               <p className={css.help}>
-                틀을 눌러 반죽을 부어요. 노란 테두리가 뜨면 뒤집고 초록색이면 팔아요. 숫자키 1~{s.slot.length}
-                도 돼요. 손님이 떠나기 전에 주문을 모두 채우면 단골 팁이 붙어요. 일반 영업에선 주문에 맞춰
-                맛이 자동으로 바뀌고, 야시장에선 직접 골라요. 말풍선을 보고 어울리는 선물을 건네면 단골 수첩에
-                추억이 남아요. 주문과 다른 맛이나 여분은 할인해서 200원에 팔아요. 타거나 남은 빵도 재료비가
-                들어요. 아침마다 반죽과 속의 도매가가 바뀌어요. 간판값을 바꾸면 지금 주문은 그대로 두고 다음
-                손님부터 새 값을 받아요. 도장을 따는 날마다 700원, 나흘 중 사흘 성공하면 추가로 2,500원과 첫
-                우승 때 굽는 시간이 줄어드는 황동 화구를 받아요. 손님을 많이 챙기면 입소문을 듣고 다음에 한 팀
-                더 찾아와요. 마감하면 자동 저장됩니다. 적자가 나도 보유금은 0원 아래로 떨어지지 않아요.
+                가로로 그으면 같은 색 틀이 한 번에 움직여요. 초록 틀 두 개 이상을 모아 완판하면 한 마리당
+                50원씩 더 받아요. 진우는 재료비를 쓰고 한 마리를 바로 구워요. 시장부터 나래가 그 손님의 다
+                익은 빵을 대신 포장해요. 한 팀당 한 번, 가게 단계만큼 매일 도와줘요. 틀을 눌러 반죽을 부어요.
+                노란 테두리가 뜨면 뒤집고 초록색이면 팔아요. 숫자키 1~{s.slot.length}도 돼요. 손님이 떠나기
+                전에 주문을 모두 채우면 단골 팁이 붙어요. 일반 영업에선 주문에 맞춰 맛이 자동으로 바뀌고,
+                야시장에선 직접 골라요. 말풍선을 보고 어울리는 선물을 건네면 단골 수첩에 추억이 남아요. 주문과
+                다른 맛이나 여분은 할인해서 200원에 팔아요. 타거나 남은 빵도 재료비가 들어요. 아침마다 반죽과
+                속의 도매가가 바뀌어요. 간판값을 바꾸면 지금 주문은 그대로 두고 다음 손님부터 새 값을 받아요.
+                도장을 따는 날마다 700원, 나흘 중 사흘 성공하면 추가로 2,500원과 첫 우승 때 굽는 시간이
+                줄어드는 황동 화구를 받아요. 손님을 많이 챙기면 입소문을 듣고 다음에 한 팀 더 찾아와요.
+                마감하면 자동 저장됩니다. 적자가 나도 보유금은 0원 아래로 떨어지지 않아요.
               </p>
             )}
           </>
@@ -673,11 +771,17 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
               판매 {s.sold}마리 · 할인 {s.late}마리 <b>{won(s.gross)}</b>
             </div>
             <div>
-              단골 팁 {s.perfect}팀 <b>+{won(s.tips)}</b>
+              팁 합계 {s.perfect}팀 <b>+{won(s.tips)}</b>
             </div>
             <div>
               재료비 {s.made}개분 <b>−{won(s.cost)}</b>
             </div>
+            {(s.sweeps > 0 || s.assists.length > 0) && (
+              <p data-crew-result>
+                한 줄 긋기 {s.sweeps}번 · 단골 도움 {s.assists.length}번
+                {s.bundleTips > 0 ? " · 팁 중 묶음 " + won(s.bundleTips) : ""}
+              </p>
+            )}
             <strong>영업 순이익 {won(net(s))}</strong>
             {mission.prize > 0 && <p>겨울장 상금 +{won(mission.prize)} · 지갑에 따로 넣었어요.</p>}
             <p>내일의 시장 소식 · {market(p.day).headline}</p>

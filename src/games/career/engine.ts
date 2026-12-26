@@ -188,6 +188,7 @@ const final: Problem = {
   ],
 };
 export type Career = {
+  plates: number[];
   finishes: number;
   rush: number;
   work: ReturnType<typeof startWork>;
@@ -205,6 +206,7 @@ export type Career = {
 };
 function create(round: number, finishes = 0): Career {
   return {
+    plates: [],
     finishes,
     rush: 0,
     work: startWork(),
@@ -314,7 +316,8 @@ function score(s: Career) {
     s.stamina +
     Math.floor(s.income / 1000) +
     s.stars * 6 +
-    s.rush * 4
+    s.rush * 4 +
+    s.plates.length * 8
   );
 }
 
@@ -328,7 +331,21 @@ export const career = {
   score,
 };
 function startWork() {
-  return { cell: 7, step: 0, steps: 0, errors: 0, helper: false, note: "" };
+  return { cell: 7, step: 0, steps: 0, errors: 0, helper: false, note: "", marks: 0, misprint: false };
+}
+export const designs = [
+  { name: "진의 체크", points: [4, 8, 3], line: "첫 출고표에 진이 직접 사인했어요." },
+  { name: "복자문구 연", points: [2, 6, 8, 4, 2], line: "문구점 앞에서 아이들이 연을 날려요." },
+  { name: "단풍의 산", points: [7, 2, 9, 7], line: "잉크병마다 단풍이 그린 산이 찍혔어요." },
+  { name: "봉 기사의 집", points: [7, 4, 2, 6, 9, 7], line: "봉 기사가 이 표지에 가족사진을 넣었어요." },
+  { name: "솔의 편지", points: [1, 5, 3, 9, 7, 1], line: "먼 바다를 건넌 첫 답장이 왔어요." },
+  { name: "호두의 왕관", points: [1, 8, 3, 9, 7, 1], line: "종이 왕관을 신입에게 씌워 줬어요." },
+];
+export function pressJob(s: Career) {
+  if (done(s) || s.year % 2 === 0 || order(s).target !== -1) return null;
+  const id = (Math.floor(s.year / 2) + s.round - 1) % designs.length;
+  const design = designs[id];
+  return { ...design, id, complete: s.work.marks === design.points.length };
 }
 export const stationNames = ["종이", "인쇄", "배달", "진에게", "빨강", "파랑", "제본", "통관"];
 export const routes = [
@@ -387,6 +404,20 @@ export function fee(s: Career) {
 }
 function advance(s: Career, action: number): Career {
   if (done(s) || !Number.isInteger(action)) return s;
+  if (action >= 201 && action <= 209) {
+    const job = pressJob(s);
+    if (!job || job.complete) return s;
+    const mark = action - 200;
+    const correct = job.points[s.work.marks] === mark;
+    if (!correct && s.work.misprint) return s;
+    const marks = s.work.marks + Number(correct);
+    const complete = marks === job.points.length;
+    return {
+      ...s,
+      work: { ...s.work, marks, misprint: !correct },
+      plates: complete ? [...s.plates, job.id] : s.plates,
+    };
+  }
   const { stations, target } = order(s);
   if (target === -1) return annual(s, action);
   const cell = action - 100;

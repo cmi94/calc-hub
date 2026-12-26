@@ -14,6 +14,8 @@ import {
   target,
   testDrive,
   tools,
+  serviceOrder,
+  serviceValue,
   transition as act,
   challenge,
   carry,
@@ -21,7 +23,9 @@ import {
   type State,
 } from "./engine";
 
-function drive(s:State){return act(s,{kind:"drive",misses:0});}
+function drive(s: State) {
+  return act(s, { kind: "drive", misses: 0 });
+}
 function play(seed: number) {
   let s = start(seed);
   const states: State[] = [];
@@ -46,34 +50,51 @@ function play(seed: number) {
 }
 
 describe("항구 경매장", () => {
-  it("결산을 마친 뒤 같은 조건으로 재도전해도 별과 해금이 남고 임무가 바뀐다",()=>{
-    const first=start(3);
-    const end=play(3).at(-1)!;
-    const replay=carry(first,end);
+  it("점검 뒤 손질하고, 시세와 각 고객 제안이 달라지며, 작업 재사용을 막는다", () => {
+    const s = drive(act(start(20), { kind: "buy", i: 1 }));
+    expect(act(s, { kind: "service" })).toBe(s);
+    const plan = act(act(s, { kind: "check", i: 0 }), { kind: "service" });
+    expect(isState(plan)).toBe(true);
+    expect(act(plan, { kind: "sell", mode: "trade" })).toBe(plan);
+    const first = act(plan, { kind: "station", index: 0, passed: true });
+    expect(serviceValue(first)).toBe(9);
+    expect(lot(first, 1).asking - lot(plan, 1).asking).toBe(9);
+    expect(act(first, { kind: "service" })).toBe(first);
+    expect(act(first, { kind: "station", index: 0, passed: true })).toBe(first);
+    const run = play(11);
+    expect(serviceOrder(run[1])).toHaveLength(2);
+    expect(serviceOrder(run[4])).toHaveLength(3);
+  });
+  it("결산을 마친 뒤 같은 조건으로 재도전해도 별과 해금이 남고 임무가 바뀐다", () => {
+    const first = start(3);
+    const end = play(3).at(-1)!;
+    const replay = carry(first, end);
     expect(replay.medals).toBe(awarded(end));
     expect(replay.log).toHaveLength(0);
     expect(challenge(replay)).not.toBe(challenge(first));
-    const veteran=carry(first,{...end,medals:5});
-    expect(lot(veteran,0).premium).toBe(12);
+    const veteran = carry(first, { ...end, medals: 5 });
+    expect(lot(veteran, 0).premium).toBe(12);
   });
-  it("도로 통과 없이는 장사가 불가능하며 운전·가격·코치에 따라 제안이 달라진다",()=>{
+  it("도로 통과 없이는 장사가 불가능하며 운전·가격·코치에 따라 제안이 달라진다", () => {
     const m = start(35);
-    expect(act(m,{kind:"work"})).toBe(m);
-    const s=act(m,{kind:"buy",i:1});
-    expect(act(s,{kind:"sell",mode:"trade"})).toBe(s);
-    const good=drive(s), bad=act(s,{kind:"drive",misses:2});
+    expect(act(m, { kind: "work" })).toBe(m);
+    const s = act(m, { kind: "buy", i: 1 });
+    expect(act(s, { kind: "sell", mode: "trade" })).toBe(s);
+    const good = drive(s),
+      bad = act(s, { kind: "drive", misses: 2 });
     expect(drive(bad)).toBe(bad);
     expect(rating(good)).toBeGreaterThan(rating(bad));
-    expect(rating({...bad,owned:[3]})).toBeGreaterThan(rating(bad));
-    const low=lot({...good,markup:-40},1), high=lot({...good,markup:40},1);
+    expect(rating({ ...bad, owned: [3] })).toBeGreaterThan(rating(bad));
+    const low = lot({ ...good, markup: -40 }, 1),
+      high = lot({ ...good, markup: 40 }, 1);
     expect(low.interested).toBeGreaterThan(high.interested);
-    expect(high.asking-low.asking).toBe(80);
-    const trip=play(4);
+    expect(high.asking - low.asking).toBe(80);
+    const trip = play(4);
     expect(roadPlan(trip[1]).at(-1)?.park).toBe(true);
-    const city=roadPlan(trip[4]);
+    const city = roadPlan(trip[4]);
     expect(city).toHaveLength(7);
-    expect(city.filter(x=>x.slalom)).toHaveLength(4);
-    expect(city.every((p,i)=>!i || city[i-1].lane!==p.lane)).toBe(true);
+    expect(city.filter((x) => x.slalom)).toHaveLength(4);
+    expect(city.every((p, i) => !i || city[i - 1].lane !== p.lane)).toBe(true);
   });
   it("결함을 확인한 뒤 같은 매물이 바뀌거나 재진단 비용이 빠지지 않는다", () => {
     const base = start(91);

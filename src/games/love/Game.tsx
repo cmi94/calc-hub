@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Film, CastSheet } from "./Film";
 import PhaserStage from "../PhaserStage";
+import { editing, montage, playback, response, recipient } from "./montage";
 import { filmScene } from "./filmScene";
 import { cameraHint, canReply, tones, type Capture } from "./camera";
 import {
@@ -50,12 +51,18 @@ export default function Game(events: StoryEvents) {
   const [capture, setCapture] = useState<Capture>({ phase: "eyes", candidate: -1, stamp: 0, miss: false });
   const [take, retake] = useState(0);
   const prints = save.prints ?? [];
+  const [cut, setCut] = useState(0);
+  const cutting = editing(turn) && capture.phase === "done";
+  const waiting = cutting && !cut;
+  const lastCut = save.cuts?.[turn - 1] ?? 0;
+  const audience = new Set((save.cuts ?? []).filter(Boolean).map(recipient));
   const gold = prints.filter((n) => n >= 4).length;
   const mission = 4 + (Math.max(0, save.runs - Number(!!ending)) % 3);
   const printed = prints.filter((n) => n % 4 >= 2);
   const currentGold = gold + Number(capture.phase === "done" && capture.stamp >= 4);
   const warm = printed.filter((n) => n % 4 === 2).length;
   const restart = () => {
+    setCut(0);
     retake((n) => n + 1);
     setCapture({ phase: "eyes", candidate: -1, stamp: 0, miss: false });
   };
@@ -80,7 +87,7 @@ export default function Game(events: StoryEvents) {
   const replay = () => {
     setConfirm(false);
     restart();
-    write({ ...save, history: [], prints: [] });
+    write({ ...save, history: [], prints: [], cuts: [] });
   };
   const options =
     turn === 0
@@ -131,17 +138,28 @@ export default function Game(events: StoryEvents) {
               />
               <CastSheet />
             </div>
-            {ready && !ending && (
-              <PhaserStage
-                key={turn + "-" + take}
-                id="love"
-                width={480}
-                height={300}
-                label="영화제 카메라. 화살표로 조준하고 스페이스를 눌러 촬영. 인화는 좌우 화살표."
-                create={filmScene({ turn, route, wide: save.runs > 0, crew, begin, report: setCapture })}
-              />
-            )}
-            <div className={s.stamp}>
+            {ready &&
+              !ending &&
+              (cutting ? (
+                <PhaserStage
+                  key={"edit" + turn}
+                  id="love-cut"
+                  width={480}
+                  height={300}
+                  label="아래 세 컷 중 두 컷을 필름에 올려요. 번호 1~3으로도 고를 수 있어요."
+                  create={montage(turn, route, setCut)}
+                />
+              ) : (
+                <PhaserStage
+                  key={turn + "-" + take}
+                  id="love"
+                  width={480}
+                  height={300}
+                  label="영화제 카메라. 화살표로 조준하고 스페이스를 눌러 촬영. 인화는 좌우 화살표."
+                  create={filmScene({ turn, route, wide: save.runs > 0, crew, begin, report: setCapture })}
+                />
+              ))}
+            <div className={s.stamp} hidden={cutting}>
               {!ending && <b>{days[turn]}</b>}
               {place}
             </div>
@@ -153,7 +171,15 @@ export default function Game(events: StoryEvents) {
               className={s.director}
               aria-live="polite"
             >
-              <span>{hint}</span>
+              <span data-edit={cutting ? cut : undefined}>
+                {waiting
+                  ? audience.size
+                    ? "끝 컷 선택 · 1 소장본 / 2 극장 기록 / 3 초대장"
+                    : "두 컷을 끌거나 숫자키로 골라요. 끝 컷은 1 소장본 · 2 극장 기록 · 3 초대장."
+                  : cut
+                    ? playback(turn, route, cut)
+                    : hint}
+              </span>
               {capture.phase === "done" && (
                 <button data-reshoot type="button" onClick={restart}>
                   다시 찍기
@@ -194,6 +220,15 @@ export default function Game(events: StoryEvents) {
             ) : (
               <div className={s.premise}>같은 극장, 세 사람의 여름 · 결말 15가지</div>
             )}
+            {!!lastCut && !ending && (
+              <p className={s.cut}>
+                {response(route, lastCut)}{" "}
+                {audience.size === 3
+                  ? "세 가지 판본을 모두 완성했어요."
+                  : "폐막 뒤 한 장면 더 · 남은 판본 " +
+                    ["소장본", "극장 기록", "초대장"].filter((_, i) => !audience.has(i)).join("·")}
+              </p>
+            )}
             {previous && !ending && (
               <p key={turn} className={s.reply}>
                 <b>{previousChoice}</b> {previous.response}
@@ -220,6 +255,17 @@ export default function Game(events: StoryEvents) {
               <h3>{ending.title}</h3>
               {ending.note && <strong>{ending.note}</strong>}
               <p>{ending.story}</p>
+              {!!audience.size && (
+                <div className={s.cut}>
+                  <b>내가 편집한 여름</b>
+                  {save.cuts?.map((v, i) => (v ? <p key={i}>{playback(i, route, v)}</p> : null))}
+                  {audience.size === 3
+                    ? "영사기가 멎자 스크린 뒤에서 아이들이 박수를 쳤다. 마지막 줄의 관객이 내년에 또 보자고 했다. 극장 문에 ‘여름에 다시 만나요’라는 쪽지가 붙었다."
+                    : audience.has(1)
+                      ? "극장 자료실 첫 칸에 우리의 영화가 꽂혔다."
+                      : "극장 불이 꺼진 뒤에도 우리 서랍에 그날의 영화가 남았다."}
+                </div>
+              )}
               {printed.length > 0 && (
                 <p className={s.cut}>
                   {warm >= 2
@@ -254,7 +300,8 @@ export default function Game(events: StoryEvents) {
               <p className={s.cut}>
                 {gold >= mission ? "선명한 필름 임무 성공!" : "초점 임무는 아쉽게 놓쳤어요."} 다음 영화제엔
                 광각 렌즈를 가져가요. 눈을 맞출 수 있는 범위가 넓어져요. 새 목표는 선명한 사진{" "}
-                {4 + (save.runs % 3)}장입니다.
+                {4 + (save.runs % 3)}
+                장입니다.
               </p>
               <button type="button" data-replay onClick={replay} className={s.replay}>
                 첫날로 돌아가 동료 다시 고르기
@@ -297,7 +344,7 @@ export default function Game(events: StoryEvents) {
                     ? "마지막 상영까지 선명한 사진 " + mission + "장을 남겨요. 둘만의 한마디가 열려요."
                     : nextGoal}
               </div>
-              {capture.phase === "done" && turn > 0 && (
+              {capture.phase === "done" && !cutting && turn > 0 && (
                 <p className={s.cut}>
                   {capture.stamp % 4 === 2
                     ? "“빛이 꼭 귤 색깔이네요. 이대로 간직해요.”"
@@ -319,11 +366,11 @@ export default function Game(events: StoryEvents) {
                     key={i}
                     data-choice={i}
                     data-unlocked={canHelp && i === 3 ? "true" : undefined}
-                    disabled={!ready || !canReply(capture, turn, i)}
+                    disabled={!ready || waiting || !canReply(capture, turn, i)}
                     onClick={() => {
                       setConfirm(false);
-                      if (!canReply(capture, turn, i)) return;
-                      select(i, capture.stamp);
+                      if (waiting || !canReply(capture, turn, i)) return;
+                      select(i, capture.stamp + 8 * cut);
                       restart();
                     }}
                   >

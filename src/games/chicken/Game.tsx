@@ -5,6 +5,9 @@ import { Minus, Plus, ArrowRight, Store, Bike, ClipboardCheck, Phone, Star } fro
 import { type PlayEvents, useSeason } from "../dealer/useSeason";
 import {
   type State,
+  guests,
+  hats,
+  toppings,
   packingList,
   packingTip,
   sides,
@@ -38,6 +41,7 @@ import {
   venue,
 } from "./engine";
 import PhaserStage from "../PhaserStage";
+import { counterScene } from "./counter";
 import { packingScene } from "./packing";
 import { kitchenScene } from "./kitchen";
 import Stall from "./Stall";
@@ -196,18 +200,55 @@ function Packing({ s, act }: Stage) {
       />
       <b role="status">포장으로 달라질 금액 {profit(packingTip(count, pack.errors))}</b>
       <p>
-        {s.gear.includes(3) && "솔이 첫 물건을 챙겼어요. "}상자에 끌어 놓거나 숫자 1~3으로 고른 뒤 Enter로 담아요.
-        마지막 물건을 담으면 바로 정산해요.
+        {s.gear.includes(3) && "솔이 첫 물건을 챙겼어요. "}상자에 끌어 놓거나 숫자 1~3으로 고른 뒤 Enter로
+        담아요. 마지막 물건을 담으면 바로 정산해요.
       </p>
       <small>
-        한 번 틀리면 포장 팁만 사라져요. 두 번 이상 틀리면 이 주문에 마리당 재포장비 1,000원이 붙어요.
-        처음 상자에 놓기 전까지만 취소할 수 있어요.
+        한 번 틀리면 포장 팁만 사라져요. 두 번 이상 틀리면 이 주문에 마리당 재포장비 1,000원이 붙어요. 처음
+        상자에 놓기 전까지만 취소할 수 있어요.
       </small>
       {canCancel && (
         <button data-action="cancel-pack" onClick={() => act({ kind: "cancel" })}>
           포장 취소 · 다른 주문 보기
         </button>
       )}
+    </div>
+  );
+}
+function Counter({ s, act }: Stage) {
+  const live = useRef({ s, act });
+  useEffect(() => {
+    live.current = { s, act };
+  }, [s, act]);
+  const list = guests(s),
+    line = s.counter!,
+    target = list[line.step];
+  return (
+    <div className={ui.kitchen} data-counter={line.step}>
+      <div className={ui.news}>
+        <b>
+          매장 소스 주문 · {line.step + 1} / {list.length}
+        </b>
+        {s.gear.includes(3) && "솔이 첫 주문 담당 · "}{line.combo}연속 성공
+      </div>
+      <strong>
+        {hats[target.customer]} · {toppings[target.flavor]} 주세요
+      </strong>
+      <PhaserStage
+        id="chicken-counter"
+        width={480}
+        height={370}
+        label="소스를 끌어 모자 쓴 손님에게 주세요. 1~3으로 소스, 4~6으로 손님을 골라요."
+        create={(scene) => counterScene(scene, () => live.current)}
+      />
+      <b role="status">
+        맞힌 주문 {line.hits}개 · 추가 매출 {profit(line.extra)}
+      </b>
+      <p>소스를 손님에게 끌어 주세요. 키보드는 소스 1~3, 손님 4~6 순서예요.</p>
+      <small>
+        정답은 2천원, 세 번 연속 맞힌 순간부터 4천원씩 받아요. 틀리면 재료비 1천원이 나가요. 끝나면 매장
+        주문으로 정산해요.
+      </small>
     </div>
   );
 }
@@ -229,6 +270,7 @@ function Serve({ s, act }: Stage) {
           : "새 단골"
         : "단골 유지";
   const bonus = tip(s);
+  if (s.counter) return <Counter s={s} act={act} />;
   if (s.pack) return <Packing s={s} act={act} />;
   if (!s.handoff)
     return (
@@ -287,6 +329,12 @@ function Serve({ s, act }: Stage) {
           </p>
         </div>
       </div>
+      {guests(s).length >= 2 && (
+        <button className={ui.order} data-action="counter" onClick={() => act({ kind: "counter" })}>
+          <b>매장 소스 주문 · {guests(s).length}명{s.gear.includes(3) && " · 솔이 첫 주문 담당"}</b>
+          <span>매장 우선 · 한 번 맞히면 2천원, 3연속부터 4천원씩 · 틀리면 −1천원</span>
+        </button>
+      )}
       <div className={ui.options}>
         <button
           className={ui.order}
@@ -333,9 +381,9 @@ function Serve({ s, act }: Stage) {
         )}
       </div>
       <small>
-        단체와 배달은 추가 포장이 있어요. 한 번에 맞히면 표시한 순이익에 해당 주문 한 마리당
-        1,000원이 더해져요. 두 번 이상 틀리면 반대로 1,000원씩 빠져요. 조리 중 떠난 분까지 합쳐 놓친 손님이 1명 이하면 단골이 늘고 5명 이상이면 줄어요. 단골은 최대
-        7명이에요.
+        단체와 배달은 추가 포장이 있어요. 한 번에 맞히면 표시한 순이익에 해당 주문 한 마리당 1,000원이
+        더해져요. 두 번 이상 틀리면 반대로 1,000원씩 빠져요. 조리 중 떠난 분까지 합쳐 놓친 손님이 1명 이하면
+        단골이 늘고 5명 이상이면 줄어요. 단골은 최대 7명이에요.
       </small>
     </>
   );
@@ -371,6 +419,12 @@ function Receipt({ s, act }: Stage) {
           폐기 {entry.waste}마리 · 놓친 손님 {entry.missed}명{" "}
           <span>단골 {entry.fans > 0 ? "+1" : entry.fans}명</span>
         </p>
+        {entry.counterSales && (
+          <p>
+            소스 주문 {entry.counterSales.hits}/{entry.counterSales.total} 성공{" "}
+            <strong>매출에 {profit(entry.counterSales.extra)} 반영</strong>
+          </p>
+        )}
         {entry.packing && (
           <p>
             추가 포장 · 실수 {entry.packing.errors}회{" "}

@@ -1,6 +1,18 @@
 import { cleanup, renderHook, act } from "@testing-library/react";
 import { it, expect, afterEach, vi } from "vitest";
-import { career, jobs, order, offices, options, fee, problem, perfect, urgent, type Career } from "./engine";
+import {
+  career,
+  jobs,
+  order,
+  offices,
+  options,
+  fee,
+  problem,
+  perfect,
+  urgent,
+  pressJob,
+  type Career,
+} from "./engine";
 import { useJourney } from "./useJourney";
 afterEach(() => {
   cleanup();
@@ -21,6 +33,22 @@ function deliver(s: Career, auto = false) {
   }
   return s;
 }
+it.each([1, 3, 5, 7, 9, 11])("별책은 납품 뒤 건너뛰거나 점을 이어 한 번만 받는다 %i", (year) => {
+  const start = { ...career.create(1), year };
+  expect(pressJob(start)).toBeNull();
+  let s = deliver(start);
+  const job = pressJob(s)!;
+  expect(job.id).toBe(Math.floor(year / 2));
+  const old = career.score(s);
+  expect(career.advance(s, 2).year).toBe(year + 1);
+  s = career.advance(s, 209);
+  expect(s.work.misprint).toBe(true);
+  expect(s.work.marks).toBe(0);
+  for (const point of job.points) s = career.advance(s, 200 + point);
+  expect(career.score(s)).toBe(old + 8);
+  expect(career.advance(s, 201)).toBe(s);
+  expect(career.advance(s, 2).plates).toEqual([job.id]);
+});
 it.each(["0001211221", "1001202201", "2001201201", "01033332"])(
   "납품하고 승진하며 부서마다 새 설비와 사건을 만난다 %s",
   (path) => {

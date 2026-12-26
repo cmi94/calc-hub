@@ -6,6 +6,7 @@ import {
   estimate,
   event,
   gear,
+  guests,
   kitchenSteps,
   packingList,
   initial,
@@ -53,6 +54,34 @@ function play(seed: number, invest = true) {
 }
 
 describe("달밤 치킨", () => {
+  it("단골 주문은 순서와 손님을 확인하며 솔의 도움, 연속 성공과 실수에 따른 수익을 다르게 적용한다", () => {
+    const s = act(play(3)[6], { kind: "next" });
+    const sale = act(act({ ...s, gear: [...s.gear, 3] }, { kind: "open", ticket: suggest(s) }), {
+      kind: "handoff",
+      position: 0.5,
+      errors: 0,
+    });
+    const q = act(sale, { kind: "counter" });
+    expect(q.counter?.step).toBe(1);
+    expect(isState(q)).toBe(true);
+    expect(act(q, { kind: "serve", route: "regular" })).toBe(q);
+    const list = guests(q);
+    function serve(correct: boolean) {
+      let state = q;
+      for (let i = 1; i < list.length; i++) {
+        const { flavor, customer } = list[i];
+        state = act(state, {
+          kind: "top",
+          step: i,
+          flavor,
+          customer: correct ? customer : (customer + 1) % 3,
+        });
+      }
+      return state;
+    }
+    expect(serve(true).cash).toBeGreaterThan(serve(false).cash);
+    expect(serve(true).log.at(-1)?.counterSales?.hits).toBe(list.length);
+  });
   it("결산을 마친 뒤 같은 조건으로 재도전해도 별과 해금이 남고 임무가 바뀐다", () => {
     const first = start(3);
     const end = play(3).at(-1)!;

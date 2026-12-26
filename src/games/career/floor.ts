@@ -1,5 +1,5 @@
 import type Phaser from "phaser";
-import { career, fee, order, stationNames, type Career } from "./engine";
+import { career, fee, order, stationNames, pressJob, type Career } from "./engine";
 import { poster } from "./poster";
 
 const xOf = (n: number) => (n % 5) * 100 + 50;
@@ -23,6 +23,22 @@ export function officeScene(scene: Phaser.Scene, read: () => { s: Career; choose
     waiting = -1,
     last = -1;
   const path: number[] = [];
+  const gridX = (i: number) => 231 + ((i - 1) % 3) * 100;
+  const gridY = (i: number) => 118 + Math.floor((i - 1) / 3) * 101;
+  let pressed = 0;
+  function mark(p: Phaser.Input.Pointer) {
+    const { s, choose } = read();
+    const job = pressJob(s);
+    if (!job) return false;
+    if (job.complete) return true;
+    const i =
+      Array.from({ length: 9 }, (_, i) => i + 1).find(
+        (i) => Math.hypot(gridX(i) - p.x, gridY(i) - p.y) < 43,
+      ) ?? 0;
+    if (i && pressed !== i) choose(200 + i);
+    pressed = i;
+    return true;
+  }
   function go(cell: number) {
     const s = read().s;
     if (
@@ -37,10 +53,13 @@ export function officeScene(scene: Phaser.Scene, read: () => { s: Career; choose
     path.push(cell);
   }
   scene.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
+    pressed = 0;
+    if (mark(p)) return;
     pointer = coords(p.x, p.y);
     go(pointer);
   });
   scene.input.on("pointermove", (p: Phaser.Input.Pointer) => {
+    if (p.isDown && mark(p)) return;
     const cell = coords(p.x, p.y);
     if (p.isDown && cell !== pointer) {
       go(cell);
@@ -48,6 +67,11 @@ export function officeScene(scene: Phaser.Scene, read: () => { s: Career; choose
     }
   });
   keys((e) => {
+    if (/^[1-9]$/.test(e.key) && pressJob(read().s)) {
+      e.preventDefault();
+      if (!e.repeat) read().choose(200 + Number(e.key));
+      return;
+    }
     const step: Record<string, number> = {
       ArrowUp: -5,
       ArrowDown: 5,
@@ -240,7 +264,46 @@ export function officeScene(scene: Phaser.Scene, read: () => { s: Career; choose
       box(43 + (x - 50) * p, 120 + (y - 120) * p - Math.sin(p * Math.PI) * 70, 24, 18, "#fff", 3, 1.8);
     }
     if (!reduced) spark(x, y, (time - arrival) / 430);
-    if (target === -1 || career.done(s)) {
+    const print = pressJob(s);
+    if (print) {
+      box(0, 0, 500, 400, "#332336ae");
+      box(13, 10, 474, 381, "#563c47", 17, 3);
+      box(23, 20, 454, 357, "#fff2ca", 10, 3);
+      box(25, 22, 135, 353, "#c3483e", 7);
+      for (let i = 0; i < 9; i++) box(151, 32 + i * 40, 22, 8, "#584358", 3, 2);
+      text("견본", 92, 59, "#fff9d0", 26);
+      box(38, 94, 108, 108, "#ffe1a8", 9, 2);
+      let prev = -1;
+      for (const point of print.points) {
+        const x = gridX(point) * 0.35 - 24,
+          y = gridY(point) * 0.35 + 71;
+        if (prev >= 0) line(gridX(prev) * 0.35 - 24, gridY(prev) * 0.35 + 71, x, y, ink, 5);
+        dot(x, y, 4, ink);
+        prev = point;
+      }
+      person(92, 318, "#f3cc67", phase, print.id, 0, 1.2);
+      text(print.complete ? "서명 완료" : s.work.marks + " / " + print.points.length, 91, 350, "#fffad2", 19);
+      text(print.complete ? "한정판 표지 완성!" : "점 잇기 · 터치 또는 숫자키", 327, 54, ink, 20);
+      const marked = print.points.slice(0, s.work.marks);
+      const shade = ["#bc4535", "#227363", "#435286", "#bc6635", "#6c5299", "#ab3e63"][print.id];
+      for (let i = 1; i < marked.length; i++) {
+        const a = marked[i - 1],
+          b = marked[i];
+        line(gridX(a), gridY(a), gridX(b), gridY(b), shade, print.complete ? 12 : 8);
+      }
+      for (let i = 1; i <= 9; i++) {
+        const x = gridX(i),
+          y = gridY(i);
+        if (print.complete) {
+          if (marked.includes(i)) dot(x, y, 8, shade);
+          continue;
+        }
+        dot(x, y + 5, 32, "#b79162", 2);
+        dot(x, y, 32, marked.at(-1) === i ? shade : marked.includes(i) ? "#f2ad77" : "#fffdf0", 3);
+        text(String(i), x, y, marked.at(-1) === i ? "#fff" : ink, 27);
+      }
+      if (print.complete) for (let i = 0; i < 5; i++) text("✦", 210 + i * 59, 353, "#c68c31", 19);
+    } else if (target === -1 || career.done(s)) {
       box(82, 151, 336, 76, ink, 15, 3, "#fff2ac");
       text(
         career.done(s) ? "모눈문구 · 인사 발령" : "납품 완료   +" + fee(s) + "만",

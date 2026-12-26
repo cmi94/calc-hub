@@ -504,10 +504,27 @@
   color: var(--gold);
   box-shadow: inset 0 0 0 2px var(--gold);
 }
-@media (max-height: 690px) and (max-width: 650px) {
+@media (max-height: 880px) and (max-width: 650px) {
   .game[data-mode="live"] .tabs {
     display: none;
   }
+  .game[data-mode="live"] .gift {
+    margin-top: 4px;
+    padding-block: 0;
+  }
+}
+@media (max-height: 740px) and (max-width: 650px) {
+  .game[data-mode="live"] .awning {
+    display: none;
+  }
+  .game[data-mode="live"] .lane {
+    height: 106px;
+  }
+  .game[data-mode="live"] .message {
+    padding-block: 2px;
+  }
+}
+@media (max-height: 690px) and (max-width: 650px) {
   .grill button canvas {
     max-height: 40px;
   }
@@ -619,4 +636,43 @@
   margin-top: 6px;
   background: #9fe2c5;
   color: #172933;
+}
+
+.grill button {
+  touch-action: pan-y;
+}
+.grill button[data-sweep] {
+  box-shadow: inset 0 0 0 3px #fff1c5;
+  filter: brightness(1.25);
+}
+.crew {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 0 4px;
+  background: #442430;
+  border-radius: 8px;
+  font-weight: 750;
+  color: var(--gold);
+  font-size: clamp(11px, 3.2cqw, 14px);
+}
+.crew button {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 2px;
+  background: #ffe5b5;
+  color: #3c2030;
+  font-size: inherit;
+}
+.crew button[data-assist="wrap"] {
+  background: var(--mint);
+}
+.crew button:disabled {
+  opacity: 0.52;
+}
+.crew button.call {
+  margin-top: 0;
 }

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  assist,
+  hands,
+  sweep,
   buy,
   callNext,
   market,
@@ -232,4 +235,75 @@ it("가격 때문에 도달 못 하는 목표를 알리고 회차마다 과제�
   expect(challenge(shift(p, 0)).maximum).toBeGreaterThanOrEqual(premium.target);
   expect(challenge(shift({ ...p, day: 5 }, 1)).title).not.toBe(premium.title);
   expect(challenge(shift({ ...p, day: 7, level: 2 }, 1)).target).toBe(3);
+});
+
+describe("바쁜 시간의 일손과 쓸기", () => {
+  it("진우는 네 마리 중 부족한 한 마리만 재료비를 내고 굽는다", () => {
+    const s = shift(initial(), 1);
+    tick(s, 3 * s.period);
+    expect(need(s)).toBe(4);
+    expect(sweep(s, 0, 2, "empty")).toBe(3);
+    expect(assist(s, "oven")).toBe(true);
+    expect(assist(s, "oven")).toBe(false);
+    expect(hands(s)).toBe(0);
+    expect(s.cost).toBe(1200);
+    tick(s, 925);
+    expect(sweep(s, 2, 0, "flip")).toBe(3);
+    tick(s, 925);
+    expect(sweep(s, 0, 2, "ready")).toBe(3);
+    expect(s).toMatchObject({ sold: 4, bundleTips: 150, perfect: 1, made: 4, tips: 350, gross: 4000 });
+    expect(callNext(s)).toBe(true);
+    expect(assist(s, "oven")).toBe(false);
+    expect(sweep(s, 0, 2, "empty")).toBe(0);
+  });
+  it("첫 화면에서 반죽과 초록 틀을 쓸어도 남는 빵이나 중복 팁이 없다", () => {
+    const s = shift(initial(), 1);
+    expect(assist(s, "wrap")).toBe(false);
+    expect(sweep(s, 2, 0, "empty")).toBe(2);
+    expect(assist(s, "oven")).toBe(false);
+    tick(s, 950);
+    expect(sweep(s, 1, 2, "flip")).toBe(2);
+    tick(s, 950);
+    expect(sweep(s, 2, 0, "ready")).toBe(2);
+    expect(sweep(s, 0, 2, "ready")).toBe(0);
+    expect(s).toMatchObject({ cost: 600, tips: 300, sold: 2, late: 0, bundleTips: 100 });
+  });
+  it("포장은 한 주문에서만 적용되고 간판 변경과 다음 주문으로 넘어가도 일손을 복제할 수 없다", () => {
+    const s = shift({ ...initial(), level: 1 }, 1);
+    expect(assist(s, "wrap")).toBe(true);
+    expect(assist(s, "oven")).toBe(false);
+    sweep(s, 0, 2, "empty");
+    tick(s, 930);
+    sweep(s, 0, 2, "flip");
+    changeSign(s, 0);
+    tick(s, 930);
+    expect(s).toMatchObject({ perfect: 1, sold: 2, bundleTips: 0 });
+    expect(hands(s)).toBe(1);
+    expect(callNext(s)).toBe(true);
+    tap(s, 0);
+    tick(s, 930);
+    tap(s, 0);
+    tick(s, 930);
+    expect(phase(s, 0).name).toBe("ready");
+    expect(s.sold).toBe(2);
+    expect(assist(s, "wrap")).toBe(true);
+    expect(s.sold).toBe(3);
+    expect(hands(s)).toBe(0);
+  });
+  it("야시장에서는 직접 맞춘 맛만 단골이 돕는다", () => {
+    const s = shift({ ...initial(), level: 3, stamp: true, tools: [2, 3] }, 1, true);
+    const target = s.selected;
+    s.selected = (target + 1) % 4;
+    expect(sweep(s, 0, 3, "empty")).toBe(0);
+    expect(assist(s, "oven")).toBe(false);
+    tap(s, 2);
+    s.selected = target;
+    tap(s, 0);
+    expect(assist(s, "wrap")).toBe(true);
+    tick(s, 1900);
+    expect(s.sold).toBe(1);
+    expect(s.slot[2]?.menu).not.toBe(target);
+    expect(sweep(s, 1, 3, "ready")).toBe(0);
+    expect(s.late).toBe(0);
+  });
 });

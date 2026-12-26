@@ -2,6 +2,7 @@ import { cleanup, renderHook, act } from "@testing-library/react";
 import { it, expect, afterEach, vi } from "vitest";
 import {
   budget,
+  garden,
   decisions,
   equity,
   home,
@@ -24,6 +25,21 @@ function place(s: HomeState) {
   const { wish, goal } = blueprint(s);
   return home.advance(s, placement(wish, goal[0]));
 }
+it.each([2, 5, 8, 11])("가구를 놓은 뒤 수로를 완성하면 물이 끝까지 흐르고 한 번만 보상 %i", (q) => {
+  for (let round = 1; round <= 4; round++) {
+    const start = { ...home.create(round), q };
+    expect(garden(start)).toBeNull();
+    let s = place(start);
+    const job = garden(s)!;
+    const old = home.score(s);
+    expect(job.connected).toBe(false);
+    for (let i = 0; i < 27 && !garden(s)!.connected; i++) s = home.advance(s, 300 + garden(s)!.front);
+    expect(garden(s)?.wet).toEqual(job.path);
+    expect(home.score(s)).toBe(old + 12);
+    expect(home.advance(s, 300 + job.path[0])).toBe(s);
+    expect(s.gardens).toEqual([job.id]);
+  }
+});
 it("계약·대출·설치비는 예고와 같고 배치 전에는 계절이 지나지 않는다", () => {
   const s = home.create(1);
   const quote = offer(s, 0, 0);

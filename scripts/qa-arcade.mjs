@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
 
-const base = "http://127.0.0.1:4173";
+const preview = new URL(process.env.GAMES_BASE_URL || "http://127.0.0.1:4173");
+assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(preview.hostname));
+const base = preview.origin;
 const publicSite = "https://dagyesan.com";
 const paths = {
   bungeoppang: [],
@@ -71,7 +73,10 @@ try {
     const canvas = page.locator("[data-stage=love][data-ready=true] canvas");
     await canvas.waitFor();
     await canvas.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    // After navigation the picture can move as the page settles. Aim at the stable canvas.
+    await canvas.click({ trial: true });
     const box = await canvas.boundingBox();
+    console.log("Camera ready", i + 1);
     const x = (n) => box.x + (n * box.width) / 480,
       y = (n) => box.y + (n * box.height) / 300;
     assert.equal(await page.locator("[data-choice]:enabled").count(), 0);
@@ -93,6 +98,13 @@ try {
       await page.mouse.move(x(448), y(158), { steps: 6 });
       await page.mouse.up();
       await page.locator("[data-phase=done]").waitFor();
+    }
+    if ([2, 4, 6].includes(i)) {
+      const strip = page.locator("[data-stage=love-cut][data-ready=true] canvas");
+      await strip.waitFor();
+      await strip.press("1");
+      await strip.press("3");
+      await page.locator("[data-edit]:not([data-edit='0'])").waitFor();
     }
     await page.locator("[data-choice]:enabled").first().click();
   }

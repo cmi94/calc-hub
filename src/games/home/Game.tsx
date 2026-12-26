@@ -8,6 +8,8 @@ import {
   budget,
   blueprint,
   furniture,
+  garden,
+  projects,
   decisions,
   deposits,
   encounters,
@@ -43,23 +45,28 @@ export default function Game(events: GameEvents) {
   const together = s.friendship === encounters.length;
   const item = property && upgrades[property.level];
   const score = home.score(s);
-  const live = useRef({ s, choose });
+  const [showGarden, displayGarden] = useState(false);
+  const project = garden(s);
+  const live = useRef({ s, choose, showGarden });
   const activities = useRef<HTMLDivElement>(null);
   const board = blueprint(s);
+  const placedResult = s.placed ? s.diary.findLast((line) => line.includes(" 배치 · ")) : null;
   useEffect(() => {
-    live.current = { s, choose };
-  }, [s, choose]);
+    live.current = { s, choose, showGarden };
+  }, [s, choose, showGarden]);
   const quest =
     board.leak >= 0
-      ? "파란 칸의 누수부터 막기"
+      ? "누수 · 파란 칸 수리"
       : furniture[board.wish] + " · " + board.clue + (board.clue.endsWith("든") ? " 놓기" : "에 놓기");
   function replay(same: boolean) {
+    displayGarden(false);
     select(0);
     setPlan(0);
     restart(same);
     screen.current?.scrollIntoView?.({ block: "start" });
   }
   function renovate(action: number) {
+    displayGarden(false);
     choose(action);
     if (screen.current && screen.current.getBoundingClientRect().top < 0) {
       screen.current.scrollIntoView?.({ block: "start" });
@@ -111,23 +118,25 @@ export default function Game(events: GameEvents) {
                 data-leak={board.leak}
                 data-room={s.room.join(",")}
               >
-                <b>
-                  {s.placed ? "이웃의 별 " + s.love + "개 · 배치 완료" : board.patron + "의 부탁 · " + quest}
-                </b>
+                <b>{s.placed ? "이웃의 별 " + s.love + "개 · 배치 완료" : board.patron + " · " + quest}</b>
                 <p>
                   {s.placed
-                    ? s.diary.at(-1)
+                    ? placedResult?.split(" 배치 · ").at(-1)
                     : board.leak >= 0
-                      ? "공구를 ‘수리’ 칸으로 끌어요. 물이 멎으면 가구를 놓아요."
-                      : "물건을 끌거나 물건과 빈칸을 차례로 눌러요. 부탁한 가구를 ✦에 놓으면 별과 90만!"}
+                      ? s.q > 1
+                        ? "공구 → 수리 칸"
+                        : "공구를 수리 칸으로 끌고 가구를 놓아요."
+                      : s.q
+                        ? "부탁한 가구를 ✦에 놓으면 별과 90만!"
+                        : "물건을 끌거나 물건과 빈칸을 차례로 눌러요. 부탁한 가구를 ✦에 놓으면 별과 90만!"}
                 </p>
                 {!s.placed && board.leak < 0 && (
                   <p>
-                    보너스 +40만 ·{" "}
+                    +40만 ·{" "}
                     {board.combo === 0
-                      ? "맨 왼쪽이나 오른쪽 칸에 놓기"
+                      ? "맨 왼쪽 또는 오른쪽 칸"
                       : board.combo === 1
-                        ? "놓을 가구와 종류가 다른 가구 두 개 이상에 붙이기"
+                        ? "나와 다른 가구 2개 이상에 붙이기"
                         : "부탁대로 놓기"}
                   </p>
                 )}
@@ -142,6 +151,29 @@ export default function Game(events: GameEvents) {
             />
             {!done && (
               <div className={css.tip}>
+                {project && (
+                  <div className={css.district}>
+                    {project.complete ? (
+                      <p role="status">{project.result} +12점</p>
+                    ) : showGarden ? (
+                      <p data-irrigation>빨간 칸을 눌러 물길을 이어요. 점선이 길잡이예요.</p>
+                    ) : null}
+                    <button
+                      type="button"
+                      data-garden
+                      onClick={() => {
+                        displayGarden(!showGarden);
+                        screen.current?.querySelector("canvas")?.scrollIntoView({ block: "center" });
+                      }}
+                    >
+                      {showGarden
+                        ? "우리 집 보기"
+                        : project.complete
+                          ? "완성한 " + project.name + " 보기"
+                          : "선택 · " + project.name + "에 물 대기 +12점"}
+                    </button>
+                  </div>
+                )}
                 {s.placed ? (
                   <button
                     type="button"
@@ -150,7 +182,7 @@ export default function Game(events: GameEvents) {
                     배치 끝 · 활동 하나로 이번 계절 마치기 ↓
                   </button>
                 ) : (
-                  <span>다른 종류와 한 면이 닿을 때마다 +20만 · 1~3으로 선택, 방향키, Enter로 놓기</span>
+                  <span>다른 종류와 맞닿는 면마다 +20만 · 1~3 선택, 방향키, Enter</span>
                 )}
               </div>
             )}
@@ -287,10 +319,12 @@ export default function Game(events: GameEvents) {
             ))}
         </div>
         <div className={css.right}>
-          <p className={css.note} key={s.diary.length} aria-live="polite">
-            {s.diary.at(-1) ??
-              "활동 하나에 한 계절이 가요. 물건 후보는 매번 바뀌고 이미 놓은 가구는 이사해도 남아요."}
-          </p>
+          {!(project?.complete && s.diary.at(-1)?.includes(project.result)) && (
+            <p className={css.note} key={s.diary.length} aria-live="polite">
+              {s.diary.at(-1) ??
+                "활동 하나에 한 계절이 가요. 물건 후보는 매번 바뀌고 이미 놓은 가구는 이사해도 남아요."}
+            </p>
+          )}
           {!done ? (
             <>
               <div className={css.news} aria-live="polite">
@@ -327,9 +361,7 @@ export default function Game(events: GameEvents) {
                 </div>
               </div>
               <h4>이번 분기엔 뭘 할까?</h4>
-              <p className={css.hint}>
-                금액은 생활비와 주거비를 뺀 뒤 늘거나 줄 돈이에요. 여유는 활동 후 값이에요.
-              </p>
+              <p className={css.hint}>생활비와 주거비를 뺀 후의 현금 변화와 활동 후 여유예요.</p>
               {!s.placed && <p className={css.block}>먼저 방에 물건을 놓아야 이번 계절을 보낼 수 있어요.</p>}
               <div className={css.actions} ref={activities}>
                 {decisions(s).map((a) => (
@@ -365,6 +397,12 @@ export default function Game(events: GameEvents) {
             <div data-ending className={css.ending} aria-live="polite">
               <h3>{won(s) ? "드디어, 우리 동네" : property ? "이사는 왔는데…" : "조금 더 살기로 했다"}</h3>
               <p>{reason}</p>
+              {s.gardens.length > 0 && (
+                <p className={css.postcard}>
+                  내가 살린 동네 · {s.gardens.map((i) => projects[i].name).join(" / ")} · +
+                  {s.gardens.length * 12}점
+                </p>
+              )}
               <p className={css.postcard}>
                 누적 완주 {s.finishes + 1}회 ·{" "}
                 {s.finishes === 0
@@ -423,6 +461,10 @@ export default function Game(events: GameEvents) {
         <p>
           순자산은 현금과 집값을 더하고 대출을 뺀 값이에요. 순자산 100만당 1점, 여유 1당 4점, 거주 분기당 3점,
           꾸민 공간당 30점, 이웃의 별 하나당 5점, 보너스 성공마다 3점, 목표 달성 100점을 더해요.
+        </p>
+        <p>
+          세 계절마다 가구를 놓고 동네 물길을 이을 수 있어요. 한 곳을 완성하면 12점이에요. 건너뛰어도 정착
+          조건은 같아요.
         </p>
         {s.diary.map((item, i) => (
           <p key={i}>{item}</p>

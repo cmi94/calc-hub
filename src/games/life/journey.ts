@@ -232,12 +232,7 @@ export function nextStop(t: JourneyState): Stop {
         "스물셋. 한 달 뒤면 살던 방의 계약이 끝난다. " + passion + "에 눈이 간다.",
         "다음 정거장에서 직업을 선택해요. 어릴 적 재능을 살리면 추가 수입이 생겨요.",
         action("일을 더 잡아 생활비 벌기", "통장은 든든해졌지만 가장 좋던 토요일을 잃었다.", [4, 0, 0, -2]),
-        action(
-          "친구와 동네 한 바퀴",
-          "같이 살면 덜 외롭겠다는 이야기를 꺼냈다.",
-          [0, 0, 2, 2],
-          "룸메이트 담",
-        ),
+        action("친구와 동네 한 바퀴", "같이 살면 덜 외롭겠다는 이야기를 꺼냈다.", [0, 0, 2, 2], "룸메이트 담"),
         special(
           "재주 4 이상",
           skill >= 4,
@@ -311,11 +306,7 @@ export function nextStop(t: JourneyState): Stop {
           "과 빈 가게를 한참 들여다본다.",
         "공간을 열면 간판과 전용 일이 생겨요. 52세에 한 번 더 기회가 와요.",
         action("당분간 본업에 집중", "쌓인 주문을 처리하며 다음 기회를 기다렸다.", [4, 2, 0, -1]),
-        action(
-          "잠시 멈추고 고향에 내려가기",
-          town + "에서 어릴 적 친구와 해 질 때까지 걸었다.",
-          [0, 0, 2, 3],
-        ),
+        action("잠시 멈추고 고향에 내려가기", town + "에서 어릴 적 친구와 해 질 때까지 걸었다.", [0, 0, 2, 3]),
         special(
           "선임 · 여윳돈 6 이상",
           t.rank >= 1 && money >= 6,
@@ -478,12 +469,7 @@ export function nextStop(t: JourneyState): Stop {
     default:
       station = stop(
         town,
-        "여든. " +
-          souvenirs[t.toy] +
-          " " +
-          friend +
-          (t.town === 1 ? "과" : "와") +
-          " 마지막 페이지를 펼쳤다.",
+        "여든. " + souvenirs[t.toy] + " " + friend + (t.town === 1 ? "과" : "와") + " 마지막 페이지를 펼쳤다.",
         "여덟 살의 나에게 보낼 편지의 제목을 고르세요. 결말은 차표첩에 남아요.",
         action("내가 지켜 온 일", "한 사람의 직업 옆에 내가 만난 사람들의 이름을 썼다.", [0, 1, 0, 0]),
         action("끝까지 남은 얼굴들", "첫 장부터 다시 읽으며 친구들과 한참을 웃었다.", [0, 0, 1, 0]),
@@ -497,9 +483,7 @@ export function nextStop(t: JourneyState): Stop {
   return {
     ...station,
     actions: station.actions.map((a) => {
-      const costs = a.change.flatMap((v, i) =>
-        v + t.stats[i] < 0 ? [resources[i] + " " + -v + " 필요"] : [],
-      );
+      const costs = a.change.flatMap((v, i) => (v + t.stats[i] < 0 ? [resources[i] + " " + -v + " 필요"] : []));
       return costs.length ? { ...a, locked: a.locked || costs.join(" · ") } : a;
     }),
   };
@@ -540,27 +524,49 @@ export function finale(t: JourneyState) {
   return { id, ...destinations[id], score, town: towns[t.town], title: t.log.at(-1)?.name };
 }
 
-export type LifeSave = { history: number[]; mail?:number[]; seed: number; album: number[]; runs: number; best: number };
+export type LifeSave = {
+  history: number[];
+  sidings?: number[];
+  mail?: number[];
+  seed: number;
+  album: number[];
+  runs: number;
+  best: number;
+};
 const fresh: LifeSave = { history: [], seed: 0, album: [], runs: 0, best: 0 };
 export function lifeState(save: LifeSave) {
-  return save.history.reduce(arrive, makeJourney(save.seed));
+  return save.history.reduce(
+    (prior, index, i) => withFare(arrive(prior, index), save.sidings?.[i] ?? 0),
+    makeJourney(save.seed),
+  );
 }
-export function chooseLife(save: LifeSave, index: number,stamp=0) {
+function withFare(state: JourneyState, path: number): JourneyState {
+  if (path !== 2) return state;
+  const stats: Stats = [...state.stats];
+  stats[0] += 2;
+  return { ...state, stats };
+}
+export function chooseLife(save: LifeSave, index: number, stamp = 0) {
   const state = lifeState(save);
-  const next = arrive(state, index);
-  if (state === next) return save;
+  const opt = arrive(state, index);
+  if (state === opt) return save;
+  const path = Math.floor(stamp / 4);
+  const sidings = [...(save.sidings ?? save.history.map(() => 0)), path];
+  const next = withFare(opt, path);
   const end = finale(next);
   const history = [...save.history, index];
-  const mail=[...(save.mail??save.history.map(()=>0)),stamp];
+  const mail = [...(save.mail ?? save.history.map(() => 0)), stamp % 4];
   return end
     ? {
         ...save,
-        history,mail,
+        history,
+        mail,
+        sidings,
         runs: save.runs + 1,
         best: Math.max(end.score, save.best),
         album: [...new Set([...save.album, end.id])],
       }
-    : { ...save, history, mail };
+    : { ...save, history, mail, sidings };
 }
 const nonnegative = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) >= 0;
 export function readLife(raw: string | null): LifeSave {
@@ -573,7 +579,16 @@ export function readLife(raw: string | null): LifeSave {
       nonnegative(save.best) &&
       save.best <= 100 &&
       nonnegative(save.runs) &&
-      (save.mail===undefined||(Array.isArray(save.mail)&&save.mail.length===save.history.length&&save.mail.every(v=>nonnegative(v)&&v<=3)))&&
+      (save.sidings === undefined ||
+        (Array.isArray(save.sidings) &&
+          save.sidings.length === save.history.length &&
+          save.sidings.every(
+            (v, i) => nonnegative(v) && (v === 0 || ([3, 6, 8, 10].includes(i) && v <= 2)),
+          ))) &&
+      (save.mail === undefined ||
+        (Array.isArray(save.mail) &&
+          save.mail.length === save.history.length &&
+          save.mail.every((v) => nonnegative(v) && v <= 3))) &&
       Array.isArray(save.album) &&
       save.album.every((v) => nonnegative(v) && v < destinations.length) &&
       Array.isArray(save.history) &&

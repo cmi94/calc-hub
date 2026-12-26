@@ -140,30 +140,14 @@ export const routes: Scene[][] = [
         0,
         true,
       ),
-      reply(
-        "물이 빠질 때 작은 돌들이 구르는 소리요.",
-        "도하가 내 이름으로 파도 소리를 저장했다.",
-        1,
-        2,
-        true,
-      ),
-      reply(
-        "잘 모르겠어요. 어디서부터 들으면 돼요?",
-        "도하가 마이크에 달린 작은 버튼부터 가르쳐 줬다.",
-        0,
-        2,
-      ),
+      reply("물이 빠질 때 작은 돌들이 구르는 소리요.", "도하가 내 이름으로 파도 소리를 저장했다.", 1, 2, true),
+      reply("잘 모르겠어요. 어디서부터 들으면 돼요?", "도하가 마이크에 달린 작은 버튼부터 가르쳐 줬다.", 0, 2),
     ),
     scene(
       "심야 영사실",
       "시험 상영이 끝났다. 도하가 아직도 잡음을 찾고 있다.",
       "똑같은 3초를 백 번이나 들었는데, 난 왜 계속 걸리지?",
-      reply(
-        "난 문밖에서 들을게요. 관객인 것처럼.",
-        "도하가 내게 처음으로 녹음기의 재생 버튼을 맡겼다.",
-        1,
-        3,
-      ),
+      reply("난 문밖에서 들을게요. 관객인 것처럼.", "도하가 내게 처음으로 녹음기의 재생 버튼을 맡겼다.", 1, 3),
       reply(
         "그 소리로 우리만의 박자를 만들어 볼까요?",
         "손가락으로 탁자를 두드리며 한참 즉흥 연주를 했다.",
@@ -227,12 +211,7 @@ export const routes: Scene[][] = [
         2,
         2,
       ),
-      reply(
-        "보고 싶을 땐 좋아하는 소리 하나만 보내요.",
-        "도하가 그 자리에서 내 웃음소리를 녹음해 줬다.",
-        3,
-        0,
-      ),
+      reply("보고 싶을 땐 좋아하는 소리 하나만 보내요.", "도하가 그 자리에서 내 웃음소리를 녹음해 줬다.", 3, 0),
       reply("각자 편한 시간에 답하는 걸로 해요.", "도하의 메모장에 서로의 쉬는 날이 빠짐없이 적혔다.", 0, 3),
     ),
   ],
@@ -242,13 +221,7 @@ export const routes: Scene[][] = [
       "영화제 안내책자를 접는 중이다. 가온이 남은 종이로 책갈피를 만들고 있다.",
       "그쪽을 한 줄로 소개해 줄래요? 여기 써 드릴게요.",
       reply("오늘부터 이 책방에 자주 올 사람.", "가온이 책갈피 뒤편에 영업시간까지 써 줬다.", 3, 0, true),
-      reply(
-        "맨 뒷장까지 넘겨야 알 수 있는 사람.",
-        "가온은 내 문장 끝에 조그만 말줄임표를 그렸다.",
-        1,
-        2,
-        true,
-      ),
+      reply("맨 뒷장까지 넘겨야 알 수 있는 사람.", "가온은 내 문장 끝에 조그만 말줄임표를 그렸다.", 1, 2, true),
       reply("대신 가온 씨의 한 줄이 궁금해요.", "‘끝까지 못 읽은 책도 버리지 못하는 사람.’", 0, 2),
     ),
     scene(
@@ -273,12 +246,7 @@ export const routes: Scene[][] = [
       "극장 휴게실",
       "영화제 낭독회 원고에 가온의 옛 연애 이야기가 한 줄 보인다.",
       "여기서부터는 좀 부끄러운데, 어디까지 읽을까요?",
-      reply(
-        "내가 뒷줄에 앉아 있을게요. 편한 데까지만.",
-        "가온은 다음 문단 첫 줄에 내 자리를 표시했다.",
-        1,
-        3,
-      ),
+      reply("내가 뒷줄에 앉아 있을게요. 편한 데까지만.", "가온은 다음 문단 첫 줄에 내 자리를 표시했다.", 1, 3),
       reply("이제 새 이야기를 같이 쓰고 싶어요.", "가온의 엄지손가락이 다음 장을 천천히 넘겼다.", 3, 0),
       reply("그 사람은 아직도 가끔 생각나요?", "가온은 원고를 덮고 물을 한 모금 마셨다.", 0, -1),
     ),
@@ -294,13 +262,7 @@ export const routes: Scene[][] = [
       "책방의 긴 탁자",
       "낭독회가 끝나고 가온이 원고를 내민다. 표지에 내 이름도 있다.",
       "둘이 쓴 책이라면 첫 문장으로 뭘 쓸래요?",
-      reply(
-        "처음 건넨 책갈피의 한 줄이요.",
-        "책갈피의 문장을 다시 읽자 두 사람은 동시에 웃었다.",
-        2,
-        2,
-        true,
-      ),
+      reply("처음 건넨 책갈피의 한 줄이요.", "책갈피의 문장을 다시 읽자 두 사람은 동시에 웃었다.", 2, 2, true),
       reply("‘당신은 생각보다 쉽게 내일이 됐다.’", "가온이 책방 입구 유리문에 그 문장을 옮겨 적었다.", 3, 0),
       reply("아직 비워 둬요. 끝을 알고 나서 써요.", "가온이 여백에 연필을 꽂아 뒀다.", 0, 3),
     ),
@@ -362,12 +324,7 @@ const detours = [
     "소나기가 그친 지 일주일. 얼룩이 안 빠지는 운동화를 들고 윤슬과 빨래방에 왔다.",
     "사실 그날 뛰고 싶진 않았거든요. 말하는 게 좀 늦었네요.",
     reply("내가 먼저 물어봤어야 했어요. 미안해요.", "윤슬이 마른 운동화를 꺼내며 내 손등을 톡 쳤다.", 1, 3),
-    reply(
-      "따뜻한 차 한 잔 하면서 쉬다 갈까요?",
-      "건조기가 멎을 때까지 우리는 창밖을 보며 손을 녹였다.",
-      2,
-      1,
-    ),
+    reply("따뜻한 차 한 잔 하면서 쉬다 갈까요?", "건조기가 멎을 때까지 우리는 창밖을 보며 손을 녹였다.", 2, 1),
     reply("그래도 생각보다 잘 뛰던걸요?", "윤슬은 고개를 돌려 신발 끈을 단단히 묶었다.", 1, -1),
   ),
   scene(
@@ -389,12 +346,7 @@ const detours = [
     "우리 이러다 매일 같은 시간에 만나는 거 아니에요?",
     reply("내일도 이 시간에요. 두 사람 몫을 살게요.", "가온이 내일 일정을 비워 뒀다.", 3, 1),
     reply("가끔은 같이 천천히 먹고 가면 좋겠어요.", "아침 해가 닿는 창가 자리에 둘이 나란히 앉았다.", 2, 2),
-    reply(
-      "오늘은 급해서요. 나중에 연락할게요.",
-      "그날 오후 가온에게서 빵집 휴무일이 적힌 쪽지가 왔다.",
-      0,
-      1,
-    ),
+    reply("오늘은 급해서요. 나중에 연락할게요.", "그날 오후 가온에게서 빵집 휴무일이 적힌 쪽지가 왔다.", 0, 1),
   ),
 ];
 // Trust unlocks the projection booth and its crew. Collecting a personal keepsake
@@ -507,12 +459,7 @@ function getScene(history: number[], turn: number) {
         "첫 만남부터 쓴다면, 어떤 문장으로 시작할까요?",
       ][route],
       replies: [
-        reply(
-          "사실 자세히는 기억이 안 나요.",
-          "우리는 서로 조금씩 다르게 기억한 첫날의 얘기를 나눴다.",
-          1,
-          1,
-        ),
+        reply("사실 자세히는 기억이 안 나요.", "우리는 서로 조금씩 다르게 기억한 첫날의 얘기를 나눴다.", 1, 1),
         ...base.replies.slice(1),
       ],
     };
@@ -615,9 +562,16 @@ export function loveState(history: number[]) {
   };
 }
 
-export type LoveSave = { history: number[];prints?:number[]; album: number[]; best: number; runs: number };
+export type LoveSave = {
+  history: number[];
+  cuts?: number[];
+  prints?: number[];
+  album: number[];
+  best: number;
+  runs: number;
+};
 export const freshLove: LoveSave = { history: [], album: [], best: 0, runs: 0 };
-export function chooseLove(save: LoveSave, index: number,stamp=0): LoveSave {
+export function chooseLove(save: LoveSave, index: number, stamp = 0): LoveSave {
   const turn = save.history.length;
   if (
     turn >= turnCount ||
@@ -627,15 +581,18 @@ export function chooseLove(save: LoveSave, index: number,stamp=0): LoveSave {
     return save;
   const history = [...save.history, index];
   const ending = loveState(history).ending;
-  const prints=[...(save.prints??save.history.map(()=>0)),stamp];
+  const prints = [...(save.prints ?? save.history.map(() => 0)), stamp % 8];
+  const cuts = [...(save.cuts ?? save.history.map(() => 0)), Math.floor(stamp / 8)];
   return ending
     ? {
-        history,prints,
+        history,
+        prints,
+        cuts,
         runs: save.runs + 1,
         best: Math.max(save.best, ending.score),
         album: [...new Set([...save.album, ending.id])],
       }
-    : { ...save, history, prints };
+    : { ...save, history, prints, cuts };
 }
 
 const integer = (input: unknown, limit: number): input is number =>
@@ -649,7 +606,16 @@ export function readLove(raw: string | null): LoveSave {
       Array.isArray(saved.history) &&
       saved.history.length <= turnCount &&
       saved.history.every(validChoice) &&
-      (saved.prints===undefined||(Array.isArray(saved.prints)&&saved.prints.length===saved.history.length&&saved.prints.every(v=>integer(v,8))))&&
+      (saved.cuts === undefined ||
+        (Array.isArray(saved.cuts) &&
+          saved.cuts.length === saved.history.length &&
+          saved.cuts.every(
+            (v, i) => integer(v, 10) && (v === 0 || ([2, 4, 6].includes(i) && ![1, 5, 9].includes(v))),
+          ))) &&
+      (saved.prints === undefined ||
+        (Array.isArray(saved.prints) &&
+          saved.prints.length === saved.history.length &&
+          saved.prints.every((v) => integer(v, 8)))) &&
       Array.isArray(saved.album) &&
       saved.album.every((n) => integer(n, cast.length * endings.length)) &&
       integer(saved.best, 101) &&

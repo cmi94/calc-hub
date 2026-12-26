@@ -95,7 +95,7 @@ async function scenario(browser, slug, index) {
     async function play(i, digit, replay = false) {
       await canvas.waitFor();
       await canvas.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
-      const box = await canvas.boundingBox();
+      let box = await canvas.boundingBox();
       assert.ok(box);
       const x = (v) => box.x + (v * box.width) / 480,
         y = (v) => box.y + (v * box.height) / (slug === "love" ? 300 : 360);
@@ -135,7 +135,56 @@ async function scenario(browser, slug, index) {
           await page.mouse.up();
           await game.locator("[data-phase=done]").waitFor();
         }
+        if ([2, 4, 6].includes(i)) {
+          await game.locator("[data-stage=love-cut][data-ready=true] canvas").waitFor();
+          assert.equal(await game.locator("[data-choice]:enabled").count(), 0);
+          await canvas.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+          box = await canvas.boundingBox();
+          if (index === 0 && i === 2) await canvas.screenshot({ path: join(tmpdir(), "dgy-love-edit.png") });
+          const instruction = await game.locator("[data-edit]").innerText();
+          assert.match(instruction, /1 소장본.*2 극장 기록.*3 초대장/);
+          assert.equal(instruction.includes("두 컷을 끌거나"), i === 2);
+          const last = index % 2 ? index % 3 : (index + i / 2) % 3;
+          for (const [j, frame] of [(last + 2) % 3, last].entries()) {
+            if (index === 8) await canvas.press(String(frame + 1));
+            else {
+              await page.mouse.move(x(84 + frame * 156), y(224));
+              await page.mouse.down();
+              await page.mouse.move(x(149 + j * 182), y(100), { steps: 6 });
+              await page.mouse.up();
+            }
+          }
+          await game.locator("[data-edit]:not([data-edit='0'])").waitFor();
+        }
       } else {
+        if ([3, 6, 8, 10].includes(i)) {
+          const toMarket = (index === 0 && i < 8) || index === 9;
+          await game.locator("[data-switch]").waitFor();
+          const instruction = await game.locator("[data-switch]").innerText();
+          assert.equal(instruction.includes("노란 신호를 누른 뒤"), i === 3);
+          assert.equal(instruction.includes("신호 우선권"), i >= 8);
+          if (index === 8) {
+            await canvas.press("ArrowUp");
+            if (i >= 8) await canvas.press("ArrowUp");
+            await canvas.press("ArrowLeft");
+          } else {
+            for (const [X, Y] of [
+              ...(i < 8
+                ? [[240, 184]]
+                : [
+                    [320, 222],
+                    [240, 170],
+                  ]),
+              [toMarket ? 388 : 92, 95],
+            ]) {
+              if (width < 500) await page.touchscreen.tap(x(X), y(Y));
+              else await page.mouse.click(x(X), y(Y));
+            }
+          }
+          await game.locator("[data-stage=life][data-ready=true] canvas").waitFor();
+          await canvas.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+          box = await canvas.boundingBox();
+        }
         const seed = replay && index % 2 === 0 ? 1 : 0;
         const bridge = 1 + (((i + seed * 3 + (i ? Number(code[0]) : 0) + Number(replay)) * 3 + 1) % 7);
         const n = await game.locator("[data-choice]").count();
@@ -222,6 +271,20 @@ async function scenario(browser, slug, index) {
       assert.match(await ending.innerText(), slug === "life" ? /세 시절의 소인/ : /낮과 밤을 모두 담은/);
     const complete = await read();
     assert.equal(complete.runs, 1);
+    if (slug === "love") {
+      assert.equal(complete.cuts.filter(Boolean).length, 3);
+      assert.equal((await ending.innerText()).includes("여름에 다시 만나요"), index % 2 === 0);
+      if (index % 2 !== 0)
+        assert.match(await ending.innerText(), index % 3 === 1 ? /극장 자료실/ : /서랍에 그날의 영화/);
+    } else {
+      assert.equal(complete.sidings.filter(Boolean).length, 4);
+      const deliveries = index === 9 ? 4 : index === 0 ? 2 : 0;
+      assert.equal(complete.sidings.filter((x) => x === 2).length, deliveries);
+      assert.match(
+        await ending.innerText(),
+        deliveries === 4 ? /화물역에서 함께/ : deliveries === 2 ? /첫차의 길잡이/ : /급행역 승차권/,
+      );
+    }
     assert.ok(complete.best > 0 && complete.best <= 100);
     assert.deepEqual(complete.album, [id]);
     await press(game.locator("summary").filter({ hasText: "완주" }));

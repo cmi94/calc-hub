@@ -4,6 +4,10 @@ import { BadgeCheck, Wrench, ScanLine, ArrowRight, Flag, Gauge } from "lucide-re
 import { type PlayEvents, useSeason } from "./useSeason";
 import {
   type State,
+  inService,
+  serviceOrder,
+  stations,
+  serviceValue,
   challenge,
   challenges,
   carry,
@@ -34,6 +38,7 @@ import {
 } from "./engine";
 import PhaserStage from "../PhaserStage";
 import { roadScene } from "./road";
+import { serviceScene, instructions } from "./service";
 import Auto from "./Auto";
 import ui from "./dealer.module.css";
 
@@ -175,6 +180,40 @@ function Sale({ s, act }: Stage) {
         </small>
       </div>
     );
+  if (s.service && inService(s)) {
+    const { step } = s.service,
+      jobs = serviceOrder(s),
+      id = jobs[step];
+    return (
+      <div className={ui.driving} data-service={step}>
+        <div className={ui.news}>
+          <b>
+            {car.name} 손질 · {step + 1} / {jobs.length}
+          </b>
+          지금까지 시세 +{money(serviceValue(s))}
+        </div>
+        <strong>{stations[id]}</strong>
+        <p>{instructions[id]}</p>
+        <PhaserStage
+          key={step}
+          id="dealer-service"
+          width={480}
+          height={344}
+          label={instructions[id]}
+          create={(scene) =>
+            serviceScene(scene, s, (passed) => act({ kind: "station", index: step, passed }))
+          }
+        />
+        <small>
+          한 작업에 성공하면 시세 +9만원.{" "}
+          {s.owned.includes(1) ? "리프트로 공기 주입 성공 구간이 넓어졌어요. " : ""}끝낸 작업은 저장돼요.
+        </small>
+        <button data-action="leave-shop" onClick={() => act({ kind: "return" })}>
+          남은 작업을 건너뛰고 판매하기
+        </button>
+      </div>
+    );
+  }
   const check = testDrive(s),
     solved = s.touched === check.area;
   return (
@@ -209,7 +248,7 @@ function Sale({ s, act }: Stage) {
         <div className={ui.inspection}>
           <small>
             {s.touched === null
-              ? "손님의 말을 듣고 원인을 한 번만 짚어 보세요. 맞히면 이 손님의 월 한도가 올라요."
+              ? "원인을 한 번만 짚어 보세요. 맞히면 월 한도가 오르고 점검 뒤 직접 손질도 열려요."
               : solved
                 ? "문제 해결! 시승 손님의 월 한도가 올랐어요."
                 : "정비사가 대신 찾았어요. 월 한도는 그대로예요."}
@@ -262,6 +301,20 @@ function Sale({ s, act }: Stage) {
           )}
         </div>
       </div>
+      {s.touched !== null &&
+        (!s.service ? (
+          <button data-action="detail" onClick={() => act({ kind: "service" })}>
+            직접 손질 ·{" "}
+            {serviceOrder(s)
+              .map((id) => stations[id])
+              .join(" → ")}{" "}
+            · 시세 최대 +{money(9 * serviceOrder(s).length)}
+          </button>
+        ) : (
+          <div className={ui.news}>
+            <b>손질 {s.service.hits}건 성공</b>시세 +{money(serviceValue(s))} 반영
+          </div>
+        ))}
       <div className={ui.sticker}>
         <div className={ui.news}>
           <b>내 가격표 {money(car.asking)}원</b>이 가격에 살 손님 {car.interested}명

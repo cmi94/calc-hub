@@ -63,6 +63,7 @@ export interface Ticket {
   batch: number;
 }
 interface Receipt {
+  counterSales?: { hits: number; total: number; extra: number };
   packing?: { errors: number; extra: number };
   stamp?: boolean;
   quest?: string;
@@ -88,6 +89,7 @@ export interface State {
   log: Receipt[];
   ticket: Ticket | null;
   crisp: Crisp | null;
+  counter?: { step: number; hits: number; combo: number; extra: number };
   pack?: { route: "delivery" | "club"; step: number; errors: number };
   handoff?: { errors: number; lost: number };
   phase: "market" | "sale" | "receipt" | "end";
@@ -172,8 +174,20 @@ export function packingList(s: State, route: "delivery" | "club") {
   const offset = s.seed + s.log.length * 5 + (route === "delivery" ? 1 : 0);
   return Array.from({ length: 2 + tier(s) }, (_, i) => (offset + i * ((offset % 2) + 1)) % 3);
 }
+export const toppings = ["꿀", "매콤", "치즈"];
+export const hats = ["빨간 모자", "초록 모자", "파란 모자"];
+export function guests(s: State) {
+  const size = Math.min(2 + tier(s) * 2, s.ticket?.batch ?? 0, s.ticket ? rush(s, s.ticket).regulars : 0);
+  const code = s.seed + s.log.length * 7 + (s.ticket?.recipe ?? 0);
+  return Array.from({ length: size }, (_, i) => ({
+    customer: (code + i * ((code % 2) + 1)) % 3,
+    flavor: (Math.floor(code / 3) + i * (1 + (code % 2)) + (i > 2 ? 1 : 0)) % 3,
+  }));
+}
 export const packingTip = (quantity: number, errors: number) => quantity * (1 - Math.min(errors, 2));
 export type Action =
+  | { kind: "counter" }
+  | { kind: "top"; step: number; customer: number; flavor: number }
   | { kind: "pack"; item: number }
   | { kind: "cancel" }
   | { kind: "open"; ticket: Ticket }
@@ -194,6 +208,7 @@ function settle(s: State, receipt: Receipt): State {
     crisp: null,
     handoff: undefined,
     pack: undefined,
+    counter: undefined,
     phase: log.length === nights ? "end" : "receipt",
   };
 }
@@ -253,7 +268,30 @@ export function advance(s: State, a: Action): State {
   const t = s.ticket;
   const { regulars, requested, clubPrice, delivery } = rush(s, t);
   const pack = s.pack;
-  if (pack) {
+  let counterSales: Receipt["counterSales"];
+  if (s.counter) {
+    const { step, hits, combo, extra } = s.counter;
+    const line = guests(s);
+    if (
+      a.kind !== "top" ||
+      step !== a.step ||
+      ![0, 1, 2].includes(a.customer) ||
+      ![0, 1, 2].includes(a.flavor)
+    )
+      return s;
+    const right = a.customer === line[step].customer && a.flavor === line[step].flavor;
+    const next = {
+      step: step + 1,
+      hits: hits + Number(right),
+      combo: right ? combo + 1 : 0,
+      extra: extra + (right ? (combo >= 2 ? 4 : 2) : -1),
+    };
+    if (next.step < line.length) return { ...s, counter: next };
+    counterSales = { hits: next.hits, total: line.length, extra: next.extra };
+  } else if (!pack && a.kind === "counter" && guests(s).length >= 2) {
+    const help = Number(s.gear.includes(3));
+    return { ...s, counter: { step: help, hits: help, combo: help, extra: 2 * help } };
+  } else if (pack) {
     if (a.kind === "cancel" && pack.step === Number(s.gear.includes(3)) && !pack.errors)
       return { ...s, pack: undefined };
     if (a.kind !== "pack" || ![0, 1, 2].includes(a.item)) return s;
@@ -274,7 +312,12 @@ export function advance(s: State, a: Action): State {
     missed = regulars - local + s.handoff.lost,
     waste = t.batch - sold;
   const revenue =
-    takeout * clubPrice + local * t.price + bike * (t.price - 4) + sold * tip(s) + (packing?.extra ?? 0);
+    takeout * clubPrice +
+    local * t.price +
+    bike * (t.price - 4) +
+    sold * tip(s) +
+    (packing?.extra ?? 0) +
+    (counterSales?.extra ?? 0);
   const cost = t.batch * unitCost(s, t.recipe);
   const fans = missed > 4 ? -1 : missed <= 1 ? 1 : 0;
   const review =
@@ -307,6 +350,7 @@ export function advance(s: State, a: Action): State {
   ][mission];
   return settle(s, {
     packing,
+    counterSales,
     stamp,
     quest: challenges[mission],
     recipe: recipes[t.recipe].name,
@@ -349,6 +393,18 @@ export function isState(s: State): boolean {
         !Number.isSafeInteger(s.handoff.lost) ||
         s.handoff.lost < 0 ||
         s.handoff.lost > 3)) ||
+    (s.counter !== undefined &&
+      (!s.counter ||
+        !s.handoff ||
+        !!s.pack ||
+        !s.ticket ||
+        ![s.counter.step, s.counter.hits, s.counter.combo, s.counter.extra].every(Number.isSafeInteger) ||
+        s.counter.step < 0 ||
+        s.counter.step >= guests(s).length ||
+        s.counter.hits > s.counter.step ||
+        s.counter.combo > s.counter.hits ||
+        s.counter.extra > s.counter.step * 4 ||
+        s.counter.extra < -s.counter.step)) ||
     (s.pack !== undefined &&
       (!s.pack ||
         !s.ticket ||

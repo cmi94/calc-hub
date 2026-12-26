@@ -129,6 +129,7 @@ export interface State {
   touched: number | null;
   // Old saves re-enter the driving lesson on their next sale.
   mistakes?: number | null;
+  service?: { step: number; hits: number };
   markup?: number;
   log: Entry[];
   phase: "market" | "sale" | "receipt" | "end";
@@ -185,6 +186,14 @@ export function roadPlan(s: State) {
     gate.slalom ? [gate, { ...gate, lane: 3 - gate.lane - plan[i + 1].lane }] : [gate],
   );
 }
+export const stations = ["앞유리 닦기", "바퀴에 바람 넣기", "전시등 잇기"];
+export function serviceOrder(s: State) {
+  const level = rank(s);
+  const first = (s.seed + s.log.length + (s.chosen ?? 0)) % 2;
+  return level === 0 ? [first] : level === 1 ? [first, 2] : first ? [1, 0, 2] : [2, 0, 1];
+}
+export const inService = (s: State) => !!s.service && s.service.step < serviceOrder(s).length;
+export const serviceValue = (s: State) => (s.service?.hits ?? 0) * 9;
 export const rating = (s: State) =>
   s.mistakes == null ? 0 : Math.max(-14, 28 - 14 * Math.max(0, s.mistakes - Number(s.owned.includes(3))));
 export function lot(s: State, i: number) {
@@ -198,7 +207,7 @@ export function lot(s: State, i: number) {
   const defect = defects[faultRoll < risk / 100 ? 3 : faultRoll < 0.52 ? 2 : faultRoll < 0.72 ? 1 : 0];
   const seen = s.owned.includes(0) || s.inspected.includes(i) || s.chosen === i;
   const cost = Math.round(defect.cost * (s.owned.includes(1) ? 0.6 : 1));
-  const base = price + 90 + id * 26 + (id === featured ? 63 : 0) + s.trust * 8;
+  const base = price + 90 + id * 26 + (id === featured ? 63 : 0) + s.trust * 8 + serviceValue(s);
   const grade = base - (s.repaired ? 0 : defect.discount) + rating(s);
   const asking = grade + (s.markup ?? 0);
   const wholesale = grade - 63 - 2 * id;
@@ -246,6 +255,8 @@ export const checkCost = 13;
 export type Action =
   | { kind: "buy" | "inspect" | "upgrade" | "check"; i: number }
   | { kind: "repair" | "next" | "work" }
+  | { kind: "service" | "return" }
+  | { kind: "station"; index: number; passed: boolean }
   | { kind: "drive"; misses: number }
   | { kind: "price"; markup: number }
   | { kind: "sell"; mode: "bid" | "normal" | "trade" | "fleet" | "collector" };
@@ -282,6 +293,14 @@ export function transition(s: State, action: Action): State {
     return { ...s, mistakes: action.misses };
   }
   if (s.mistakes == null) return s;
+  if (s.service && inService(s)) {
+    const { hits, step } = s.service;
+    if (action.kind === "return") return { ...s, service: { step: serviceOrder(s).length, hits } };
+    if (action.kind !== "station" || action.index !== step || typeof action.passed !== "boolean") return s;
+    return { ...s, service: { step: step + 1, hits: hits + Number(action.passed) } };
+  }
+  if (action.kind === "service" && !s.service && s.touched !== null)
+    return { ...s, service: { step: 0, hits: 0 } };
   if (action.kind === "price") return offers.includes(action.markup) ? { ...s, markup: action.markup } : s;
   if (action.kind === "check") {
     if (s.touched !== null || ![0, 1, 2].includes(action.i)) return s;
@@ -409,6 +428,7 @@ function close(
     touched: null,
     mistakes: null,
     markup: 0,
+    service: undefined,
     phase: log.length === days ? "end" : "receipt",
   };
 }
@@ -443,6 +463,17 @@ export function isState(s: State): boolean {
     ) &&
     (s.phase === "end" ? s.log.length === days : s.log.length < days) &&
     (s.phase !== "receipt" || !!s.log.length) &&
+    (s.service === undefined ||
+      (!!s.service &&
+        s.phase === "sale" &&
+        s.mistakes != null &&
+        s.touched !== null &&
+        Number.isSafeInteger(s.service.step) &&
+        s.service.step >= 0 &&
+        s.service.step <= serviceOrder(s).length &&
+        Number.isSafeInteger(s.service.hits) &&
+        s.service.hits >= 0 &&
+        s.service.hits <= s.service.step)) &&
     (s.phase === "sale"
       ? s.chosen !== null && Number.isInteger(s.chosen) && s.chosen >= 0 && s.chosen < 2 + rank(s)
       : ["market", "receipt", "end"].includes(s.phase) && s.chosen === null)

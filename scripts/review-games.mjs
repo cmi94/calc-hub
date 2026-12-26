@@ -27,9 +27,39 @@ function digest(paths) {
   }
   return hash.digest("hex");
 }
-const evidence = ["benchmark.md", "steam-100.md", "board-100.md", "board-tags.json", "qa.md"].map(
-  (file) => root + "/" + file,
-);
+const evidence = [
+  "benchmark.md",
+  "steam-100.md",
+  "board-100.md",
+  "board-tags.json",
+  "qa.md",
+  "playtime.md",
+  "playtime.json",
+].map((file) => root + "/" + file);
+
+function checkPlaytime() {
+  const records = JSON.parse(readFileSync(root + "/playtime.json", "utf8"));
+  for (const run of ["before", "after", "brisk"]) {
+    for (const game of names) {
+      const { result, laps } = records[run][game];
+      const label = run + " " + game;
+      assert.equal(result.game, game);
+      assert.equal(result.speed, run === "brisk" ? 1.8 : 1);
+      assert.ok(result.ending?.trim() && laps.length, label + " 결말 또는 구간 누락");
+      assert.ok(
+        laps.every((lap) => lap.name && lap.seconds > 0),
+        label + " 구간 확인",
+      );
+      // The clock omits the final sub-50ms gap after the last lap. Laps are rounded to ms.
+      const elapsed = laps.reduce((sum, lap) => sum + lap.seconds, 0);
+      assert.ok(Math.abs(elapsed - result.seconds) < 0.051 + laps.length * 0.0005, label + " 시간 합계");
+      for (const field of ["reading", "thinking", "reaction", "other"]) {
+        const total = laps.reduce((sum, lap) => sum + lap[field], 0);
+        assert.ok(Math.abs(total - result[field]) < 0.001, label + " " + field);
+      }
+    }
+  }
+}
 function checkBenchmarks() {
   const tags = JSON.parse(readFileSync(root + "/board-tags.json", "utf8"));
   for (const [filename, pattern] of [
@@ -59,9 +89,11 @@ function checkBenchmarks() {
   assert.equal(Object.keys(tags).length, 100, "보드게임 태그 수 확인");
 }
 checkBenchmarks();
+checkPlaytime();
 const common = [
   "src/app/games",
   "scripts/qa-arcade.mjs",
+  "scripts/pace.mjs",
   ...readdirSync("src/games")
     .filter((s) => !names.includes(s))
     .map((s) => "src/games/" + s),
@@ -71,6 +103,7 @@ for (const [group, games] of Object.entries(groups)) {
   const paths = [
     ...common,
     "scripts/qa-" + group + ".mjs",
+    "scripts/pace-" + group + ".mjs",
     ...games.flatMap((k) => ["src/games/" + k, "public/games-art/" + k + ".png"]),
   ];
   hashes[group] = {

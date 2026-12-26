@@ -16,6 +16,18 @@ import {
 
 import { walker, moveOne, walkPlan, type StepReport } from "./walk";
 
+vi.mock("./junction", async (importActual) => ({
+  ...(await importActual<typeof import("./junction")>()),
+  stationSwitch: (_step: number, done: (v: number) => void) => () => done(1),
+}));
+it("장터 화물은 급행과 달리 여윳돈을 남긴다. 소인은 별도다", () => {
+  const prior = workshop.slice(0, 3).reduce((s, i) => chooseLife(s, i), readLife(null));
+  const fast = chooseLife(prior, 2, 5),
+    paid = chooseLife(prior, 2, 9);
+  expect(paid.mail).toEqual(fast.mail);
+  expect(readLife(JSON.stringify(paid)).sidings).toEqual([0, 0, 0, 2]);
+  expect(lifeState(paid).stats[0]).toBe(lifeState(fast).stats[0] + 2);
+});
 vi.mock("./street", () => ({
   streetScene: (o: { report: (r: StepReport) => void; begin: () => void }) => (gate: number) => {
     o.begin();
@@ -123,6 +135,8 @@ describe("인생 급행열차", () => {
     const props = { onStart: vi.fn(), onFinish: vi.fn() };
     let ui = render(<Game {...props} />);
     const choose = (i: number) => {
+      if (ui.container.querySelector("[data-switch]"))
+        fireEvent.click(ui.container.querySelector("[data-goto]")!);
       fireEvent.click(ui.container.querySelector('[data-goto="' + i + '"]')!);
       fireEvent.click(ui.container.querySelector(`[data-choice="${i}"]`)!);
     };

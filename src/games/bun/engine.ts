@@ -182,6 +182,9 @@ export type Shift = {
   elapsed: number;
   period: number;
   selected: number;
+  bundleTips: number;
+  sweeps: number;
+  assists: { buyer: number; job: Helper }[];
   served: number[];
   made: number;
   sold: number;
@@ -211,6 +214,9 @@ export function shift(shop: Shop, tier: number, festival = false): Shift {
     period: 5200,
     gifts: orders.map(() => -1),
     selected: orders[0].menu,
+    bundleTips: 0,
+    sweeps: 0,
+    assists: [],
     served: orders.map(() => 0),
     made: 0,
     sold: 0,
@@ -288,6 +294,7 @@ export function tick(s: Shift, delta: number) {
       }
   }
   s.closed = s.elapsed >= duration(s);
+  wrap(s);
 }
 export function tap(s: Shift, i: number) {
   if (s.closed || i < 0 || i >= s.slot.length) return;
@@ -329,8 +336,12 @@ export function tap(s: Shift, i: number) {
     say(s, "주문 밖의 빵은 200원에 팔았어요");
     return "discount";
   }
-  const pay = price(order.tier, cake.menu);
   s.slot[i] = null;
+  return sell(s, buyer);
+}
+function sell(s: Shift, buyer: number) {
+  const order = s.orders[buyer];
+  const pay = price(order.tier, order.menu);
   s.gross += pay;
   s.sold++;
   s.served[buyer]++;
@@ -342,7 +353,86 @@ export function tap(s: Shift, i: number) {
   }
   s.tips += tip;
   say(s, tip ? "주문 완료! 단골 팁 +" + tip + "원" : "따끈한 한 마리 +" + pay + "원");
-  return "sale";
+  return "sale" as const;
+}
+// A sweep does only the action shown on the first pan. It never sells a
+// different flavour, changes guests, or prepares more than this request.
+export function sweep(s: Shift, first: number, last: number, action: Phase) {
+  if (
+    s.closed ||
+    first === last ||
+    ![first, last].every((i) => Number.isInteger(i) && i >= 0 && i < s.slot.length)
+  )
+    return 0;
+  const buyer = indexOfGuest(s),
+    flavor = s.orders[buyer].menu;
+  if (!["empty", "flip", "ready"].includes(action)) return 0;
+  let hits = 0;
+  const step = last > first ? 1 : -1;
+  for (let i = first; i !== last + step; i += step) {
+    if (!need(s)) break;
+    if (phase(s, i).name !== action) continue;
+    if (
+      action === "empty" &&
+      (s.selected !== flavor || s.slot.filter((c) => c?.menu === flavor).length >= need(s))
+    )
+      break;
+    if (action === "ready" && s.slot[i]?.menu !== flavor) continue;
+    if (tap(s, i)) hits++;
+  }
+  if (hits >= 2) {
+    s.sweeps++;
+    if (action === "ready" && need(s) === 0) {
+      const extra = 50 * hits;
+      s.tips += extra;
+      s.bundleTips += extra;
+      say(s, "한 봉지 완판! 묶음 팁 +" + extra + "원");
+    }
+  }
+  return hits;
+}
+// Helpers share a finite number of shifts. A market helper can take the whole
+// tray, but their oven still uses the displayed ingredients and takes time.
+export function hands(s: Shift) {
+  return 1 + s.shop.level - s.assists.length;
+}
+export type Helper = "oven" | "wrap";
+export function available(s: Shift, job: Helper) {
+  const i = indexOfGuest(s),
+    order = s.orders[i];
+  if (s.closed || !need(s) || hands(s) <= 0 || s.assists.some((a) => a.buyer === i)) return false;
+  if (job === "wrap") return s.shop.level >= 1;
+  return s.selected === order.menu && need(s) > s.slot.filter((c) => c?.menu === order.menu).length;
+}
+export function assist(s: Shift, job: Helper) {
+  if (!available(s, job)) return false;
+  const buyer = indexOfGuest(s);
+  s.assists.push({ buyer, job });
+  if (job === "oven") {
+    // A separate mini-oven, one cake per call. No free pastries or extra clock ticks.
+    s.cost += s.supply.costs[s.selected];
+    s.made++;
+    sell(s, buyer);
+    if (need(s)) say(s, "진우가 옆 화구에서 한 마리를 더 구웠어요!");
+  } else {
+    say(s, "나래가 이 손님의 초록 틀을 포장해요!");
+    wrap(s);
+  }
+  return true;
+}
+export function wrapping(s: Shift) {
+  const last = s.assists.at(-1);
+  return !s.closed && last?.buyer === indexOfGuest(s) && last.job === "wrap" && need(s) > 0;
+}
+function wrap(s: Shift) {
+  if (!wrapping(s)) return;
+  const buyer = indexOfGuest(s);
+  for (let i = 0; i < s.slot.length && need(s); i++) {
+    if (s.slot[i]?.menu === s.orders[buyer].menu && phase(s, i).name === "ready") {
+      s.slot[i] = null;
+      sell(s, buyer);
+    }
+  }
 }
 // Optional requests while the next customer is still on the way.
 export const wishes = [

@@ -16,6 +16,8 @@ import {
   routes,
   fee,
   urgent,
+  designs,
+  pressJob,
 } from "./engine";
 import PhaserStage from "../PhaserStage";
 import { officeScene } from "./floor";
@@ -85,6 +87,7 @@ export default function Game(events: GameEvents) {
   const desk = useRef<HTMLDivElement>(null);
   const decisions = useRef<HTMLDivElement>(null);
   const ticket = order(s);
+  const jobCard = pressJob(s);
   const delivered = ticket.target < 0;
   const assist =
     ticket.target === 0 && ticket.stations.length >= 4 ? 3 : ticket.target === 1 && s.rank >= 3 ? 6 : -1;
@@ -161,6 +164,22 @@ export default function Game(events: GameEvents) {
           )}
           {!done && (
             <div className={css.route}>
+              {jobCard && (
+                <div className={css.printCard} data-print>
+                  {jobCard.complete ? (
+                    <p role="status">표지 완성 +8점 · {jobCard.line}</p>
+                  ) : (
+                    <>
+                      <b>별책 부록 · {jobCard.name} +8점</b>
+                      <p>보기 순서로 점을 이어요. 아래 결정으로 건너뛰어도 돼요.</p>
+                      <strong>{jobCard.points.join(" → ")}</strong>
+                      {s.work.misprint && (
+                        <p role="alert">다음 점은 {jobCard.points[s.work.marks]}번이에요. 이어서 찍어요.</p>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
               {delivered ? (
                 <button type="button" onClick={() => decisions.current?.scrollIntoView({ block: "center" })}>
                   납품했어요 · 올해의 결정 내리기 ↓
@@ -295,6 +314,14 @@ export default function Game(events: GameEvents) {
                 </p>
               )}
               <dl>
+                {s.plates.length > 0 && (
+                  <div>
+                    <dt>내가 찍은 표지</dt>
+                    <dd>
+                      {s.plates.length}종 · {s.plates.length * 8}점
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt>우수 납품</dt>
                   <dd>★ {s.stars}회</dd>
@@ -319,6 +346,9 @@ export default function Game(events: GameEvents) {
                   </dd>
                 </div>
               </dl>
+              {s.plates.length > 0 && (
+                <p>나의 표지 모음 · {s.plates.map((id) => designs[id].name).join(" / ")}</p>
+              )}
               <p>
                 누적 완주 {s.finishes + 1}회 ·{" "}
                 {s.finishes === 0
@@ -365,6 +395,10 @@ export default function Game(events: GameEvents) {
         <p>
           승진당 100점, 실력과 신뢰 중 낮은 값의 3배, 남은 체력, 누적 급여 1천만 원당 1점, 별 하나당 6점을
           더해요. 실수 없이 추가 주문을 달성하면 4점과 80만 원을 받아요.
+        </p>
+        <p>
+          짝수 해에는 납품을 마친 뒤 별책 표지를 찍을 수 있어요. 완성한 표지 한 장에 8점이에요. 건너뛰어도
+          승진 심사에 영향은 없어요.
         </p>
         <ol>
           {s.journal.map((item, i) => (

@@ -342,6 +342,69 @@ async function trial(browser, game, i) {
       assert.equal(log.packing.extra, log.extra * (1 - defects));
       seen.add("packing");
     }
+    async function workshop() {
+      await tap("detail");
+      for (let step = 0; step < 3; step++) {
+        const shop = root.locator("[data-service]");
+        if (!(await shop.count())) break;
+        const task = await shop.locator("strong").first().innerText();
+        const c = shop.locator("[data-ready=true] canvas");
+        await c.waitFor();
+        await c.focus();
+        if (task.includes("유리"))
+          for (const k of ["1", "2", "3", "4", "5", "6"]) await c.press(k);
+        else if (task.includes("바람")) {
+          await p.keyboard.down("Space");
+          await p.waitForTimeout(1000);
+          await p.keyboard.up("Space");
+        } else {
+          const matching = await c.evaluate((el) => {
+            const g = el.getContext("2d"),
+              xs = [90, 240, 390];
+            const rgb = (x, y) =>
+              g.getImageData(x - 18, y, 1, 1).data.join(",");
+            return xs.map((x) =>
+              xs.findIndex((k) => rgb(x, 97) === rgb(k, 234)),
+            );
+          });
+          for (let k = 0; k < 3; k++) {
+            await c.press(String(k + 1));
+            await c.press(String(matching[k] + 4));
+          }
+        }
+        await root
+          .locator('[data-service="' + step + '"]')
+          .waitFor({ state: "detached" });
+      }
+      assert.ok((await read()).state.service.hits >= 1);
+    }
+    async function customSauce() {
+      await tap("counter");
+      const board = root.locator("[data-counter]");
+      for (let move = 0; move < 6; move++) {
+        if (!(await board.count())) break;
+        const step = await board.getAttribute("data-counter");
+        const order = await board.locator("strong").innerText();
+        const guest = ["빨간", "초록", "파란"].findIndex((x) =>
+          order.includes(x),
+        );
+        const sauce = ["꿀", "매콤", "치즈"].findIndex((x) =>
+          order.includes(x),
+        );
+        const c = board.locator(
+          '[data-ready=true] canvas[data-step="' + step + '"]',
+        );
+        await c.press(
+          String(1 + ((sauce + Number(i === 3 && move === 0)) % 3)),
+        );
+        await c.press(String(4 + guest));
+        await root
+          .locator('[data-counter="' + step + '"]')
+          .waitFor({ state: "detached" });
+      }
+      const ticket = (await read()).state.log.at(-1).counterSales;
+      assert.equal(ticket.hits, ticket.total - Number(i === 3));
+    }
     for (let day = 0; day < days; day++) {
       await inspect("market");
       const before = (await read()).state;
@@ -396,6 +459,7 @@ async function trial(browser, game, i) {
             await tap("repair");
             assert.equal((await read()).state.repaired, true);
           }
+          if ([4, 9].includes(i) && day === 6) await workshop();
           const sell = sel("sell");
           const bid = sell.filter({ hasText: "협상" });
           if (i === 5 && (await bid.count())) {
@@ -427,7 +491,9 @@ async function trial(browser, game, i) {
           ) {
             await press(sel("serve").nth(1));
             await packOrder(day, "club");
-          } else await tap("serve");
+          } else if ([3, 9].includes(i) && day === 7 && (await has("counter")))
+            await customSauce();
+          else await tap("serve");
         }
       }
       await inspect(day + 1 === days ? "end" : "receipt");

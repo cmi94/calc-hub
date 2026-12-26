@@ -120,6 +120,8 @@ type Apartment = {
   settled: number;
 };
 export type HomeState = {
+  gardens: number[];
+  spins: number[];
   finishes: number;
   pairs: number;
   room: number[];
@@ -144,6 +146,8 @@ export function episode(s: HomeState) {
 }
 function create(round: number, finishes = 0): HomeState {
   return {
+    gardens: [],
+    spins: Array(9).fill(0),
     finishes,
     pairs: 0,
     room: Array(16).fill(-1),
@@ -293,6 +297,7 @@ function quarter(s: HomeState, action: number): HomeState {
   return {
     ...s,
     q: s.q + 1,
+    spins: Array(9).fill(0),
     fixed: false,
     placed: false,
     ease: plan.ease,
@@ -322,7 +327,8 @@ function score(s: HomeState) {
       (s.apt ? s.apt.settled * 3 + s.apt.level * 30 : 0) +
       (won(s) ? 100 : 0) +
       s.love * 5 +
-      s.pairs * 3,
+      s.pairs * 3 +
+      s.gardens.length * 12,
   );
 }
 export const home = {
@@ -398,6 +404,20 @@ export function positionCost(s: HomeState, item: number, cell: number) {
 export const placement = (item: number, cell: number) => 100 + item * 16 + cell;
 function advance(s: HomeState, action: number): HomeState {
   if (done(s) || !Number.isInteger(action)) return s;
+  if (action >= 300 && action < 309) {
+    const job = garden(s);
+    const id = action - 300;
+    if (!job || job.complete || !job.tiles[id]) return s;
+    const spins = s.spins.slice();
+    spins[id] = (spins[id] + 1) % 4;
+    const next = { ...s, spins };
+    if (!garden(next)?.connected) return next;
+    return {
+      ...next,
+      gardens: [...s.gardens, job.id],
+      diary: [...s.diary, season(s.q) + " · " + job.result + " +12점"],
+    };
+  }
   if (action < 100) {
     if (action < 8 && !s.placed) return s;
     return quarter(s, action);
@@ -443,5 +463,46 @@ function advance(s: HomeState, action: number): HomeState {
         (pair ? " · 보너스 성공" : "") +
         (tip ? " 사례금 +" + tip + "만" : ""),
     ),
+  };
+}
+export const projects = [
+  { name: "솔이의 꽃밭", result: "솔이가 첫 꽃을 내 현관에 걸어 줬어요.", path: [0, 1, 4, 5] },
+  {
+    name: "봉 씨의 수박밭",
+    result: "봉 씨가 새 수박을 반으로 쪼개 이웃에게 돌렸어요.",
+    path: [6, 7, 4, 1, 2],
+  },
+  { name: "골목 분수대", result: "학교가 끝나자 분수대 앞에 아이들이 모였어요.", path: [3, 0, 1, 4, 7, 8] },
+  { name: "옥상 온실", result: "겨울인데도 옥상에서 귤 향기가 나요.", path: [0, 3, 6, 7, 4, 1, 2, 5, 8] },
+];
+// North, east, south, west. Interlocking ends draw a continuous water line.
+const rotate = (mask: number) => ((mask << 1) & 15) | (mask >> 3);
+const direction = (offset: number) => (offset === -3 ? 1 : offset === 1 ? 2 : offset === 3 ? 4 : 8);
+export function garden(s: HomeState) {
+  if (!s.placed || done(s) || s.q % 3 !== 2) return null;
+  const id = (Math.floor(s.q / 3) + s.round - 1) % projects.length;
+  const project = projects[id];
+  const tiles = Array<number>(9).fill(0);
+  const target = Array<number>(9).fill(0);
+  project.path.forEach((cell, i, path) => {
+    const before = i === 0 ? 8 : direction(path[i - 1] - cell);
+    const after = i === path.length - 1 ? 2 : direction(path[i + 1] - cell);
+    target[cell] = before | after;
+    const turns = (i % 3 === 0 ? 0 : 1 + ((s.round + i + id) % 3)) + s.spins[cell];
+    let mask = target[cell];
+    for (let j = 0; j < turns; j++) mask = rotate(mask);
+    tiles[cell] = mask;
+  });
+  const blocked = project.path.findIndex((cell) => tiles[cell] !== target[cell]);
+  const connected = blocked < 0;
+  return {
+    ...project,
+    id,
+    tiles,
+    target,
+    connected,
+    complete: s.gardens.includes(id),
+    wet: connected ? project.path : project.path.slice(0, blocked),
+    front: project.path[blocked] ?? -1,
   };
 }

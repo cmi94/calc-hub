@@ -15,6 +15,7 @@ import {
   storyGoals,
   workName,
 } from "./journey";
+import { junctionAt, junctionNumber, freight, stationSwitch, reportLine } from "./junction";
 import { Station } from "./Station";
 import PhaserStage from "../PhaserStage";
 import { streetScene } from "./street";
@@ -65,7 +66,18 @@ export default function Game(events: StoryEvents) {
   const [trip, report] = useState(walker);
   const letters = (save.mail ?? []).filter((v) => v % 2 === 1).length;
   const album = chapters(save.mail ?? []);
-  const plan = walkPlan(step, save.seed, state.town, station.actions.length, save.runs, save.runs > 0);
+  const [platform, setPlatform] = useState(0);
+  const signal = junctionAt(step) && platform === 0;
+  const deliveries = save.sidings?.filter((x) => x === 2).length ?? 0;
+  const plan = walkPlan(
+    step,
+    save.seed,
+    state.town,
+    station.actions.length,
+    save.runs,
+    save.runs > 0 || platform === 1,
+  );
+  if (platform === 1) plan.rails = false;
   const mission = 3 + (Math.max(0, save.runs - Number(!!end)) % 3);
   const hint =
     trip.gate >= 0 && station.actions[trip.gate]?.locked
@@ -76,7 +88,7 @@ export default function Game(events: StoryEvents) {
     setConfirm(false);
     setMessage(null);
     report(walker());
-    write({ ...save, history: [], mail: [], seed: alternate ? (save.seed + 1) % 3 : save.seed });
+    write({ ...save, history: [], mail: [], sidings: [], seed: alternate ? (save.seed + 1) % 3 : save.seed });
   };
   return (
     <section data-game="life" ref={frame} className={s.game} aria-label="인생 급행열차">
@@ -102,25 +114,35 @@ export default function Game(events: StoryEvents) {
                   남은 역 {ages.length - step}
                 </span>
               </div>
-              {ready && (
-                <PhaserStage
-                  key={step + "-" + save.seed}
-                  id="life"
-                  width={480}
-                  height={360}
-                  label="빨간 모자의 인생길. 길을 누르거나 방향키로 걷고 화살표에서 건너세요."
-                  create={streetScene({
-                    plan,
-                    owned: state.owned,
-                    mentor: state.mentor,
-                    people: state.people.length,
-                    town: state.town,
-                    locked: station.actions.map((a) => !!a.locked),
-                    begin,
-                    report,
-                  })}
-                />
-              )}
+              {ready &&
+                (signal ? (
+                  <PhaserStage
+                    key={"points" + step}
+                    id="life-switch"
+                    width={480}
+                    height={360}
+                    label="노란 신호를 누르거나 위쪽 화살표로 전진, 좌우 방향키로 역 선택"
+                    create={stationSwitch(step, setPlatform)}
+                  />
+                ) : (
+                  <PhaserStage
+                    key={step + "-" + save.seed}
+                    id="life"
+                    width={480}
+                    height={360}
+                    label="빨간 모자의 인생길. 길을 누르거나 방향키로 걷고 화살표에서 건너세요."
+                    create={streetScene({
+                      plan,
+                      owned: state.owned,
+                      mentor: state.mentor,
+                      people: state.people.length,
+                      town: state.town,
+                      locked: station.actions.map((a) => !!a.locked),
+                      begin,
+                      report,
+                    })}
+                  />
+                ))}
               <div
                 className={s.nav}
                 data-gate={trip.gate}
@@ -129,7 +151,20 @@ export default function Game(events: StoryEvents) {
                 data-letter={trip.letter}
                 aria-live="polite"
               >
-                {hint}
+                {signal ? (
+                  <span data-switch>
+                    {!save.sidings?.some(Boolean)
+                      ? "노란 신호를 누른 뒤 역을 골라요. ↑ 전진 · ← → 역 선택 "
+                      : ""}
+                    강변은 지름길{step >= 8 ? "과 신호 우선권" : ""} · 장터는 {freight[junctionNumber(step)]}{" "}
+                    배달 후 {quiet ? "여윳돈을 받아요." : "여윳돈 +2."}
+                  </span>
+                ) : (
+                  hint
+                )}
+                {!!platform && (
+                  <b>{platform === 1 ? "급행 · 지름길 개방" : "화물 · 역을 떠날 때 배달비 지급"}</b>
+                )}
                 {trip.letter && <b>✉ {postmark(step, state.town)}</b>}
                 {trip.given && <b>소포 전달 완료 · {state.people.at(-1) ?? "이웃"}의 배웅</b>}
               </div>
@@ -185,6 +220,7 @@ export default function Game(events: StoryEvents) {
                 {last.age}세에 {last.name}
               </b>
               <p>{last.detail}</p>
+              {!!save.sidings?.[step - 1] && <p>{reportLine(save.sidings[step - 1], step - 1)}</p>}
               {last.meeting && <small>새 인연 · {last.meeting}</small>}
             </div>
           )}
@@ -196,6 +232,15 @@ export default function Game(events: StoryEvents) {
                 {end.town}에서 출발한 {workName(state)}의 이야기
               </small>
               <h3>{end.name}</h3>
+              {save.sidings?.some(Boolean) && (
+                <p className={s.nav}>
+                  {deliveries >= 3
+                    ? "화물역에서 함께 일하던 사람들이 수레를 끌고 마중 나왔다."
+                    : deliveries
+                      ? "장터에서 익힌 길을 떠올리며 첫차의 길잡이가 되었다."
+                      : "급행역 승차권을 손에 꼭 쥐고 고향의 강줄기를 따라 걸었다."}
+                </p>
+              )}
               <div className={s.letter}>
                 <b>「{end.title}」</b>
                 <p>{end.line}</p>
@@ -255,7 +300,8 @@ export default function Game(events: StoryEvents) {
                       setConfirm(false);
                       setMessage(null);
                       if (trip.gate !== i) return;
-                      select(i, stampValue(trip));
+                      select(i, stampValue(trip) + platform * 4);
+                      setPlatform(0);
                       report(walker());
                     }}
                   >
@@ -302,6 +348,11 @@ export default function Game(events: StoryEvents) {
               {a.age}세 · {a.name}
             </b>
             <p>{a.detail}</p>
+            {!!save.sidings?.[i] && (
+              <p>
+                {save.sidings[i] === 1 ? "급행" : "화물 배달"} · {reportLine(save.sidings[i], i)}
+              </p>
+            )}
             {!quiet && <Effects values={a.change} />}
           </div>
         ))}

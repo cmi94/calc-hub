@@ -491,3 +491,16 @@
     padding: 10px;
   }
 }
+.printCard {
+  font-size: 14px;
+  margin-bottom: 9px;
+}
+.printCard strong {
+  display: block;
+  font-size: 19px;
+  letter-spacing: 0.02em;
+}
+.printCard [role="alert"] {
+  font-weight: 800;
+  color: #a22e1d;
+}

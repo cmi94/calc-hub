@@ -1,13 +1,16 @@
 import type Phaser from "phaser";
 import { poster } from "../career/poster";
-import { blueprint, furniture, placement, positionCost, home, type HomeState } from "./engine";
+import { blueprint, furniture, placement, positionCost, home, garden, type HomeState } from "./engine";
 
 const xOf = (i: number) => 60 + (i % 4) * 120;
 const yOf = (i: number) => 115 + Math.floor(i / 4) * 86;
 const cellAt = (x: number, y: number) =>
   x >= 0 && x < 480 && y >= 72 && y < 416 ? Math.floor(x / 120) + Math.floor((y - 72) / 86) * 4 : -1;
 
-export function roomScene(scene: Phaser.Scene, read: () => { s: HomeState; choose: (n: number) => void }) {
+export function roomScene(
+  scene: Phaser.Scene,
+  read: () => { s: HomeState; choose: (n: number) => void; showGarden: boolean },
+) {
   const { c, box, dot, person, shadow, plant, text, line, keys, spark, ink, finish } = poster(
     scene,
     480,
@@ -65,6 +68,13 @@ export function roomScene(scene: Phaser.Scene, read: () => { s: HomeState; choos
   scene.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
     dx = p.x;
     dy = p.y;
+    const live = read();
+    if (live.showGarden && garden(live.s)) {
+      drag = false;
+      if (dx >= 60 && dx < 420 && dy >= 76 && dy < 436)
+        live.choose(300 + Math.floor((dx - 60) / 120) + 3 * Math.floor((dy - 76) / 120));
+      return;
+    }
     const plan = blueprint(read().s);
     if (p.y >= 416 && p.y < 520) {
       select(Math.floor((p.x * plan.tray.length) / 480));
@@ -87,6 +97,14 @@ export function roomScene(scene: Phaser.Scene, read: () => { s: HomeState; choos
     drag = false;
   });
   keys((e) => {
+    const live = read();
+    if (live.showGarden && garden(live.s)) {
+      if (/^[1-9]$/.test(e.key)) {
+        e.preventDefault();
+        if (!e.repeat) live.choose(299 + Number(e.key));
+      }
+      return;
+    }
     if (/^[123]$/.test(e.key)) {
       select(Number(e.key) - 1);
       e.preventDefault();
@@ -218,6 +236,12 @@ export function roomScene(scene: Phaser.Scene, read: () => { s: HomeState; choos
     for (let j = 0; j <= 4; j++) box(j * 120 - 4, 0, 8, 64, walls);
     plant(30, 67, 1.05, true);
     plant(447, 67, 1);
+    s.gardens.forEach((id, i) => {
+      const x = 110 + 100 * i;
+      line(x - 18, 0, x - 18, 16, walls, 3);
+      dot(x - 18, 20, 12, ["#f47576", "#8ad382", "#8aceec", "#ffb44c"][id], 2);
+      text("✦", x - 18, 20, ink, 14);
+    });
     for (let i = 0; i <= plan.level; i++)
       person(162 + i * 59, 68, ["#db825e", "#59999a", "#acc25a", "#c47389"][i], phase + i, i + 1, 0, 0.88);
     const cat = 72 + Math.sin(phase * 0.7) * 11;
@@ -283,13 +307,7 @@ export function roomScene(scene: Phaser.Scene, read: () => { s: HomeState; choos
     }
     box(0, 416, 480, 104, "#174747");
     if (s.placed || home.done(s)) {
-      text(
-        home.done(s) ? "달맞이동 정착 일지" : "배치 완료 · 이번 계절을 보내세요",
-        240,
-        448,
-        "#ffda80",
-        24,
-      );
+      text(home.done(s) ? "달맞이동 정착 일지" : "배치 완료 · 이번 계절을 보내세요", 240, 448, "#ffda80", 24);
       text(
         "꾸민 자리 " + s.room.filter((i) => i >= 0).length + "곳    이웃의 별 " + s.love + "개",
         240,
@@ -318,6 +336,74 @@ export function roomScene(scene: Phaser.Scene, read: () => { s: HomeState; choos
     if (message && time < until) {
       box(32, 9, 416, 47, ink, 9);
       text(message, 240, 32, "#fff3c7", 21);
+    }
+    const project = read().showGarden ? garden(s) : null;
+    if (project) {
+      box(0, 0, 480, 520, "#174b43");
+      box(0, 0, 480, 66, "#143634");
+      text(project.name, 240, 33, "#ffdb82", 27);
+      const xx = (i: number) => 120 + (i % 3) * 120;
+      const yy = (i: number) => 136 + Math.floor(i / 3) * 120;
+      const source = project.path[0],
+        goal = project.path.at(-1)!;
+      const inlet = yy(source),
+        outlet = yy(goal);
+      line(22, inlet, 60, inlet, "#5bd9f7", 15);
+      box(3, inlet - 23, 46, 46, "#77ddf1", 9, 2);
+      text("물", 26, inlet, ink, 21);
+      for (let i = 0; i < 9; i++) {
+        const x = xx(i),
+          y = yy(i),
+          part = project.tiles[i];
+        const running = project.wet.includes(i),
+          active = project.front === i;
+        box(x - 57, y - 57, 114, 114, active ? "#f77155" : part ? "#ffe7ad" : "#a8cc80", 12, 3);
+        if (!part) {
+          drawPiece([2, 5, 2, 5][project.id], x, y + 9, 1.2);
+          continue;
+        }
+        const dirs = [
+          [0, -1],
+          [1, 0],
+          [0, 1],
+          [-1, 0],
+        ];
+        dirs.forEach(([dx, dy], d) => {
+          if (part & (1 << d)) {
+            line(x, y, x + dx * 59, y + dy * 59, ink, 30);
+          }
+        });
+        dirs.forEach(([dx, dy], d) => {
+          if (part & (1 << d)) {
+            line(x, y, x + dx * 59, y + dy * 59, running ? "#53d7ef" : "#8f7760", 21);
+            if (running) dot(x + dx * ((phase * 20) % 57), y + dy * ((phase * 20) % 57), 4, "#eafffa");
+          } else if (project.target[i] & (1 << d)) {
+            c.save();
+            c.setLineDash([5, 7]);
+            line(x, y, x + dx * 56, y + dy * 56, "#883321", 4);
+            c.restore();
+          }
+        });
+        dot(x, y, 22, active ? "#fff4d4" : running ? "#7aebfc" : "#ffce84", 2.5);
+        text(String(i + 1), x, y, ink, 23);
+        if (active) text("↻", x + 35, y - 35, ink, 29);
+      }
+      line(421, outlet, 462, outlet, project.complete ? "#5bd9f7" : "#977759", 9);
+      if (project.complete) {
+        plant(451, outlet + 4, 0.97, true);
+        for (let i = 0; i < 6; i++) text("✦", 80 + i * 61, 65 + Math.sin(phase + i) * 5, "#ffdd7f", 22);
+      } else text("싹", 454, outlet - 17, "#fff5da", 21);
+      box(0, 448, 480, 72, "#113a38");
+      text(project.complete ? "물길 완성!" : "수로를 눌러 돌려요 · 1~9번 키", 240, 473, "#fff5d7", 21);
+      text(
+        project.complete
+          ? "우리 동네에 꽃이 피었어요"
+          : "물이 닿은 칸 " + project.wet.length + " / " + project.path.length,
+        240,
+        502,
+        "#8debd4",
+        19,
+      );
     }
     finish();
   };

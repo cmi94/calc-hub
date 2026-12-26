@@ -6,6 +6,19 @@ import { cast, chooseLove, endings, freshLove, loveState, readLove, turnCount } 
 import { aim, expose, cameraRun, composition, captureState, canReply, type Capture } from "./camera";
 
 // Simulate camera input without a browser. The renderer alone is substituted for this test.
+import { joinFilm, recipient } from "./montage";
+vi.mock("./montage", async (importActual) => ({
+  ...(await importActual<typeof import("./montage")>()),
+  montage: (_t: number, _r: number, done: (v: number) => void) => () => done(joinFilm(0, 2)),
+}));
+it("편집 순서가 수신인을 바꾸고 필름 색과 별도로 저장된다", () => {
+  expect(joinFilm(0, 0)).toBe(0);
+  expect(recipient(joinFilm(0, 2))).toBe(2);
+  expect(recipient(joinFilm(2, 0))).toBe(0);
+  const s = chooseLove(chooseLove(chooseLove(freshLove, 0), 1), 0, 5 + 8 * joinFilm(2, 0));
+  expect(readLove(JSON.stringify(s)).cuts).toEqual([0, 0, 7]);
+  expect(s.prints).toEqual([0, 0, 5]);
+});
 vi.mock("./filmScene", () => ({
   filmScene: (o: { turn: number; route: number; report: (s: Capture) => void; begin: () => void }) => () => {
     o.begin();
@@ -123,6 +136,10 @@ describe("영사실의 여름", () => {
     let ui = render(<Game {...props} />);
     const choose = (i: number) => {
       fireEvent.click(ui.container.querySelector("[data-focus]")!);
+      if (ui.container.querySelector("[data-edit]")) {
+        expect(ui.container.querySelector("[data-choice]")).toBeDisabled();
+        fireEvent.click(ui.container.querySelector("[data-focus]")!);
+      }
       fireEvent.click(ui.container.querySelector(`[data-choice="${i}"]`)!);
     };
     [0, 1, 0, 0].forEach(choose);
