@@ -110,6 +110,12 @@ export function mountStage(parent: HTMLDivElement, bridge: StageBridge) {
       const t = reduced.matches || bridge.paused() ? 0 : time / 1000;
       paintStreet(c, w, 94, t);
       landmark(c, w, s.shop.level, t);
+      if (!s.opened || !order) {
+        this.line = [];
+        this.previous = undefined;
+        this.street.refresh();
+        return;
+      }
       // Keep the same pedestrians as the sign changes. Refusals walk away from the stand.
       if (this.previous?.shop.day !== s.shop.day || this.previous.shop.level !== s.shop.level) this.line = [];
       this.previous = s;
@@ -139,7 +145,7 @@ export function mountStage(parent: HTMLDivElement, bridge: StageBridge) {
         paintGuest(c, 0, 0, t, p.who, false);
         c.restore();
       }
-      const enter = reduced.matches || at === 0 ? 0 : Math.max(0, 1 - (s.elapsed % s.period) / 300);
+      const enter = reduced.matches ? 0 : Math.max(0, 1 - (s.elapsed % s.period) / 300);
       paintGuest(c, w / 2 - 28 - Math.round(40 * enter), 94, t, order.who, !need(s));
       if (s.gifts[at] === 1) {
         const x = Math.round(w / 2 - 32),

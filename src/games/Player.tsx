@@ -1,7 +1,11 @@
 "use client";
 import dynamic from "next/dynamic";
-import { Component, useCallback, useRef, type ReactNode } from "react";
-import { recentKey, type PlayEvents, type Slug } from "./catalog";
+import { Component, useCallback, useRef, useState, type ReactNode } from "react";
+import { RotateCcw } from "lucide-react";
+import { recentKey, type Entry, type PlayEvents, type Slug } from "./catalog";
+import { focusRunningBoard } from "./guide";
+import { eraseProgress, resetContents } from "./resetGame";
+import css from "./arcade.module.css";
 const loading = () => (
   <p role="status" className="py-14 text-center">
     게임을 불러오는 중…
@@ -79,10 +83,94 @@ function Session({ slug }: { slug: Slug }) {
   }, [slug, key]);
   return <View onStart={onStart} onFinish={onFinish} />;
 }
-export default function Player({ slug }: { slug: Slug }) {
+export default function Player({ game, children }: { game: Entry; children: ReactNode }) {
+  const { slug } = game;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const [revision, restart] = useState(0);
+  const [message, notify] = useState<ReturnType<typeof eraseProgress>>();
+  function reset() {
+    const sheet = dialog.current;
+    if (!sheet?.open) return;
+    const result = eraseProgress(slug);
+    notify(result);
+    if (result !== "blocked") {
+      const url = new URL(window.location.href);
+      if (slug === "bungeoppang" && url.searchParams.get("mode") === "profit") {
+        url.searchParams.delete("mode");
+        window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+      }
+      restart((n) => n + 1);
+    }
+    sheet.close(result);
+  }
   return (
-    <Boundary key={slug}>
-      <Session slug={slug} />
-    </Boundary>
+    <>
+      <div className={css.crumb}>
+        {children}
+        <button
+          type="button"
+          className={css.resetTrigger}
+          data-reset-game
+          aria-haspopup="dialog"
+          onClick={() => {
+            const sheet = dialog.current!;
+            sheet.returnValue = "";
+            sheet.showModal();
+            sheet.dispatchEvent(new Event("guideopen"));
+            cancel.current?.focus({ preventScroll: true });
+          }}
+        >
+          <RotateCcw aria-hidden size={15} />
+          진행 초기화
+        </button>
+        <dialog
+          ref={dialog}
+          className={css.guide}
+          data-game-reset-dialog
+          aria-labelledby="reset-game-title"
+          aria-describedby="reset-game-detail"
+          onKeyDown={(e) => e.stopPropagation()}
+          onClose={(event) => {
+            const sheet = event.currentTarget;
+            if (!sheet.open && (!sheet.returnValue || sheet.returnValue === "blocked")) focusRunningBoard();
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) event.currentTarget.close();
+          }}
+        >
+          <div className={css.resetSheet}>
+            <p>{game.title}</p>
+            <h2 id="reset-game-title">진행을 초기화할까요?</h2>
+            <div id="reset-game-detail">
+              이 브라우저에서 이 게임의 진행 상황을 지워요. {resetContents(slug)}도 사라져요. 다른 게임 기록은
+              그대로 남아요.
+              <strong>지운 기록은 되돌릴 수 없어요.</strong>
+            </div>
+            <div className={css.resetActions}>
+              <button ref={cancel} type="button" data-cancel-reset onClick={() => dialog.current?.close()}>
+                취소
+              </button>
+              <button type="button" data-confirm-reset onClick={reset}>
+                기록 삭제하고 시작
+              </button>
+            </div>
+          </div>
+        </dialog>
+      </div>
+      {message === "blocked" || message === "temporary" ? (
+        <p role="alert" className={css.resetWarning} data-reset-warning>
+          {message === "blocked"
+            ? "저장된 기록을 지울 수 없어 초기화하지 못했어요. 브라우저의 저장 권한을 확인해 주세요."
+            : "저장 공간에 접근할 수 없어 이 화면에서만 처음부터 시작해요. 다시 열면 이전 기록이 나타날 수 있어요."}
+        </p>
+      ) : null}
+      <Boundary key={slug + ":" + revision}>
+        <Session slug={slug} />
+      </Boundary>
+      <span className="sr-only" role="status">
+        {message === "cleared" ? "이 게임의 기록을 삭제했어요. 첫 판부터 시작해요." : ""}
+      </span>
+    </>
   );
 }

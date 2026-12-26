@@ -3,24 +3,43 @@ import type { Slug } from "./catalog";
 
 // The native dialog makes the playfield inert. Stop the scene clock and delayed actions as well.
 export function watchGuide(game: Phaser.Game) {
-  const dialog = document.querySelector<HTMLDialogElement>("[data-game-guide]");
+  const dialogs = Array.from(
+    document.querySelectorAll<HTMLDialogElement>("[data-game-guide], [data-game-reset-dialog]"),
+  );
   let pausedHere = false;
   const sync = () => {
-    if (dialog?.open && !game.isPaused) {
+    const open = dialogs.some((dialog) => dialog.open);
+    if (open && !game.isPaused) {
       game.pause();
       pausedHere = true;
-    } else if (!dialog?.open && pausedHere) {
+    } else if (!open && pausedHere) {
       game.resume();
       pausedHere = false;
     }
   };
-  dialog?.addEventListener("guideopen", sync);
-  dialog?.addEventListener("close", sync);
+  for (const dialog of dialogs) {
+    dialog.addEventListener("guideopen", sync);
+    dialog.addEventListener("close", sync);
+  }
   sync();
   return () => {
-    dialog?.removeEventListener("guideopen", sync);
-    dialog?.removeEventListener("close", sync);
+    for (const dialog of dialogs) {
+      dialog.removeEventListener("guideopen", sync);
+      dialog.removeEventListener("close", sync);
+    }
   };
+}
+
+// Timed driving and cooking boards need to regain the keyboard as soon as a dialog closes.
+export function focusRunningBoard() {
+  const board = document.querySelector<HTMLCanvasElement>(
+    '[data-game][data-phase="sale"] [data-stage][data-ready="true"] canvas',
+  );
+  if (!board) return;
+  board.focus({ preventScroll: true });
+  const bounds = board.getBoundingClientRect();
+  if (bounds.top < (innerWidth >= 1024 ? 60 : 0) || bounds.bottom > innerHeight)
+    board.scrollIntoView({ block: "center", behavior: "instant" });
 }
 
 type Guide = { goal: string; steps: [string, string, string]; keys: string };

@@ -60,8 +60,17 @@ try {
   };
   const shopping = (await one("[data-stock-open]").count()) > 0;
   const newer = shopping || (await game.getByText(/틀을 누르거나 가로로/).count()) > 0;
+  const hiddenOrders = async () => {
+    assert.equal(
+      await game.locator("[data-guest], [data-order-progress], [data-teams], [data-liked=true]").count(),
+      0,
+      "개점 전에 주문이 보임",
+    );
+  };
+  let lastCustomers = 0;
   timer.start();
   for (let day = 1; day <= 12; day++) {
+    if (shopping) await hiddenOrders();
     const mission = await one("[data-mission]").innerText(),
       market = await one("[data-market]").innerText();
     await timer.read(
@@ -70,7 +79,7 @@ try {
         market.split("붕어빵 판매가")[0] +
         (day === 1
           ? shopping
-            ? await one("[role=status]").innerText()
+            ? await one("[data-environment]").innerText()
             : newer
               ? "틀을 누르거나 가로로 그어요 · 노랑 뒤집기 → 초록 팔기"
               : "틀을 눌러 시작 → 노란 틀 뒤집기 → 초록 틀 팔기"
@@ -83,14 +92,16 @@ try {
     if (festival) {
       await timer.read(await one("[data-festival]").innerText(), 2);
       await tap(one("[data-festival]"));
-      if ((await one("[data-market]").getAttribute("data-teams")) < 7) await tap(btn("판매가 내리기"));
+      if (lastCustomers < 7 && (await btn("판매가 내리기").isEnabled())) await tap(btn("판매가 내리기"));
     }
     if (shopping) {
       const open = one("[data-stock-open]");
+      const cheap = await btn("판매가 내리기").isDisabled();
       await timer.read(await open.innerText());
       await tap(open);
       const buy = one("[data-stock-buy]:enabled");
       await buy.waitFor();
+      await hiddenOrders();
       if (day === 1) {
         await shot("stock");
         await timer.read(
@@ -99,13 +110,25 @@ try {
             (await one("[data-cart] footer small").innerText()),
         );
       }
+      // Use yesterday's traffic and the posted sign, never the unopened queue.
+      const larger = await btn("고구마 한 봉 담기").count();
+      if (!larger && (await btn("슈크림 한 봉 담기").count())) {
+        for (const name of ["반죽", "팥", "슈크림"]) await tap(btn(name + " 한 봉 담기"));
+      }
+      if (larger && (cheap || lastCustomers >= 7)) {
+        await tap(btn("반죽 한 봉 담기"));
+        await tap(btn("슈크림 한 봉 담기"));
+        if (await btn("치즈 한 봉 담기").count()) await tap(btn("고구마 한 봉 담기"));
+      }
       await timer.read(await buy.innerText(), 2);
       await tap(buy);
       await buy.waitFor({ state: "hidden" });
-      if (day === 1) await timer.read(await one("[role=status]").innerText());
+      await hiddenOrders();
+      if (day === 1) await timer.read(await one("[data-begin-day]").innerText());
     }
     const turns = await one("[data-begin-day]").count();
     if (turns) await tap(one("[data-begin-day]"));
+    if (shopping) await one("[data-guest]").waitFor();
     const cooking = performance.now();
     let swipes = 0,
       fills = 0,
@@ -163,9 +186,13 @@ try {
         }
       }
       const count = (stage) => ui.pans.filter((p) => p === stage).length;
+      if (shopping && (await one("[data-turn-away]:enabled").count())) {
+        await tap(one("[data-turn-away]:enabled"));
+        continue;
+      }
       if ((shopping || festival) && ui.left && ui.menu && !ui.menu.startsWith(ui.say.split(" ")[0])) {
         const target = game
-          .locator("[data-menu]")
+          .locator("[data-menu]:enabled")
           .filter({ hasText: ui.say.split(" ")[0] })
           .first();
         if (await target.count()) {
@@ -233,7 +260,8 @@ try {
           }
         }
       }
-      const pour = ui.left > ui.pans.length - count("empty");
+      const pour =
+        ui.left > ui.pans.length - count("empty") && (await one('[data-stage="empty"]:enabled').count());
       const stage = ["burn", "ready", "flip", "fill", ...(pour ? ["empty"] : [])].find((a) => count(a) > 0);
       if (stage && time > tapTime) {
         if (await dragRow(page, ui.pans, stage, newer && stage !== "burn")) swipes++;
@@ -243,6 +271,7 @@ try {
       } else await page.waitForTimeout(75);
     }
     await one("[data-ending]").waitFor();
+    lastCustomers = guests;
     const title = await one("[data-ending] h2").innerText(),
       verdict = await one("[data-verdict]").innerText(),
       ending = await one("[data-ending]").innerText();

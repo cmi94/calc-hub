@@ -28,6 +28,11 @@ function digest(paths) {
   return hash.digest("hex");
 }
 const evidence = [
+  "opening.md",
+  "opening-qa.md",
+  "bun-opening-check.md",
+  "reset-work-check.md",
+  "reset-story-check.md",
   "events.md",
   "event-list.md",
   "event-board.md",
@@ -137,6 +142,9 @@ checkBenchmarks();
 checkPlaytime();
 function checkUiReview() {
   for (const [name, games, count] of [
+    ["bun-opening-check", 1, 20],
+    ["reset-work-check", 3, 10],
+    ["reset-story-check", 3, 10],
     ["event-bun-check", 1, 20],
     ["event-work-check", 2, 10],
     ["event-shop-check", 2, 10],
@@ -151,7 +159,12 @@ function checkUiReview() {
     assert.equal(rows.length, games * count, name + " 검수 회차 누락");
     rows.forEach((line, index) => {
       assert.equal(Number(line.match(/^\| (\d+) /)?.[1]), (index % count) + 1, name + " 검수 번호");
-      if (name === "bun-stock-check" || name.startsWith("event-"))
+      if (
+        name === "bun-stock-check" ||
+        name === "bun-opening-check" ||
+        name.startsWith("event-") ||
+        name.startsWith("reset-")
+      )
         assert.match(
           line,
           /\| (?:수정 후 )?통과 \/ (?:수정 후 )?통과 \|$/,
@@ -177,6 +190,7 @@ checkUiReview();
 const common = [
   "src/app/games",
   "scripts/qa-arcade.mjs",
+  "scripts/qa-reset.mjs",
   "scripts/qa-library.mjs",
   "scripts/pace.mjs",
   ...readdirSync("src/games")

@@ -28,15 +28,14 @@ export default async function GamePage(props: Props) {
   const g = await entry(props);
   return (
     <main className={css.page}>
-      <div className={css.crumb}>
+      <Player key={g.slug} game={g}>
         <Link href="/games">
           <ChevronLeft size={17} aria-hidden />
           게임장
         </Link>
         <h1>{g.title}</h1>
         <GuideButton game={g} />
-      </div>
-      <Player slug={g.slug} />
+      </Player>
       <div className={css.return}>
         <span>게임 속 조건과 금액은 가상입니다. 진행 기록은 이 브라우저에 저장됩니다.</span>
         {g.art !== "bun" && (

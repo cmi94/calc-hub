@@ -25,12 +25,29 @@ for (const [engine, width, height] of [
     );
     const shot = async (name) =>
       p.screenshot({ path: process.env.TEMP + "/dgy-stand" + width + "-" + name + ".png" });
+    async function beforeOpening() {
+      await L("[data-before-open]").waitFor();
+      assert.equal(
+        await L(
+          "[data-guest],[data-teams],[data-order-progress],[data-joined],[data-liked=true],[data-pour=true]",
+        ).count(),
+        0,
+      );
+      assert.doesNotMatch(
+        await L("[data-game]").innerText(),
+        /줄 선|지나갈 손님|예상 손님|첫 주문은|팀 대기|마리 주세요/,
+      );
+    }
     const buy = async () => {
+      await beforeOpening();
       await L("[data-stock-open]").tap();
+      await beforeOpening();
       await B("비우기").tap();
       await B("반죽 한 봉 담기").tap();
       await B("팥 한 봉 담기").tap();
+      await L('[data-capacity="3"]').waitFor();
       await L("[data-stock-buy]").tap();
+      await beforeOpening();
     };
     await p.goto(url);
     await L("[data-environment]").waitFor();
@@ -51,9 +68,11 @@ for (const [engine, width, height] of [
     assert.equal(await L("[data-early=true][data-warm=true]").count(), 3);
     await L('[data-batter="0"]').waitFor();
     assert.equal(await L("[data-round-event]").count(), 0);
+    await beforeOpening();
     await shot("rack");
     await L("[data-open-shop]").tap();
     await L("[data-turn=play]").waitFor();
+    await L("[data-guest]").waitFor();
     await L('[data-round-event="bun-bell"]').waitFor();
     await shot("incident");
     const heat = () => L("[data-shelf='0'] i").getAttribute("style");

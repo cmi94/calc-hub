@@ -1,6 +1,10 @@
 # 다계산 게임 출시 검수
 
-이번 변경은 [일곱 게임의 턴과 운영 중 사건](events.md)에 정리했다. [보드게임에서 50개](event-board.md), [경영·생활 게임에서 50개](event-sim.md)를 조사했다. [실제 사건 목록](event-list.md)과 [브라우저 검사](event-qa.md)를 따로 확인할 수 있다.
+[게임별 진행 초기화와 막차 붕어빵 개점 순서](opening.md)를 바꿨다. 브라우저에서 확인한 [실행 기록](opening-qa.md)과 조작·문구 검수표를 구분했다. [붕어빵 20회](bun-opening-check.md) · [직장·내 집·중고차 각 10회](reset-work-check.md) · [연애·인생·치킨집 각 10회](reset-story-check.md)
+
+## 턴과 사건
+
+턴을 도입한 과정은 [일곱 게임의 턴과 운영 중 사건](events.md)에 정리했다. [보드게임에서 50개](event-board.md), [경영·생활 게임에서 50개](event-sim.md)를 조사했다. [실제 사건 목록](event-list.md)과 [브라우저 검사](event-qa.md)를 따로 확인할 수 있다.
 
 독립 검수 기록은 [붕어빵](event-bun-check.md) · [직장과 집](event-work-check.md) · [딜러와 치킨](event-shop-check.md) · [연애와 인생](event-story-check.md)에 있다.
 

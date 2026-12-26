@@ -5,7 +5,7 @@ export const stops = [
     guest: 4,
     goal: 4000,
     open: "슈크림 출시 · 보온 덮개",
-    story: "종례 종이 울리면 나래가 교문에서 달려와요. 동생 몫까지 팥으로 두 봉지.",
+    story: "종례 종이 울리면 교문 쪽이 붐벼요. 포장 봉투를 손 닿는 곳에 챙겨 두세요.",
   },
   {
     name: "시장 골목 포장마차",
@@ -19,7 +19,7 @@ export const stops = [
     guest: 6,
     goal: 24000,
     open: "치즈·피자 출시 · 자동 뒤집개",
-    story: "퇴근 열차가 들어와요. 진우는 고구마 한 봉지 들고 별을 보러 간대요.",
+    story: "퇴근 열차가 들어오는 시간이에요. 승강장에서 골목으로 짧은 길이 이어져요.",
   },
   {
     name: "강변 붕어빵 본점",
@@ -250,8 +250,7 @@ export type Shift = {
 };
 export const sum = (items: number[]) => items.reduce((a, b) => a + b, 0);
 export const price = (tier: number, menu: number) => prices[tier] + menus[menu].extra;
-export function shift(shop: Shop, tier: number, festival = false): Shift {
-  const orders = ordersFor(shop, tier);
+function newDay(shop: Shop, tier: number, festival: boolean, orders: Order[]): Shift {
   const day: Shift = {
     tray: [],
     preparing: false,
@@ -282,7 +281,7 @@ export function shift(shop: Shop, tier: number, festival = false): Shift {
     thin: 0,
     shortages: 0,
     gifts: orders.map(() => -1),
-    selected: orders[0].menu,
+    selected: orders[0]?.menu ?? 0,
     bundleTips: 0,
     sweeps: 0,
     assists: [],
@@ -302,20 +301,22 @@ export function shift(shop: Shop, tier: number, festival = false): Shift {
   day.tray = Array(traySize(day)).fill(null);
   return day;
 }
+// Scenario tests may start directly at a populated counter with a specified event.
+export function shift(shop: Shop, tier: number, festival = false) {
+  return newDay(shop, tier, festival, ordersFor(shop, tier));
+}
 // The game master discloses the market at dawn. The sealed deck stays out of
 // the simulation until the first action in the open shop.
 export function prepareDay(shop: Shop, tier = shop.tier ?? 1, festival = false) {
-  return shift({ ...shop, deck: undefined, receipt: undefined }, tier, festival);
+  return newDay({ ...shop, deck: undefined, receipt: undefined }, tier, festival, []);
 }
 export function forecast(shop: Shop) {
-  return (
-    weather[(shop.day - 1) % 4] +
-    " · " +
-    market(shop.day).headline +
-    " · 지나갈 손님 " +
-    passers(shop) +
-    "팀. 가격표를 보고 줄을 서요."
-  );
+  const wordOfMouth = shop.away
+    ? " · 어제 속이 적다는 이야기가 돌았어요"
+    : (shop.fame ?? 0) >= 2
+      ? " · 동네에 입소문이 났어요"
+      : "";
+  return weather[(shop.day - 1) % 4] + " · " + market(shop.day).headline + wordOfMouth;
 }
 export function revealIncident(s: Shift, master: Shop) {
   if (s.preparing || !s.opened || s.closed || !s.ordered || current(s.shop) || s.shop.day !== master.day)
@@ -333,9 +334,10 @@ export function revealIncident(s: Shift, master: Shop) {
   while (s.tray.length < size) s.tray.push(null);
   return true;
 }
-export const indexOfGuest = (s: Shift) => Math.min(s.orders.length - 1, Math.floor(s.elapsed / s.period));
+export const indexOfGuest = (s: Shift) =>
+  Math.max(0, Math.min(s.orders.length - 1, Math.floor(s.elapsed / s.period)));
 export const duration = (s: Shift) => s.orders.length * s.period;
-export const need = (s: Shift, i = indexOfGuest(s)) => s.orders[i].count - s.served[i];
+export const need = (s: Shift, i = indexOfGuest(s)) => (s.orders[i] ? s.orders[i].count - s.served[i] : 0);
 // One bag supplies three standard fish. Charge the purchase once, and only carry sealed bags forward.
 export const maxPacks = 16;
 export const pack = (i: number) => (i === 0 ? 150 : 45);
@@ -348,11 +350,15 @@ export const fee = (s: Shift) =>
 export const net = (s: Shift) => s.gross + s.tips - s.invoice - fee(s) + (taskResult(s)?.amount ?? 0);
 export const carried = (s: Shift) => s.stock.map((g, i) => g - (g % pack(i)));
 export const quoteCart = (s: Shift, cart: number[]) => sum(cart.map((n, i) => n * packPrice(s, i)));
-export const standardCart = (s: Shift) =>
-  s.stock.map((g, i) => {
-    const requested = sum(s.orders.filter((o) => !i || o.menu === i - 1).map((o) => o.count));
-    return Math.max(0, Math.ceil(((requested + (requested ? 1 : 0)) * (i ? 15 : 50) - g) / pack(i)));
-  });
+// Refill to a shelf par level. None of today's prices, visitors or future orders enter this calculation.
+const basePacks = [
+  [4, 4],
+  [7, 5, 4],
+  [9, 5, 3, 3],
+  [11, 5, 3, 2, 2, 2],
+];
+export const standardCart = (s: Pick<Shift, "shop" | "stock">) =>
+  s.stock.map((g, i) => Math.max(0, (basePacks[s.shop.level][i] ?? 0) - Math.floor(g / pack(i))));
 export function purchase(s: Shift, cart: number[]) {
   if (s.ordered || s.closed || s.elapsed > 0 || !Array.isArray(cart) || cart.length !== s.stock.length)
     return false;
@@ -367,7 +373,8 @@ export function purchase(s: Shift, cart: number[]) {
     )
   )
     return false;
-  if (stock[0] < 50 || !s.orders.some((o) => stock[o.menu + 1] >= 10)) return false;
+  if (stock[0] < 50 || !stock.slice(1).some((g) => g >= 10)) return false;
+  if (!s.orders.length) s.selected = stock.findIndex((g, i) => i > 0 && g >= 10) - 1;
   s.invoice = quoteCart(s, cart);
   s.stock = stock;
   s.ordered = true;
@@ -375,7 +382,9 @@ export function purchase(s: Shift, cart: number[]) {
 }
 // Replanning before opening should never silently cancel an order or an accepted job.
 export function replan(s: Shift, shop: Shop, tier: number) {
-  const plan = shift({ ...shop, deck: s.shop.deck }, tier, s.festival);
+  const plan = s.orders.length
+    ? shift({ ...shop, deck: s.shop.deck }, tier, s.festival)
+    : prepareDay(shop, tier, s.festival);
   plan.pledged = s.pledged;
   if (s.ordered) {
     plan.stock = s.stock.slice();
@@ -457,7 +466,7 @@ export function changeSign(s: Shift, tier: number) {
     tier === s.tier
   )
     return;
-  if (!s.ordered) {
+  if (!s.ordered || !s.orders.length) {
     Object.assign(s, replan(s, s.shop, tier));
     return;
   }
@@ -482,7 +491,7 @@ export function changeSign(s: Shift, tier: number) {
   s.until = s.elapsed + 1750;
 }
 export function tick(s: Shift, delta: number, skipWait = false) {
-  if (!s.ordered || s.closed || !Number.isFinite(delta)) return;
+  if (!s.ordered || s.closed || !Number.isFinite(delta) || (!s.preparing && !s.orders.length)) return;
   if (!skipWait) s.clock += Math.max(0, delta);
   if (s.preparing) {
     for (const c of s.slot) if (c) c.start -= Math.max(0, delta);
@@ -503,6 +512,7 @@ export function tick(s: Shift, delta: number, skipWait = false) {
         c.back = true;
       }
   }
+  if (s.preparing) return;
   for (let i = was; i < Math.floor(end / s.period); i++) {
     const departure = { ...s, elapsed: (i + 1) * s.period };
     if (need(s, i) > 0 && !canMake(departure, s.orders[i].menu)) s.shortages++;
@@ -524,7 +534,13 @@ export function beginPrep(s: Shift) {
   return true;
 }
 export function startServing(s: Shift) {
-  if (!s.preparing || s.closed) return false;
+  if (!s.ordered || s.opened || s.closed || s.elapsed > 0) return false;
+  if (!s.orders.length) {
+    s.orders = ordersFor(s.shop, s.tier);
+    s.served = s.orders.map(() => 0);
+    s.gifts = s.orders.map(() => -1);
+    if (!s.preparing && s.stock[s.orders[0].menu + 1] >= 10) s.selected = s.orders[0].menu;
+  }
   s.preparing = false;
   s.hold = false;
   s.opened = true;
@@ -571,7 +587,15 @@ export function clearTray(s: Shift, i: number) {
   return true;
 }
 export function tap(s: Shift, i: number) {
-  if (!s.ordered || s.closed || !Number.isInteger(i) || i < 0 || i >= s.slot.length) return;
+  if (
+    !s.ordered ||
+    (!s.preparing && !s.orders.length) ||
+    s.closed ||
+    !Number.isInteger(i) ||
+    i < 0 ||
+    i >= s.slot.length
+  )
+    return;
   const step = phase(s, i);
   const buyer = indexOfGuest(s),
     order = s.orders[buyer];
@@ -658,7 +682,7 @@ export function sweep(s: Shift, first: number, last: number, action: Phase) {
   )
     return 0;
   const buyer = indexOfGuest(s),
-    flavor = s.orders[buyer].menu;
+    flavor = s.orders[buyer]?.menu ?? s.selected;
   if (!["empty", "fill", "flip", "ready"].includes(action)) return 0;
   let hits = 0;
   const step = last > first ? 1 : -1;
@@ -835,6 +859,7 @@ export function request(s: Shift, i = indexOfGuest(s)) {
   return { prompt, right, options: swap ? [other, right] : [right, other], reply, story, chapter };
 }
 export function gift(s: Shift, choice: string) {
+  if (!s.orders.length) return;
   const i = indexOfGuest(s),
     q = request(s, i);
   if (s.closed || need(s) || s.gifts[i] !== -1 || !q.options.some((o) => o === choice)) return;
@@ -843,7 +868,7 @@ export function gift(s: Shift, choice: string) {
 }
 // Move the line immediately when the customer is done. Never burn items by advancing time invisibly.
 export function callNext(s: Shift) {
-  if (s.preparing || s.closed || need(s) > 0 || s.slot.some(Boolean)) return false;
+  if (!s.orders.length || s.preparing || s.closed || need(s) > 0 || s.slot.some(Boolean)) return false;
   tick(s, s.period - (s.elapsed % s.period), true);
   return true;
 }

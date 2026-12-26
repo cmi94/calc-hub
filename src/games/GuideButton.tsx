@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import { BookOpen, Keyboard, X } from "lucide-react";
 import type { Entry } from "./catalog";
-import { guides } from "./guide";
+import { guides, focusRunningBoard } from "./guide";
 import css from "./arcade.module.css";
 
 export default function GuideButton({ game }: { game: Entry }) {
@@ -31,16 +31,7 @@ export default function GuideButton({ game }: { game: Entry }) {
         className={css.guide}
         aria-labelledby="guide-title"
         onClose={(event) => {
-          // Driving and cooking resume immediately. Return the keyboard to the playfield.
-          if (event.currentTarget.open) return;
-          const board = document.querySelector<HTMLCanvasElement>(
-            '[data-game][data-phase="sale"] [data-stage][data-ready="true"] canvas',
-          );
-          if (!board) return;
-          board.focus({ preventScroll: true });
-          const bounds = board.getBoundingClientRect();
-          if (bounds.top < (innerWidth >= 1024 ? 60 : 0) || bounds.bottom > innerHeight)
-            board.scrollIntoView({ block: "center", behavior: "instant" });
+          if (!event.currentTarget.open) focusRunningBoard();
         }}
         onClick={(e) => {
           if (e.target === e.currentTarget) e.currentTarget.close();

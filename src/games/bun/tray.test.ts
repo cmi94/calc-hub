@@ -19,6 +19,9 @@ import {
   replan,
   buy,
   purchase,
+  ordersFor,
+  prices,
+  need,
   settle,
   shelve,
   shift,
@@ -288,7 +291,7 @@ describe("준비와 영업의 경계", () => {
       const shop = { ...initial(), deck: [n] };
       const prep = prepareDay(shop);
       expect(current(prep.shop)).toBeUndefined();
-      expect(prep.orders).toEqual(shift(initial(), 1).orders);
+      expect(prep.orders).toEqual([]);
       expect(prep.period).toBe(6000);
       purchase(prep, standardCart(prep));
       beginPrep(prep);
@@ -319,13 +322,15 @@ describe("준비와 영업의 경계", () => {
     expect(s.tray).toHaveLength(3);
     expect(s.tray.every(Boolean)).toBe(true);
   });
-  it("게임마스터는 전날에 돌아간 손님 수를 다음 준비에 반영한다", () => {
+  it("게임마스터는 전날 입소문을 알리되 팀 수나 당일 사건은 공개하지 않는다", () => {
     const day = prepareDay(initial());
     purchase(day, standardCart(day));
+    startServing(day);
     day.thin = 3;
     tick(day, duration(day));
     const next = settle(day);
     expect(forecast(next)).not.toBe(forecast({ ...next, away: 0 }));
+    expect(forecast(next)).not.toMatch(/\d+팀/);
     expect(forecast(next)).not.toContain(current(next)?.title);
   });
 });
@@ -354,4 +359,50 @@ it("미리 구운 빵이 충분하면 손님 부족은 일감을 막지 않는�
   s.orders = s.orders.slice(0, 1);
   expect(blockedTask(s)).toBe("");
   expect(taskWarning(s)).toContain("지금 줄");
+});
+
+describe("개점 전에는 주문도 손님도 없다", () => {
+  it.each([0, 1, 2, 3])(
+    "가게 %i단계에서 가격과 평판이 바뀌어도 기본 발주는 재고와 규모만 따른다",
+    (level) => {
+      const shop = { ...initial(), level, pantry: [150, 45, 0, 0, 0, 0] };
+      const cart = standardCart(prepareDay(shop));
+      prices.forEach((_, tier) => {
+        const s = prepareDay({ ...shop, fame: tier, day: 1 + tier }, tier);
+        expect(s.orders).toEqual([]);
+        expect(standardCart(s)).toEqual(cart);
+        expect(startServing(s)).toBe(false);
+        expect(purchase(s, cart)).toBe(true);
+        const before = [...s.stock];
+        changeSign(s, (tier + 1) % prices.length);
+        expect(s.stock).toEqual(before);
+        expect(s.orders).toEqual([]);
+        tick(s, 9000);
+        expect(s).toMatchObject({ served: [], gifts: [], elapsed: 0, closed: false, clock: 0 });
+        expect(need(s)).toBe(0);
+        expect(tap(s, 0)).toBeUndefined();
+        expect(callNext(s)).toBe(false);
+        expect(startServing(s)).toBe(true);
+        expect(s.orders).toEqual(ordersFor(s.shop, s.tier));
+        expect(startServing(s)).toBe(false);
+      });
+    },
+  );
+  it("미리 구운 슈크림은 주문과 무관하게 매대에 있고 개점한 뒤 팥 주문에는 못 판다", () => {
+    const s = prepareDay({ ...initial(), level: 1, day: 2 });
+    expect(purchase(s, [2, 1, 1, 0, 0, 0])).toBe(true);
+    expect(beginPrep(s)).toBe(true);
+    s.selected = 1;
+    for (const stage of ["empty", "fill", "flip", "ready"] as const) {
+      expect(sweep(s, 0, 2, stage)).toBe(3);
+      if (stage === "fill" || stage === "flip") tick(s, 950);
+    }
+    expect(s.orders).toEqual([]);
+    expect(s.sold).toBe(0);
+    expect(s.tray.filter(Boolean)).toHaveLength(3);
+    expect(startServing(s)).toBe(true);
+    expect(s.orders[0].menu).toBe(0);
+    expect(takeFromTray(s, 0)).toBe(false);
+    expect(s.tray[0]?.menu).toBe(1);
+  });
 });

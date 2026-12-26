@@ -316,6 +316,39 @@
 .guideTrigger {
   justify-content: end;
 }
+.resetTrigger {
+  display: inline-flex;
+  gap: 4px;
+  min-height: 44px;
+  align-items: center;
+  color: var(--ds-ink-soft);
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.crumb h1 {
+  flex: 1;
+  min-width: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+@media (max-width: 520px) {
+  .crumb a,
+  .guideTrigger {
+    min-width: 0;
+  }
+  .resetTrigger svg {
+    display: none;
+  }
+  .crumb {
+    gap: 8px;
+  }
+  .crumb h1 {
+    font-size: 14px;
+  }
+}
 .crumb:has(+ [data-game="bun"]) {
   max-width: 720px;
   margin: auto;
@@ -338,6 +371,54 @@
 }
 .guide::backdrop {
   background: #0d1024aa;
+}
+.resetSheet {
+  padding: clamp(16px, 5vw, 24px);
+  line-height: 1.55;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.resetSheet p {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ds-ink-soft);
+}
+.resetSheet h2 {
+  font-size: 20px;
+  line-height: 1.3;
+  margin: 4px 0 12px;
+  font-weight: 850;
+}
+.resetSheet strong {
+  display: block;
+  margin-top: 8px;
+}
+.resetActions {
+  display: grid;
+  grid-template-columns: minmax(64px, 1fr) minmax(0, 2fr);
+  gap: 10px;
+  margin-top: 20px;
+}
+.resetActions button {
+  border: 1px solid var(--ds-muted-2);
+  border-radius: 10px;
+  min-height: 46px;
+  padding: 8px 5px;
+  font-size: 14px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.resetActions button:last-child {
+  color: white;
+  background: #ad3037;
+  border-color: #ad3037;
+}
+.resetWarning {
+  padding: 12px;
+  background: #ffedd6;
+  color: #79331a;
+  font-size: 14px;
+  line-height: 1.5;
 }
 .guideArt {
   height: clamp(80px, 18dvh, 144px);
@@ -490,7 +571,7 @@
   word-break: keep-all;
 }
 .hub :focus-visible,
-.page :is(.guideTrigger, .guide button, .crumb a):focus-visible {
+.page :is(.guideTrigger, .resetTrigger, .guide button, .crumb a):focus-visible {
   outline: 3px solid #418be5;
   outline-offset: 2px;
 }

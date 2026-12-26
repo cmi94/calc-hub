@@ -9,9 +9,8 @@ import {
   packPrice,
   purchase,
   quoteCart,
-  shift,
+  prepareDay,
   standardCart,
-  sum,
 } from "./engine";
 import css from "./bun.module.css";
 
@@ -28,7 +27,7 @@ export default function Stock({
   confirm: (next: Shift) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const fresh = shift(s.shop, s.tier, s.festival);
+  const fresh = prepareDay(s.shop, s.tier, s.festival);
   const [cart, setCart] = useState(() =>
     s.ordered ? s.stock.map((g, i) => (g - fresh.stock[i]) / pack(i)) : standardCart(fresh),
   );
@@ -37,11 +36,14 @@ export default function Stock({
     node.showModal();
     return () => node.close();
   }, []);
-  const draft = shift(s.shop, s.tier, s.festival);
+  const draft = prepareDay(s.shop, s.tier, s.festival);
   const ready = purchase(draft, cart);
   const value = quoteCart(fresh, cart);
   const count = menuCount(s.shop.level);
-  const wanted = (i: number) => sum(s.orders.filter((o) => i === 0 || o.menu === i - 1).map((o) => o.count));
+  const portions = Math.min(
+    Math.floor((fresh.stock[0] + cart[0] * pack(0)) / 50),
+    cart.slice(1).reduce((total, n, i) => total + Math.floor((fresh.stock[i + 1] + n * pack(i + 1)) / 15), 0),
+  );
   function add(i: number, d: number) {
     setCart((list) => list.map((v, k) => (k === i ? v + d : v)));
   }
@@ -74,11 +76,11 @@ export default function Stock({
       </header>
       <div className={css.basket}>
         <p>
-          {!!s.shop.due && <b>오늘 갚을 외상 {won(s.shop.due)} · </b>}오늘 줄 선 {s.orders.length}팀이{" "}
-          <b>{wanted(0)}마리</b>를 주문했어요. 한 마리에 반죽 50g과 속 15g이 기본이에요.
+          {!!s.shop.due && <b>오늘 갚을 외상 {won(s.shop.due)} · </b>}기본 한 마리에 반죽 50g과 속 15g이
+          들어요. <b data-capacity={portions}>지금 재료로 {portions}마리</b>까지 구울 수 있어요.
         </p>
         <div className={css.cartActions}>
-          <button onClick={() => setCart(standardCart(fresh))}>추천 수량</button>
+          <button onClick={() => setCart(standardCart(fresh))}>기본 수량</button>
           <button onClick={() => setCart(cart.map(() => 0))}>비우기</button>
         </div>
         {cart.slice(0, count + 1).map((n, i) => {
@@ -94,9 +96,9 @@ export default function Stock({
                 <small>
                   {pack(i)}g · {won(packPrice(s, i))}
                 </small>
-                <small data-short={servings < wanted(i)}>
+                <small data-servings={servings}>
                   {fresh.stock[i] > 0 ? "보관 " + fresh.stock[i] + "g + " : ""}
-                  {n * pack(i)}g · {servings}/{wanted(i)}마리분
+                  {n * pack(i)}g · {servings}마리분
                 </small>
               </div>
               <button aria-label={name + " 한 봉 빼기"} disabled={!n} onClick={() => add(i, -1)}>
@@ -113,12 +115,12 @@ export default function Stock({
             </div>
           );
         })}
-        <p>한 봉은 기본 3마리분이에요. 개봉한 봉지는 오늘만 쓰고, 뜯지 않은 봉지는 내일도 써요.</p>
+        <p>기본 수량은 가게 크기에 맞춰 부족한 재료만 채워요. 뜯지 않은 봉지는 내일도 쓸 수 있어요.</p>
       </div>
       <footer>
         <small aria-live="polite">
           {!ready
-            ? "반죽과 주문에 있는 맛을 한 봉씩 담아 주세요."
+            ? "반죽과 원하는 속을 한 봉씩 담아 주세요."
             : "마감 때 재료비와 자리·봉투 값을 내요. 모자라면 외상!"}
         </small>
         <button
@@ -129,7 +131,7 @@ export default function Stock({
             confirm(draft);
           }}
         >
-          {value ? won(value) + "어치 주문하기" : "보관한 재료로 준비하기"}
+          {value ? won(value) + "어치 사기" : "보관한 재료로 준비하기"}
         </button>
       </footer>
     </dialog>
