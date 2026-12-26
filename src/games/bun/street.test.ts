@@ -94,7 +94,7 @@ describe("방문한 사람만 줄에 서는 저녁 영업", () => {
   });
   it("빈 골목에서 구울 수 있지만 손님 없이 팔 수 없다", () => {
     const s = open();
-    for (const stage of ["empty", "fill", "flip", "ready"] as const) {
+    for (const stage of ["empty", "oiled", "fill", "flip", "ready"] as const) {
       expect(sweep(s, 0, 2, stage)).toBe(3);
       if (stage === "fill" || stage === "flip") tick(s, 950);
     }
@@ -158,6 +158,7 @@ describe("방문한 사람만 줄에 서는 저녁 영업", () => {
     callNext(s);
     tick(s, 2000);
     expect(assist(s, "wrap")).toBe(true);
+    tap(s, 0);
     tap(s, 0);
     tap(s, 0);
     tick(s, 2000);

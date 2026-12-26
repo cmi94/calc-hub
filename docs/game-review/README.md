@@ -1,6 +1,10 @@
 # 다계산 게임 출시 검수
 
-이번 막차 붕어빵은 [만족도와 유명세](service.md)를 적용했다. [응대·성장 검수 1~10회](service-play-check.md), [온기·속도 검수 11~20회](service-touch-check.md), [브라우저 기록](service-qa.md)을 함께 본다.
+이번 막차 붕어빵은 [첫날 세 가지 맛과 기름칠, 속도 조정](oil.md)을 적용했다. [조작과 장사 1~10회](oil-play-check.md), [터치와 선택 11~20회](oil-touch-check.md), [브라우저 기록](oil-qa.md)을 함께 본다.
+
+## 앞선 판의 응대
+
+막차 붕어빵은 [만족도와 유명세](service.md)를 적용했다. [응대·성장 검수 1~10회](service-play-check.md), [온기·속도 검수 11~20회](service-touch-check.md), [브라우저 기록](service-qa.md)을 함께 본다.
 
 ## 앞선 판의 화면 정리
 

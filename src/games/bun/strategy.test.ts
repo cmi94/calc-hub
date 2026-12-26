@@ -59,6 +59,7 @@ function run(policy: Policy) {
         Math.floor(s.stock[order.menu + 1] / s.portion),
       );
       for (let i = 0; i < count; i++) {
+        expect(tap(s, i)).toBe("oil");
         expect(tap(s, i)).toBe("pour");
         expect(tap(s, i)).toBe("fill");
       }

@@ -4,7 +4,7 @@ export const stops = [
     name: "학교 앞 리어카",
     guest: 4,
     goal: 4000,
-    open: "슈크림 출시 · 보온 덮개",
+    open: "보온 덮개 · 온열 매대",
     story: "종례 종이 울리면 교문 쪽이 붐벼요. 포장 봉투를 손 닿는 곳에 챙겨 두세요.",
   },
   {
@@ -12,13 +12,14 @@ export const stops = [
     guest: 5,
     goal: 12500,
     open: "고구마 출시 · 네 번째 틀",
-    story: "장은 끝났지만 골목의 홍등은 이제 불을 밝혀요. 첫 슈크림을 기다리는 건 누구일까요?",
+    story:
+      "장은 끝났지만 골목의 홍등은 이제 불을 밝혀요. 보온 장비를 들여놓으면 늦게 온 손님도 따끈한 한 입을 맛볼 수 있어요.",
   },
   {
     name: "기차역 푸드트럭",
     guest: 6,
     goal: 24000,
-    open: "치즈·피자 출시 · 자동 뒤집개",
+    open: "치즈 출시 · 자동 뒤집개",
     story: "퇴근 열차가 들어오는 시간이에요. 승강장에서 골목으로 짧은 길이 이어져요.",
   },
   {
@@ -36,6 +37,11 @@ export const menus = [
   { name: "치즈", extra: 550 },
   { name: "피자", extra: 700 },
 ] as const;
+// Keep pantry IDs stable for shops saved before cream and pizza were available at the cart.
+export const menuIds = (level: number) =>
+  level === 3 ? [0, 1, 2, 3, 4] : level === 2 ? [0, 1, 2, 4] : [0, 1, 4];
+const canStock = (level: number, i: number) => i === 0 || menuIds(level).includes(i - 1);
+// Number of featured flavours in a scripted shift or tasting challenge.
 export const menuCount = (level: number) => (level === 3 ? menus.length : level + 1);
 export const prices = [800, 1000, 1200, 1400, 1600];
 export const guests = ["나래", "진우", "소라", "보리"];
@@ -110,7 +116,7 @@ export function validShop(s: Shop) {
         s.pantry.length === menus.length + 1 &&
         s.pantry.every(
           (v, i) =>
-            ok(v) && v <= maxPacks * pack(i) && v % pack(i) === 0 && (i <= menuCount(s.level) || v === 0),
+            ok(v) && v <= maxPacks * pack(i) && v % pack(i) === 0 && (canStock(s.level, i) || v === 0),
         ))) &&
     (s.badges === undefined || ok(s.badges)) &&
     (s.punches === undefined || (ok(s.punches) && s.punches <= 3)) &&
@@ -230,7 +236,7 @@ export function ordersFor(s: Shop, tier: number): Order[] {
   return orders;
 }
 export type Cake = { menu: number; start: number; back: boolean; grams: number };
-export type Phase = "fill" | "empty" | "front" | "flip" | "back" | "ready" | "burn";
+export type Phase = "oiled" | "fill" | "empty" | "front" | "flip" | "back" | "ready" | "burn";
 export type Shift = {
   street?: Street;
   satisfaction: number;
@@ -252,6 +258,7 @@ export type Shift = {
   orders: Order[];
   supply: ReturnType<typeof market>;
   slot: (Cake | null)[];
+  oiled: boolean[];
   elapsed: number;
   period: number;
   selected: number;
@@ -300,6 +307,7 @@ function newDay(shop: Shop, tier: number, festival: boolean, orders: Order[]): S
     orders,
     supply: market(shop.day),
     slot: Array(shop.tools.includes(2) ? 4 : 3).fill(null),
+    oiled: Array(shop.tools.includes(2) ? 4 : 3).fill(false),
     elapsed: 0,
     period: (shop.level === 0 ? 6000 : 6800) + (current(shop)?.changes.patience ?? 0),
     ordered: false,
@@ -371,6 +379,7 @@ export function revealIncident(s: Shift, master: Shop) {
 export const hours = 60_000;
 type Street = {
   random: () => number;
+  offerings: number[];
   nextCheck: number;
   head: number;
   greeted: number;
@@ -450,8 +459,8 @@ function checkStreet(s: Shift) {
     street.crowded++;
     return;
   }
-  const flavors = menuCount(s.shop.level);
-  const menu = first ? 0 : Math.floor(random() * flavors);
+  const options = street.offerings;
+  const menu = options[first ? 0 : Math.floor(random() * options.length)];
   const count = first
     ? 2
     : Math.max(1, Math.min(4, 2 + Math.floor(random() * 2.5) + Number(s.tier === 0) - Number(s.tier >= 3)));
@@ -505,13 +514,15 @@ export const carried = (s: Shift) => s.stock.map((g, i) => g - (g % pack(i)));
 export const quoteCart = (s: Shift, cart: number[]) => sum(cart.map((n, i) => n * packPrice(s, i)));
 // Refill to a shelf par level. None of today's prices, visitors or future orders enter this calculation.
 const basePacks = [
-  [4, 4],
-  [7, 5, 4],
-  [9, 5, 3, 3],
+  [5, 3, 1, 0, 0, 1],
+  [7, 4, 3, 0, 0, 2],
+  [9, 4, 3, 2, 0, 2],
   [11, 5, 3, 2, 2, 2],
 ];
-export const standardCart = (s: Pick<Shift, "shop" | "stock">) =>
-  s.stock.map((g, i) => Math.max(0, (basePacks[s.shop.level][i] ?? 0) - Math.floor(g / pack(i))));
+export function standardCart(s: Pick<Shift, "shop" | "stock">) {
+  const target = s.shop.day === 1 && s.shop.level === 0 ? [3, 1, 1, 0, 0, 1] : basePacks[s.shop.level];
+  return s.stock.map((g, i) => Math.max(0, target[i] - Math.floor(g / pack(i))));
+}
 export const principal = 1_000_000_000;
 export const openingCash = 5000;
 export const districts = [
@@ -537,7 +548,7 @@ export function minimumCart(s: Shift) {
   if (s.stock[0] < 50) cart[0] = 1;
   if (!s.stock.slice(1).some((g) => g >= 10)) {
     let best = 1;
-    for (let i = 2; i <= menuCount(s.shop.level); i++) if (packPrice(s, i) < packPrice(s, best)) best = i;
+    for (const id of menuIds(s.shop.level)) if (packPrice(s, id + 1) < packPrice(s, best)) best = id + 1;
     cart[best] = 1;
   }
   return cart;
@@ -641,7 +652,7 @@ export function purchase(s: Shift, cart: number[]) {
         Number.isInteger(cart[i]) &&
         cart[i] >= 0 &&
         g <= maxPacks * pack(i) &&
-        (i <= menuCount(s.shop.level) || g === 0),
+        (canStock(s.shop.level, i) || g === 0),
     )
   )
     return false;
@@ -662,9 +673,13 @@ export function replan(s: Shift, shop: Shop, tier: number) {
       shop: { ...shop, deck: undefined, receipt: undefined },
       tier,
       slot: s.slot.slice(),
+      oiled: s.oiled.slice(),
       tray: s.tray.slice(),
     };
-    if (shop.tools.includes(2) && next.slot.length < 4) next.slot.push(null);
+    if (shop.tools.includes(2) && next.slot.length < 4) {
+      next.slot.push(null);
+      next.oiled.push(false);
+    }
     while (next.tray.length < traySize(next)) next.tray.push(null);
     return next;
   }
@@ -673,6 +688,7 @@ export function replan(s: Shift, shop: Shop, tier: number) {
     : prepareDay(shop, tier, s.festival);
   plan.pledged = s.pledged;
   if (s.ordered) {
+    plan.oiled = plan.oiled.map((_, i) => s.oiled[i] ?? false);
     plan.stock = s.stock.slice();
     plan.invoice = s.invoice;
     plan.portion = s.portion;
@@ -715,7 +731,7 @@ function scoop(s: Shift, menu: number) {
   if (
     !Number.isInteger(menu) ||
     menu < 0 ||
-    menu >= menuCount(s.shop.level) ||
+    !menuIds(s.shop.level).includes(menu) ||
     ![10, 15, 20].includes(s.portion) ||
     s.stock[menu + 1] < s.portion
   )
@@ -732,7 +748,7 @@ function cookTime(s: Shift) {
 }
 export function phase(s: Shift, i: number): { name: Phase; fill: number } {
   const cake = s.slot[i];
-  if (!cake) return { name: "empty", fill: 0 };
+  if (!cake) return { name: s.oiled[i] ? "oiled" : "empty", fill: 0 };
   const cook = cookTime(s);
   const age = s.elapsed - cake.start;
   const out = (s.shop.tools.includes(1) ? 3450 : 1950) + (changes(s).window ?? 0);
@@ -796,6 +812,8 @@ function flipReady(s: Shift) {
       }
   }
 }
+// Convert real frame deltas once. Timers, cooking and service all share the same game clock.
+export const playRate = (slow: boolean, fast: boolean) => (fast ? 2.7 : slow ? 0.585 : 0.9);
 export function tick(s: Shift, delta: number, skipWait = false) {
   if (!s.ordered || s.closed || !Number.isFinite(delta) || (!s.preparing && !s.street && !s.orders.length))
     return;
@@ -841,8 +859,16 @@ export function startServing(s: Shift, random: () => number = Math.random) {
   if (!s.ordered || s.opened || s.closed || s.elapsed > 0) return false;
   if (!s.orders.length) {
     s.period = 11000 + (changes(s).patience ?? 0);
+    // Freeze the opening menu. Selling the last portion can still produce a sold-out order.
+    const offerings = menuIds(s.shop.level).filter(
+      (id) =>
+        s.stock[id + 1] >= 10 ||
+        s.tray.some((b) => b?.menu === id) ||
+        s.slot.some((c) => c?.menu === id && c.grams > 0),
+    );
     s.street = {
       random,
+      offerings: offerings.length ? offerings : [s.selected],
       head: 0,
       nextCheck: 2200 + random() * 1500,
       shift: (random() - 0.5) * 7,
@@ -944,6 +970,12 @@ export function tap(s: Shift, i: number) {
       say(s, "재료가 떨어졌어요");
       return;
     }
+    if (!s.oiled[i]) {
+      s.oiled[i] = true;
+      say(s, "기름칠 완료 · 반죽을 부어요");
+      return "oil";
+    }
+    s.oiled[i] = false;
     s.stock[0] -= 50;
     s.slot[i] = { menu: s.selected, start: s.elapsed, back: false, grams: 0 };
     s.cost += s.supply.flour;
@@ -1031,7 +1063,7 @@ export function sweep(s: Shift, first: number, last: number, action: Phase) {
     return 0;
   const buyer = indexOfGuest(s),
     flavor = s.orders[buyer]?.menu ?? s.selected;
-  if (!["empty", "fill", "flip", "ready"].includes(action)) return 0;
+  if (!["empty", "oiled", "fill", "flip", "ready"].includes(action)) return 0;
   let hits = 0;
   const step = last > first ? 1 : -1;
   for (let i = first; i !== last + step; i += step) {
@@ -1040,8 +1072,9 @@ export function sweep(s: Shift, first: number, last: number, action: Phase) {
     if (
       !s.street &&
       !s.hold &&
-      action === "empty" &&
-      (s.selected !== flavor || s.slot.filter((c) => c?.menu === flavor).length >= need(s))
+      (action === "empty" || action === "oiled") &&
+      (s.selected !== flavor ||
+        s.slot.filter((c) => c?.menu === flavor).length + (action === "empty" ? hits : 0) >= need(s))
     )
       break;
     if (!s.street && !s.hold && action === "fill" && s.selected !== flavor) break;

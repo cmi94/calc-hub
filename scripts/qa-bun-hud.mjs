@@ -45,17 +45,25 @@ for (const engine of [chromium, webkit]) {
     await l("[data-stock-open]").waitFor();
     await check("setup");
     await tap("[data-stock-open]");
+    assert.equal(await l("[data-stock-buy]").getAttribute("data-invoice"), "4050");
     await tap("[data-stock-buy]");
     await l("[data-bake-ahead]:enabled").waitFor();
     await check("ready");
     await tap("[data-bake-ahead]");
     await l("[data-open-shop]").waitFor();
+    assert.deepEqual(await l("[data-menu]").evaluateAll((list) => list.map((el) => el.dataset.menu)), [
+      "0",
+      "1",
+      "4",
+    ]);
     await check("prep");
     await tap("[data-open-shop]");
     await tap("[data-continue]");
     await l("[data-quiet]").waitFor();
     await check("quiet");
     await l("[data-guest]").waitFor();
+    assert.equal(await l("[data-guest]").getAttribute("data-flavor"), "팥");
+    assert.equal(await l("[data-counter-status]").getAttribute("data-rate"), "0.9");
     await check("guest");
     for (const panel of ["stock", "price", "goals", "menu"]) {
       const button = l("[data-open-panel=" + panel + "]");
@@ -72,7 +80,17 @@ for (const engine of [chromium, webkit]) {
       assert.equal(await l("[data-pause]").getAttribute("aria-label"), "일시정지");
     }
     await page.keyboard.press("1");
+    await l("[data-pan='0'][data-stage=oiled]").waitFor();
+    assert.equal(await l("[data-batter]").getAttribute("data-batter"), "450");
+    await page.keyboard.press("1");
     await l("[data-pan='0'][data-stage=fill]").waitFor();
+    assert.equal(await l("[data-batter]").getAttribute("data-batter"), "400");
+    await tap("[data-menu='1']");
+    await page.keyboard.press("1");
+    await l("[data-pan='0'][data-stage=front]").waitFor();
+    assert.equal(await l("[data-menu='1']").getAttribute("data-grams"), "30");
+    assert.equal(await l("[data-menu='0']").getAttribute("data-grams"), "45");
+    assert.equal(await l("[data-menu='4']").getAttribute("data-grams"), "45");
     assert.deepEqual(errors, []);
     console.log(engine.name(), "PASS");
   } finally {

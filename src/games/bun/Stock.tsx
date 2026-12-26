@@ -4,7 +4,7 @@ import {
   type Shift,
   maxPacks,
   menus,
-  menuCount,
+  menuIds,
   pack,
   packPrice,
   purchase,
@@ -45,11 +45,8 @@ export default function Stock({
   const next = extra ? topUp(s, cart) : purchase(draft, cart) ? draft : undefined;
   const ready = !!next;
   const value = quoteCart(fresh, cart);
-  const count = menuCount(s.shop.level);
-  const room = cart
-    .slice(0, count + 1)
-    .map((_, i) => i)
-    .filter((i) => fresh.stock[i] + pack(i) <= maxPacks * pack(i));
+  const items = [0, ...menuIds(s.shop.level).map((id) => id + 1)];
+  const room = items.filter((i) => fresh.stock[i] + pack(i) <= maxPacks * pack(i));
   const portions = Math.min(
     Math.floor((fresh.stock[0] + cart[0] * pack(0)) / 50),
     cart.slice(1).reduce((total, n, i) => total + Math.floor((fresh.stock[i + 1] + n * pack(i + 1)) / 15), 0),
@@ -98,7 +95,8 @@ export default function Stock({
           {!extra && <button onClick={() => setCart(base())}>기본 수량</button>}
           <button onClick={() => setCart(cart.map(() => 0))}>비우기</button>
         </div>
-        {cart.slice(0, count + 1).map((n, i) => {
+        {items.map((i) => {
+          const n = cart[i];
           const name = labels[i],
             Icon = icons[i];
           const grams = fresh.stock[i] + n * pack(i),
@@ -135,7 +133,7 @@ export default function Stock({
         <p>
           {extra
             ? "이미 쓴 재료는 돌려받을 수 없어요. 미리 구운 빵과 틀은 그대로 남아요."
-            : "기본 수량은 가게 크기와 예산에 맞춰요. 뜯지 않은 봉지는 내일도 쓸 수 있어요."}
+            : "준비한 맛만 주문받아요. 한 번 품절된 맛도 다시 찾는 손님이 있어요. 뜯지 않은 봉지는 내일도 써요."}
         </p>
       </div>
       <footer>
@@ -159,6 +157,7 @@ export default function Stock({
           onClick={() => {
             if (!next) return;
             next.portion = s.portion;
+            next.oiled = s.oiled.slice();
             confirm(next);
           }}
         >

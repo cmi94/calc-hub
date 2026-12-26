@@ -442,7 +442,7 @@ export function paintGuest(
 }
 export function pastry(
   el: HTMLCanvasElement,
-  stage: "empty" | "cooking" | "ready" | "burn",
+  stage: "empty" | "oiled" | "cooking" | "ready" | "burn",
   menu = 0,
   grams = 0,
 ) {
@@ -450,6 +450,7 @@ export function pastry(
   c.clearRect(0, 0, 58, 34);
   const [dark, rim, side, base, sun, spark] = {
     empty: ["#161422", "#726174", "#1b1927", "#373140", "#514757", "#756373"],
+    oiled: ["#231c28", "#b58751", "#372833", "#634532", "#f2b346", "#fff6a4"],
     cooking: ["#663e38", "#bd815a", "#e6ae77", "#ffe5ad", "#fff2d7", "#fffbdb"],
     ready: ["#662e24", "#a44118", "#df7420", "#ffa933", "#ffd968", "#fff1b2"],
     burn: ["#150f22", "#2e1b27", "#512c2a", "#734134", "#9a5240", "#db8451"],
@@ -564,6 +565,18 @@ export function pastry(
   box(50, 11, 3, 2, base);
   box(48, 20, 3, 2, base);
   box(50, 22, 3, 2, rim);
+  if (stage === "oiled") {
+    for (const [x, y] of [
+      [14, 19],
+      [25, 8],
+      [35, 16],
+      [46, 13],
+    ]) {
+      box(x - 3, y, 7, 2, "#df8a30");
+      box(x - 1, y - 1, 3, 4, "#fff9b1");
+      box(x, y - 3, 1, 8, "#ffef84");
+    }
+  }
   if (stage === "cooking") {
     // The open mould shows a spoonful before the player turns the fish.
     const [edge, filling, glint] = [

@@ -25,9 +25,9 @@ const course = [
 ];
 const errors = [];
 const defaults = [
-  [4, 4],
-  [7, 5, 4],
-  [9, 5, 3, 3],
+  [5, 3, 1, 0, 0, 1],
+  [7, 4, 3, 0, 0, 2],
+  [9, 4, 3, 2, 0, 2],
   [11, 5, 3, 2, 2, 2],
 ];
 async function openPanel(game, name) {
@@ -132,7 +132,8 @@ try {
     const previous = await read();
     const budget = previous?.cash ?? capital;
     const level = previous?.level ?? 0;
-    const target = defaults[level];
+    const target = first ? [3, 1, 1, 0, 0, 1] : defaults[level];
+    const ids = target.flatMap((amount, id) => (amount > 0 ? [id] : []));
     await beforeOpening(section);
     await compact(section);
     assert.equal(await money(balance, "cash"), budget);
@@ -143,14 +144,18 @@ try {
       await button("가게로 돌아가기").click();
     }
     await section.locator("[data-stock-open]").tap();
-    const buy = section.locator("[data-stock-buy]:enabled");
-    await buy.waitFor();
+    const buy = section.locator("[data-stock-buy]");
+    await section.locator("[data-stock-buy]:enabled").waitFor();
     const cart = section.locator("[data-cart]");
     await beforeOpening(section);
     assert.equal(await money(cart, "available"), budget);
     const servings = () =>
       cart.locator("[data-servings]").evaluateAll((list) => list.map((el) => Number(el.dataset.servings)));
-    const carried = target.map((_, i) => (previous?.pantry?.[i] ?? 0) / (i ? 45 : 150));
+    assert.deepEqual(
+      await cart.locator("[data-pack]").evaluateAll((packs) => packs.map((p) => Number(p.dataset.pack))),
+      ids,
+    );
+    const carried = ids.map((id) => (previous?.pantry?.[id] ?? 0) / (id ? 45 : 150));
     const prices = await cart.locator("[data-pack]").evaluateAll((packs) =>
       packs.map((p) =>
         Number(
@@ -164,7 +169,7 @@ try {
     const quantities = () =>
       cart.locator("[data-qty]").evaluateAll((list) => list.map((el) => Number(el.dataset.qty)));
     const value = (units) => units.reduce((cost, n, i) => cost + n * prices[i], 0);
-    const standard = target.map((n, i) => Math.max(0, n - carried[i]));
+    const standard = ids.map((id, i) => Math.max(0, target[id] - carried[i]));
     const actual = await quantities();
     assert.ok(value(actual) <= budget, "장보기 기본 수량은 예산 안에서만");
     if (value(standard) <= budget)
@@ -176,22 +181,24 @@ try {
     assert.equal(await cart.locator("[data-short]").count(), 0);
     assert.doesNotMatch(await cart.innerText(), /주문했어요|\d+\s*\/\s*\d+마리분|추천 수량/);
     if (first) {
-      assert.equal(await cart.locator("[data-qty='4']").count(), 2);
+      assert.deepEqual(await quantities(), [3, 1, 1, 1]);
+      assert.equal(await money(buy, "invoice"), 4050);
       await button("비우기").tap();
       assert.ok(await cart.locator("[data-stock-buy]").isDisabled());
-      assert.deepEqual(await servings(), [0, 0]);
+      assert.deepEqual(await servings(), [0, 0, 0, 0]);
       await button("기본 수량").tap();
       await button("팥 한 봉 담기").tap();
-      await cart.locator("[data-pack='1'] [data-qty='5']").waitFor();
-      assert.deepEqual(await servings(), [12, 15]);
+      await cart.locator("[data-pack='1'] [data-qty='2']").waitFor();
+      assert.deepEqual(await servings(), [9, 6, 3, 3]);
       await button("팥 한 봉 빼기").tap();
-      assert.equal(await cart.locator("[data-qty='4']").count(), 2);
+      assert.deepEqual(await quantities(), [3, 1, 1, 1]);
     }
     // Stock for a busy low-price day from experience, without consulting future orders.
     const topUp = async (index, n) => {
       const add = button(["반죽", "팥", "슈크림", "고구마", "치즈", "피자"][index] + " 한 봉 담기");
       for (let count = 0; count < n; count++) {
-        if ((await money(buy, "invoice")) + prices[index] > budget || (await add.isDisabled())) break;
+        if ((await money(buy, "invoice")) + prices[ids.indexOf(index)] > budget || (await add.isDisabled()))
+          break;
         await add.tap();
       }
     };
@@ -208,12 +215,14 @@ try {
         await topUp(4, 2);
         await topUp(5, 2);
       }
-    } else if (!first) {
-      for (let pair = 0; pair < 3; pair++) {
-        if ((await money(buy, "invoice")) + prices[0] + prices[1] > budget) break;
-        await topUp(0, 1);
-        await topUp(1, 1);
-      }
+    } else {
+      // Recreate the original single-flavour tutorial by explicitly stocking
+      // only red beans. The HUD regression uses the default three-flavour set.
+      await button("비우기").tap();
+      const pairs = Math.min(first ? 4 : 7, Math.floor(budget / (prices[0] + prices[1])));
+      await topUp(0, pairs);
+      await topUp(1, pairs);
+      assert.deepEqual(await quantities(), [pairs, pairs, 0, 0]);
     }
     assert.ok(await cart.evaluate((el) => el.scrollWidth <= el.clientWidth), "장바구니 가로 넘침");
     assert.ok(
@@ -302,6 +311,11 @@ try {
     const seconds = async () => Number(await hud.getAttribute("data-seconds"));
     const flour = () => section.locator("[data-batter]").getAttribute("data-batter").then(Number);
     const stock = await flour();
+    assert.equal(Number(await hud.getAttribute("data-rate")), i === 9 ? 0.585 : 0.9);
+    assert.deepEqual(
+      await section.locator("[data-menu]").evaluateAll((menus) => menus.map((b) => Number(b.dataset.menu))),
+      defaults[lvl].flatMap((amount, id) => (amount > 0 && id > 0 ? [id - 1] : [])),
+    );
     await compact(section);
     assert.equal(await hud.getAttribute("data-sold"), "0");
     assert.equal(await section.locator("[data-pan]").count(), 3 + Number(before?.tools.includes(2) || false));
@@ -348,6 +362,9 @@ try {
       const flavor = await first.getAttribute("data-flavor");
       await section.locator("[data-menu]").filter({ hasText: flavor }).click();
       await page.keyboard.press("1");
+      await section.locator('[data-pan="0"][data-stage=oiled]').waitFor();
+      assert.equal(await flour(), stock);
+      await page.keyboard.press("1");
       await section.locator('[data-pan="0"][data-stage=fill]').waitFor();
       assert.equal(await flour(), stock - 50);
       await page.keyboard.press("1");
@@ -369,6 +386,7 @@ try {
         const reviews = new Map();
         const start = Date.now();
         let gifts = 0,
+          oiled = Number(i === 6),
           fills = Number(i === 6),
           switches = 0,
           calls = 0,
@@ -482,7 +500,10 @@ try {
             const stage = pan.dataset.stage;
             if (i === 3 && !loss && pan.dataset.pan === "0" && stage === "flip") continue;
             if (pan.disabled) continue;
-            if (stage === "empty" && open-- > 0) pan.click();
+            if (stage === "empty" && open-- > 0) {
+              pan.click();
+              oiled++;
+            } else if (stage === "oiled") pan.click();
             else if (stage === "fill" && portions-- > 0) {
               pan.click();
               fills++;
@@ -503,6 +524,7 @@ try {
           guests: seen.size,
           reviews: [...reviews.values()],
           gifts,
+          oiled,
           fills,
           switches,
           flips,
@@ -528,6 +550,7 @@ try {
     assert.ok(data.calls > 0 && data.bags > 0 && data.stocked >= data.sales, JSON.stringify(data));
     assert.equal(data.sales, after.total - (before?.total || 0), "매대 포장량과 판매 장부 대조");
     assert.ok(data.fills >= data.stocked);
+    assert.ok(data.oiled >= data.fills && data.oiled > 0, "기름칠 없이 반죽이 들어간 틀");
     assert.ok(data.lowest <= 1 || data.declined > 0, "품절 마감 외에는 60초 경과");
     assert.equal(after.day, i + 2);
     const ending = section.locator("[data-ending]");
@@ -688,7 +711,7 @@ try {
   await page.locator('[data-pan="0"][data-stage=empty]').tap();
   await page.locator("[data-continue]").tap();
   await page.locator('[data-pan="1"][data-stage=empty]').tap();
-  for (const phase of ["fill", "flip", "ready"]) {
+  for (const phase of ["oiled", "fill", "flip", "ready"]) {
     for (const pan of [0, 1]) {
       await page.locator('[data-pan="' + pan + '"][data-stage=' + phase + "]:enabled").tap();
     }
@@ -734,12 +757,13 @@ try {
   await landscape.locator("[data-begin-day]").tap();
   await pan("empty").tap();
   await landscape.locator("[data-continue]").tap();
+  await pan("oiled").tap();
   await pan("fill").tap();
   await pan("front").waitFor();
   assert.ok(await landscape.locator("[data-pause]").isEnabled());
   assert.equal(await landscape.locator("[data-fast-wait]").isDisabled(), true);
   assert.deepEqual(errors, []);
-  console.log("WebKit 680×320 가로 화면에서 반죽·속 넣기·앞면 굽기 통과");
+  console.log("WebKit 680×320 가로 화면에서 기름칠·반죽·속 넣기·앞면 굽기 통과");
 } finally {
   await safari.close();
 }

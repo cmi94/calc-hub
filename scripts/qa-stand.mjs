@@ -60,7 +60,7 @@ for (const [engine, width, height] of [
         /줄 선|지나갈 손님|예상 손님|첫 주문은|팀 대기|마리 주세요/,
       );
     }
-    const buy = async (expectedCost) => {
+    const buy = async (expectedCost, flavor = "팥") => {
       await beforeOpening();
       const cash = Number(await L("[data-counter-status]").getAttribute("data-cash"));
       await L("[data-stock-open]").tap();
@@ -68,7 +68,7 @@ for (const [engine, width, height] of [
       assert.equal(await L("[data-cart]").getAttribute("data-available"), String(cash));
       await B("비우기").tap();
       await B("반죽 한 봉 담기").tap();
-      await B("팥 한 봉 담기").tap();
+      await B(flavor + " 한 봉 담기").tap();
       await L('[data-capacity="3"]').waitFor();
       const cost = Number(await L("[data-stock-buy]").getAttribute("data-invoice"));
       assert.equal(cost, expectedCost);
@@ -80,23 +80,41 @@ for (const [engine, width, height] of [
     };
     await p.goto(url);
     await L("[data-turn=prep][data-round='1']").waitFor();
+    await L("[data-help]").tap();
+    assert.match(await L("[data-game-guide]").innerText(), /기름칠[\s\S]*반죽[\s\S]*팥·슈크림·피자/);
+    await B("조작법 닫기").tap();
     assert.match(await environment(70), /첫눈/);
     await L('[data-counter-status][data-cash="5000"][data-available="5000"]').waitFor();
     assert.equal(await L("[data-round-event],[data-pan],[data-ending]").count(), 0);
     await buy(900);
     await L("[data-bake-ahead]").tap();
     await L("[data-turn=prep][data-round='1']").waitFor();
+    assert.equal(await L("[data-counter-status]").getAttribute("data-rate"), "0.9");
+    assert.deepEqual(
+      await L("[data-menu]").evaluateAll((items) => items.map((b) => [b.dataset.menu, b.dataset.grams])),
+      [
+        ["0", "45"],
+        ["1", "0"],
+        ["4", "0"],
+      ],
+      "첫날 팥만 구입한 경우",
+    );
     assert.equal(await L("[data-round-event],[data-keep]").count(), 0);
     await goals();
     await service(70);
     assert.doesNotMatch(await L("[data-game=bun]").innerText(), /두 학교가 한꺼번에 끝나요/);
     await closeGoals();
-    for (const stage of ["empty", "fill", "flip", "ready"]) {
+    for (const stage of ["empty", "oiled", "fill", "flip", "ready"]) {
       await L('[data-pan="2"][data-stage=' + stage + "]").waitFor();
       for (let i = 0; i < 3; i++) {
         if (engine === chromium) await p.keyboard.press(String(i + 1));
         else await L('[data-pan="' + i + '"][data-stage=' + stage + "]").tap();
       }
+      if (stage === "empty") {
+        assert.equal(await L("[data-stage=oiled]").count(), 3);
+        assert.equal(await L("[data-batter]").getAttribute("data-batter"), "150");
+      }
+      if (stage === "oiled") assert.equal(await L("[data-batter]").getAttribute("data-batter"), "0");
     }
     await L('[data-tray][data-count="3"]').waitFor();
     assert.equal(await L("[data-shelf]").count(), 10);
@@ -235,16 +253,51 @@ for (const [engine, width, height] of [
     await L("[data-pan='0']").tap();
     await L("[data-round-event]").waitFor();
     assert.notEqual(await L("[data-round-event]").getAttribute("data-round-event"), "bun-bell");
+
+    // A fresh stand can skip beans entirely. Spend 20 g twice to test both
+    // the 5 g remainder and the two sellable pastries still on the rack.
+    await L("[data-continue]").tap();
+    await L("[data-reset-game]").tap();
+    await L("[data-confirm-reset]").tap();
+    await L("[data-turn=prep][data-round='1']").waitFor();
+    const [name, id, invoice, price, profit] =
+      engine === chromium ? ["피자", 4, 1950, 1700, 1425] : ["슈크림", 1, 1200, 1250, 1275];
+    await buy(invoice, name);
+    await L("[data-bake-ahead]").tap();
+    const choice = L('[data-menu="' + id + '"]');
+    await choice.tap();
+    await L('[data-portion="20"]').tap();
+    for (const phase of ["empty", "oiled", "fill", "flip", "ready"]) {
+      for (const pan of [0, 1]) {
+        await L('[data-pan="' + pan + '"][data-stage=' + phase + "]:enabled").tap();
+      }
+    }
+    await beforeOpening();
+    assert.equal(await choice.getAttribute("data-grams"), "5");
+    assert.ok(await choice.isDisabled());
+    assert.equal(await L('[data-shelf][data-fill="' + id + '"]').count(), 2);
+    await L("[data-open-shop]").tap();
+    await L("[data-continue]").tap();
+    await first.waitFor();
+    assert.equal(await first.getAttribute("data-flavor"), name);
+    assert.equal(await first.getAttribute("data-price"), String(price));
+    await L("[data-pack-guest]:enabled").tap();
+    await L('[data-tray][data-count="0"]').waitFor();
+    assert.equal(await hud.getAttribute("data-sold"), "2");
+    await L("[data-next-guest]").tap();
+    await L("[data-close-early]:enabled,[data-turn-away]:enabled").first().tap();
+    assert.equal(await ending.getAttribute("data-income"), String(profit));
     assert.deepEqual(errors, []);
     console.log(
       "PASS",
       engine.name(),
       width + "×" + height,
-      "미리 굽기 · 사건과 목표에서 시간 정지 · 손님에게 2마리 포장 · 다음 손님에게 1마리 전달 · 품절 마감 · 약속 성공 ·",
+      "기름칠과 반죽 분리 · 미리 굽기 · 사건과 목표에서 시간 정지 · 손님에게 2마리 포장 · 다음 손님에게 1마리 전달 · 품절 마감 · 약속 성공 ·",
       "영업 순이익 3,650원",
       "· 상환 365원 · 마감 보유 " + after.cash + "원",
       "· 만족도 70→73점 · 부분 포장 추가 점수 없음",
       "· 마감 복원 · GM 시장 전환 · 두 번째 사건",
+      "· " + name + " 단독 개점 후 2마리 완판 순익 " + profit + "원",
     );
   } finally {
     await browser.close();

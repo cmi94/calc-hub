@@ -55,7 +55,8 @@ import {
   closeEarly,
   clearTray,
   shelve,
-  menuCount,
+  menuIds,
+  playRate,
   soldOut,
   turnAway,
   pack,
@@ -102,7 +103,8 @@ import css from "./bun.module.css";
 const KEY = "dgy:night-bus:v1";
 const won = (n: number) => n.toLocaleString("ko-KR") + "원";
 const actions = {
-  empty: "반죽 넣기",
+  empty: "기름칠",
+  oiled: "반죽 넣기",
   fill: "속 넣기",
   front: "앞면 굽는 중",
   back: "뒷면 굽는 중",
@@ -295,6 +297,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
           : "분홍 틀에 " + menus[s.selected].name + " " + s.portion + "g을 넣어요";
       if (stages.some((p) => p.name === "ready")) return "초록 틀을 눌러 매대에 올려요";
       if (stages.some((p) => p.name === "flip")) return "노란 틀을 눌러 뒤집어요";
+      if (!auto && stages.some((p) => p.name === "front")) return "노란색이 되면 틀을 눌러 뒤집어요";
       if (s.slot.some(Boolean)) return "굽고 있어요 · 초록색이 되면 매대에 올려요";
       if (noFlour || !s.stock.slice(1).some((g) => g >= 10))
         return s.preparing
@@ -302,7 +305,9 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
           : exhausted(s)
             ? "모두 팔렸어요 · 일찍 마감할 수 있어요"
             : "남은 빵을 팔며 손님을 기다려요";
-      return "구워 둘 맛을 고르고 빈 틀에 반죽을 부어요";
+      return s.oiled.some(Boolean)
+        ? "기름칠한 틀에 반죽을 부어요"
+        : "빈 틀을 눌러 기름칠해요. 여러 틀을 한 번에 쓸어도 돼요.";
     }
     if (shortage) return missing + " 품절 · 손님에게 알려 주세요";
     if (readyToPack)
@@ -335,10 +340,11 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
       return "♥ " + order.prefer + "g을 담으면 팁이 더 붙어요";
     if (need(s) > s.slot.length && available(s, "oven")) return "틀이 부족해요! 진우에게 한 마리를 맡겨요";
     return auto
-      ? "반죽과 속을 넣어요 · 뒤집기는 자동 · 초록 매대에 놓기"
-      : "반죽 → 속 넣기 → 노랑 뒤집기 → 초록 매대에 놓기";
+      ? "기름칠 → 반죽 → 속 넣기 · 뒤집기는 자동 · 초록 매대에 놓기"
+      : "기름칠 → 반죽 → 속 넣기 → 노랑 뒤집기 → 초록 매대에 놓기";
   }
   const tip = nextAction();
+  const choices = menuIds(level);
   const mission = challenge(s);
   const change = s.supply.costs[s.selected] - market(Math.max(1, display.day - 1)).costs[s.selected];
   function writeSign(tier: number) {
@@ -397,6 +403,43 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
   const drag = useRef<{ pointer: number; from: number; action: Phase; customer: number } | null>(null);
   const suppress = useRef(false);
   const [across, showAcross] = useState<number[]>([]);
+  const ingredientDrag = useRef<{ pointer: number; menu: number; x: number; y: number } | null>(null);
+  const [dropPan, setDropPan] = useState(-1);
+  const [dragMenu, setDragMenu] = useState(0);
+  const ignoreClick = useRef(false);
+  function dropIngredient(e: React.PointerEvent<HTMLButtonElement>, release = false) {
+    const d = ingredientDrag.current;
+    if (!d || e.pointerId !== d.pointer) return;
+    const moved = Math.hypot(d.x - e.clientX, d.y - e.clientY) > 8;
+    const target = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLButtonElement>("[data-pan]");
+    const pan = target && counter.current?.contains(target) ? Number(target.dataset.pan) : -1;
+    const eligible =
+      moved &&
+      pan >= 0 &&
+      !state.panel &&
+      !state.paused &&
+      state.mode === "live" &&
+      phase(s, pan).name === "fill";
+    setDropPan(!release && eligible ? pan : -1);
+    if (!release) return;
+    ingredientDrag.current = null;
+    ignoreClick.current = moved;
+    if (eligible) {
+      s.selected = d.menu;
+      act(pan);
+    }
+  }
+  // Chromium can swallow the first synthetic click following a quick swipe.
+  // Only activate a single touch released over the same control, never a drag away.
+  function finishTap(e: React.TouchEvent<HTMLButtonElement>) {
+    if (!e.cancelable || e.touches.length || e.changedTouches.length !== 1) return;
+    const button = e.currentTarget;
+    const touch = e.changedTouches[0];
+    if (!button.contains(document.elementFromPoint(touch.clientX, touch.clientY))) return;
+    if (button.hasAttribute("data-menu") && ignoreClick.current) return;
+    e.preventDefault();
+    button.click();
+  }
   function slide(e: React.PointerEvent<HTMLButtonElement>, release = false) {
     const d = drag.current;
     if (!d || d.pointer !== e.pointerId) return;
@@ -431,6 +474,12 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
         if (shelve(s, d.from)) fx("flip");
         repaint();
       }
+      return;
+    }
+    // Some touch browsers omit the click immediately after a drag. Consume the release once.
+    if (e.pointerType === "touch" && to === d.from && d.customer === idx) {
+      suppress.current = true;
+      act(to);
       return;
     }
     suppress.current = to !== d.from || d.customer !== idx;
@@ -471,8 +520,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
       i === -1
         ? stops[state.shop.level].name +
           " 이전 완료! " +
-          (state.shop.level === 3 ? "치즈·피자" : menus[state.shop.level].name) +
-          " 출시"
+          (state.shop.level === 1 ? "보온 장비 입고" : menus[state.shop.level].name + " 출시")
         : upgrades[i].name + " 설치 완료";
     save();
     fx("sale");
@@ -527,7 +575,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
               return;
             }
             if (day.preparing || day.orders[indexOfGuest(day)] || day.slot.some(Boolean)) state.fast = false;
-            tick(day, Math.min(delta, 120) * (state.fast ? 3 : state.slow ? 0.65 : 1));
+            tick(day, Math.min(delta, 120) * playRate(state.slow, state.fast));
             if (day.closed || day.orders[indexOfGuest(day)]) state.fast = false;
             budget += delta;
             if (day.closed) {
@@ -642,12 +690,12 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
       {setup && s.tier === 0 && s.supply.costs[0] >= prices[0] && (
         <p>팥 한 마리를 팔아도 재료비가 안 나와요.</p>
       )}
-      {setup && p.level > 0 && (
+      {setup && (
         <p>
           팥 기준 가격이에요.{" "}
-          {menus
-            .slice(1, menuCount(p.level))
-            .map((m) => m.name + " +" + m.extra + "원")
+          {choices
+            .slice(1)
+            .map((id) => menus[id].name + " +" + menus[id].extra + "원")
             .join(" · ")}
         </p>
       )}
@@ -679,6 +727,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
           data-turn={s.preparing ? "prep" : "play"}
           data-round={p.day}
           data-counter-status
+          data-rate={playRate(state.slow, state.fast)}
           data-seconds={seconds}
           data-queue={waiting(s)}
           data-sold={s.sold}
@@ -688,6 +737,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
           {s.preparing ? (
             <button
               data-prep-back
+              onTouchEnd={finishTap}
               onClick={() => {
                 if (backToPrep(s)) go("setup");
               }}
@@ -705,6 +755,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
             {!s.preparing && (
               <button
                 data-open-panel="price"
+                onTouchEnd={finishTap}
                 aria-label="가격표"
                 title="가격표"
                 onClick={() => showPanel("price")}
@@ -714,6 +765,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
             )}
             <button
               data-open-panel="stock"
+              onTouchEnd={finishTap}
               aria-label="재료와 매대"
               title="재료와 매대"
               onClick={() => showPanel("stock")}
@@ -722,6 +774,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
             </button>
             <button
               data-open-panel="goals"
+              onTouchEnd={finishTap}
               aria-label="오늘의 목표"
               title="오늘의 목표"
               onClick={() => showPanel("goals")}
@@ -730,6 +783,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
             </button>
             <button
               data-open-panel="menu"
+              onTouchEnd={finishTap}
               aria-label="장사 메뉴"
               title="장사 메뉴"
               onClick={() => showPanel("menu")}
@@ -738,6 +792,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
             </button>
             <button
               data-pause
+              onTouchEnd={finishTap}
               title={state.paused ? "계속" : "일시정지"}
               aria-label={state.paused ? "계속" : "일시정지"}
               onClick={() => act(-1)}
@@ -770,6 +825,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
               aria-label="장사 메뉴"
               title="장사 메뉴"
               data-open-panel="menu"
+              onTouchEnd={finishTap}
               onClick={() => showPanel("menu")}
             >
               <Menu />
@@ -797,6 +853,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
               type="button"
               key={idx}
               data-pack-guest
+              onTouchEnd={finishTap}
               data-packed={packed || finished}
               aria-label={packLabel}
               disabled={!readyToPack}
@@ -813,6 +870,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
               onClick={give}
               disabled={!readyToPack}
               data-guest={idx}
+              onTouchEnd={finishTap}
               data-flavor={menus[order.menu].name}
               data-price={price(order.tier, order.menu)}
               data-left={need(s)}
@@ -1000,25 +1058,56 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
             )}
             {live && s.ordered && (
               <div className={css.prep}>
-                <div className={css.tiers}>
-                  {menus.slice(0, menuCount(p.level)).map((menu, i) => (
-                    <button
-                      key={menu.name}
-                      data-menu={i}
-                      data-grams={s.stock[i + 1]}
-                      aria-label={menu.name + " " + s.stock[i + 1] + "g"}
-                      data-short={s.stock[i + 1] < 10}
-                      disabled={state.paused || s.stock[i + 1] < 10}
-                      aria-pressed={s.selected === i}
-                      onClick={() => {
-                        s.selected = i;
-                        repaint();
-                      }}
-                    >
-                      {menu.name}
-                      <small>{s.stock[i + 1] < 10 ? "품절" : ""}</small>
-                    </button>
-                  ))}
+                <div className={css.tiers} role="group" aria-label="속재료 고르기" data-filling={poured}>
+                  {choices.map((i) => {
+                    const menu = menus[i];
+                    return (
+                      <button
+                        key={menu.name}
+                        data-menu={i}
+                        onTouchEnd={finishTap}
+                        data-grams={s.stock[i + 1]}
+                        aria-label={menu.name + " " + s.stock[i + 1] + "g"}
+                        data-short={s.stock[i + 1] < 10}
+                        disabled={state.paused || s.stock[i + 1] < 10}
+                        aria-pressed={s.selected === i}
+                        title={
+                          menu.name +
+                          (s.stock[i + 1] < 10
+                            ? " · 속 재료 부족"
+                            : " · 골라서 틀을 누르거나 반죽에 끌어 넣기")
+                        }
+                        onPointerDown={(e) => {
+                          if (!e.isPrimary || e.button !== 0) return;
+                          ignoreClick.current = false;
+                          setDragMenu(i);
+                          ingredientDrag.current = {
+                            menu: i,
+                            pointer: e.pointerId,
+                            x: e.clientX,
+                            y: e.clientY,
+                          };
+                          e.currentTarget.setPointerCapture(e.pointerId);
+                        }}
+                        onPointerMove={(e) => dropIngredient(e)}
+                        onPointerUp={(e) => dropIngredient(e, true)}
+                        onPointerCancel={() => {
+                          ingredientDrag.current = null;
+                          setDropPan(-1);
+                        }}
+                        onClick={(e) => {
+                          if (ignoreClick.current && e.detail !== 0) {
+                            ignoreClick.current = false;
+                            return;
+                          }
+                          s.selected = i;
+                          repaint();
+                        }}
+                      >
+                        {menu.name}
+                      </button>
+                    );
+                  })}
                 </div>
                 <div className={css.portions} role="group" aria-label="한 마리에 넣을 속의 양">
                   <span data-batter={s.stock[0]}>
@@ -1030,6 +1119,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                     <button
                       key={g}
                       data-portion={g}
+                      onTouchEnd={finishTap}
                       title={"속 " + g + "g"}
                       disabled={state.paused || s.stock[s.selected + 1] < g}
                       aria-pressed={s.portion === g}
@@ -1070,6 +1160,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                     </span>
                     <button
                       data-open-shop
+                      onTouchEnd={finishTap}
                       disabled={state.paused}
                       onClick={() => {
                         startServing(s);
@@ -1118,7 +1209,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                       >
                         {b ? (
                           <>
-                            {level > 0 && <small>{menus[b.menu].name}</small>}
+                            <small>{menus[b.menu].name}</small>
                             {b.early && s.pledged && coming?.goal === "pre" && (
                               <i className={css.star} aria-hidden>
                                 ★
@@ -1143,34 +1234,38 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
               <div className={css.grill}>
                 {s.slot.map((item, i) => {
                   const stage = stages[i],
+                    filling = dropPan === i ? dragMenu : s.selected,
+                    gramsLeft = s.stock[filling + 1],
                     nearBurn =
                       (stage.name === "flip" || stage.name === "ready" || stage.name === "fill") &&
                       stage.fill < 0.28,
                     suggested =
-                      stage.name === "empty" &&
+                      (stage.name === "empty" || stage.name === "oiled") &&
                       s.ordered &&
                       s.stock[0] >= 50 &&
                       s.stock[s.selected + 1] >= s.portion &&
                       live &&
                       !!order &&
                       s.selected === order.menu &&
-                      stages.slice(0, i).filter((p) => p.name === "empty").length < leftToMake,
+                      stages.slice(0, i).filter((p) => p.name === "empty" || p.name === "oiled").length <
+                        leftToMake,
                     word =
                       stage.name === "ready"
                         ? "매대에 놓기"
                         : stage.name === "fill"
-                          ? flavorLeft < 10
+                          ? gramsLeft < 10
                             ? "맛 바꾸기"
-                            : flavorLeft < s.portion
+                            : gramsLeft < s.portion
                               ? "양 줄이기"
-                              : menus[s.selected].name + " 넣기"
-                          : stage.name === "empty" && s.ordered && emptyPanMessage
+                              : menus[filling].name + " 넣기"
+                          : (stage.name === "empty" || stage.name === "oiled") && s.ordered && emptyPanMessage
                             ? emptyPanMessage
                             : actions[stage.name];
                   return (
                     <button
                       key={i}
                       data-pan={i}
+                      data-drop={dropPan === i || undefined}
                       data-flavor={item ? menus[item.menu].name : undefined}
                       data-pour={suggested || undefined}
                       data-hot={nearBurn || undefined}
@@ -1178,7 +1273,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                       disabled={
                         !state.ready ||
                         state.paused ||
-                        (stage.name === "empty" && s.ordered && !!emptyPanMessage)
+                        ((stage.name === "empty" || stage.name === "oiled") && s.ordered && !!emptyPanMessage)
                       }
                       aria-label={
                         i +
@@ -1208,7 +1303,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                       {nearBurn && <small>곧 타요!</small>}
                       <Fish state={stage.name} menu={item?.menu} grams={item?.grams} />
                       <b>
-                        {stage.name === "empty" && !emptyPanMessage
+                        {stage.name === "oiled" && !emptyPanMessage
                           ? "반죽"
                           : stage.name === "front" || stage.name === "back"
                             ? "굽는 중"
@@ -1476,9 +1571,9 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                 <b>
                   반죽 {s.stock[0]}g · {Math.floor(s.stock[0] / 50)}마리분
                 </b>
-                {menus.slice(0, menuCount(level)).map((m, i) => (
-                  <p key={m.name}>
-                    {m.name} {s.stock[i + 1]}g · 매대 {s.tray.filter((b) => b?.menu === i).length}마리
+                {choices.map((i) => (
+                  <p key={i}>
+                    {menus[i].name} {s.stock[i + 1]}g · 매대 {s.tray.filter((b) => b?.menu === i).length}마리
                   </p>
                 ))}
                 <p>
@@ -1542,8 +1637,9 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                     한 마리당 50원씩 더 받아요. 기본 12초가 지나 식으면 200원을 깎아 줘요. 보온 덮개로 10초를
                     늘리고 온열 매대를 사면 마감까지 따뜻해요. 가로로 그으면 같은 색 틀이 한 번에 움직여요.
                     진우는 한 마리를 더 굽고 나래는 다 익은 빵을 매대로 옮겨요. 한 팀당 한 번, 기본으로 가게
-                    단계만큼 도와줘요. 틀을 눌러 반죽을 부어요. 맛과 양을 골라 한 번 더 누르면 속을 넣어요.
-                    노란 테두리가 뜨면 뒤집고 초록색이면 매대로 옮겨요. 숫자키 1~
+                    단계만큼 도와줘요. 빈 틀을 한 번 누르면 기름칠, 한 번 더 누르면 반죽이에요. 양을 정하고
+                    원하는 속을 반죽 위로 끌어 놓거나, 맛을 고른 뒤 반죽을 누르세요. 노란 테두리가 뜨면 뒤집고
+                    초록색이면 매대로 옮겨요. 숫자키 1~
                     {s.slot.length}도 돼요. 손님이 떠나기 전에 주문을 모두 채우면 단골 팁이 붙어요. 맛은 직접
                     바꿔요. ♥ 표시대로 속을 넣으면 한 마리에 150원씩 더 받고 세 번 맞추면 소문이 나요. 10g을
                     원하지 않는 손님에게 두 마리 이상 적게 담으면 평판이 내려가요. 세 마리마다 다음 날 손님도

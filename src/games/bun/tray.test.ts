@@ -41,10 +41,11 @@ import { blockedTask, current, events, taskResult, taskWarning, nextDeck } from 
 
 function stocked(event?: number, level = 0) {
   const s = shift({ ...initial(),cash:1000000, level, deck: event === undefined ? undefined : [event] }, 1);
-  expect(purchase(s, standardCart(s))).toBe(true);
+  expect(purchase(s, level === 0 ? [4,4,0,0,0,0] : standardCart(s))).toBe(true);
   return s;
 }
 function bake(s: Shift, i = 0) {
+  expect(tap(s, i)).toBe("oil");
   expect(tap(s, i)).toBe("pour");
   expect(tap(s, i)).toBe("fill");
   tick(s, 1100);
@@ -56,7 +57,7 @@ describe("미리 구워 둔 매대", () => {
   it("첫 손님을 멈춘 채 세 틀을 채우고, 한 번씩만 꺼내 판다", () => {
     const s = stocked();
     expect(beginPrep(s)).toBe(true);
-    for (const phase of ["empty", "fill", "flip", "ready"] as const) {
+    for (const phase of ["empty", "oiled", "fill", "flip", "ready"] as const) {
       expect(sweep(s, 0, 2, phase)).toBe(3);
       if (phase === "fill" || phase === "flip") tick(s, 925);
     }
@@ -102,6 +103,7 @@ describe("미리 구워 둔 매대", () => {
   it("덜 익은 빵과 탄 빵을 옮길 수 없다", () => {
     const s = stocked();
     beginPrep(s);
+    tap(s, 0);
     tap(s, 0);
     expect(shelve(s, 0)).toBe(false);
     tap(s, 0);
@@ -254,6 +256,7 @@ describe("다음 영업의 사건", () => {
     const b = stocked(11);
     tap(b, 0);
     tap(b, 0);
+    tap(b, 0);
     tick(b, 820);
     expect(phase(b, 0).name).toBe("flip");
   });
@@ -310,7 +313,7 @@ describe("준비와 영업의 경계", () => {
   it("가득 찬 매대가 공사로 좁아지면 판 빵 자리만 내준다", () => {
     const shop = { ...initial(), deck: [4] };
     const s = prepareDay(shop);
-    purchase(s, standardCart(s));
+    expect(purchase(s, [4,4,0,0,0,0])).toBe(true);
     beginPrep(s);
     for (let i = 0; i < 10; i++) {
       bake(s);
@@ -342,6 +345,7 @@ it("시작 전 태운 빵이나 부족한 반죽 때문에 불가능해진 일�
   expect(blockedTask(s)).toBe("");
   beginPrep(s);
   tap(s, 0);
+  tap(s, 0);
   tick(s, 4000);
   tap(s, 0);
   startServing(s);
@@ -365,12 +369,12 @@ it("미리 구운 빵이 충분하면 손님 부족은 일감을 막지 않는�
 
 describe("개점 전에는 주문도 손님도 없다", () => {
   it.each([0, 1, 2, 3])(
-    "가게 %i단계에서 가격과 평판이 바뀌어도 기본 발주는 재고와 규모만 따른다",
+    "첫날 이후 가게 %i단계에서 가격과 평판이 바뀌어도 기본 발주는 재고와 규모만 따른다",
     (level) => {
-      const shop = { ...initial(),cash:100000, level, pantry: [150, 45, 0, 0, 0, 0] };
+      const shop = { ...initial(),cash:100000, day: 2, level, pantry: [150, 45, 0, 0, 0, 0] };
       const cart = standardCart(prepareDay(shop));
       prices.forEach((_, tier) => {
-        const s = prepareDay({ ...shop, fame: tier, day: 1 + tier }, tier);
+        const s = prepareDay({ ...shop, fame: tier, day: 2 + tier }, tier);
         expect(s.orders).toEqual([]);
         expect(standardCart(s)).toEqual(cart);
         expect(startServing(s)).toBe(false);
@@ -395,7 +399,7 @@ describe("개점 전에는 주문도 손님도 없다", () => {
     expect(purchase(s, [2, 1, 1, 0, 0, 0])).toBe(true);
     expect(beginPrep(s)).toBe(true);
     s.selected = 1;
-    for (const stage of ["empty", "fill", "flip", "ready"] as const) {
+    for (const stage of ["empty", "oiled", "fill", "flip", "ready"] as const) {
       expect(sweep(s, 0, 2, stage)).toBe(3);
       if (stage === "fill" || stage === "flip") tick(s, 950);
     }

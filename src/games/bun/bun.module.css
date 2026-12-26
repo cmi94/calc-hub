@@ -2054,3 +2054,37 @@
   font-size: 11px;
   text-align: center;
 }
+
+.game .prep .tiers button,
+.game .grill button[data-stage="ready"] {
+  touch-action: none;
+}
+.game .prep .tiers button {
+  --flavor: #933b40;
+  box-shadow: inset 0 -4px var(--flavor);
+}
+.game .prep .tiers button[data-menu="1"] {
+  --flavor: #ffcd52;
+}
+.game .prep .tiers button[data-menu="2"] {
+  --flavor: #b07cbe;
+}
+.game .prep .tiers button[data-menu="3"] {
+  --flavor: #ed9121;
+}
+.game .prep .tiers button[data-menu="4"] {
+  --flavor: #ea5228;
+}
+.game .prep .tiers button[data-short="true"] {
+  text-decoration: line-through 2px;
+  box-shadow: none;
+}
+.game .grill button[data-stage="oiled"] {
+  border-color: #e2ae49;
+  background: #493922;
+  color: #ffe4a1;
+}
+.game .grill button[data-drop="true"] {
+  outline: 3px solid #98f5ad;
+  outline-offset: -3px;
+}

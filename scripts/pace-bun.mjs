@@ -46,6 +46,11 @@ try {
     });
   await page.goto(new URL("bungeoppang", root).href);
   await one("[data-stock-open]").waitFor();
+  // The controls render before Phaser paints the street. Capture the first playable frame.
+  await one('canvas[height="94"]').waitFor();
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
   await shot("start");
   const hiddenOrders = async () => {
     assert.equal(
@@ -87,8 +92,10 @@ try {
         left: Number(talk?.dataset.left || 0),
         price: Number(talk?.dataset.price),
         sold: Number(status?.dataset.sold),
+        batter: Number(el.querySelector("[data-batter]")?.dataset.batter),
         taste,
         pans,
+        rate: Number(status?.dataset.rate),
         seconds: Number(status?.dataset.seconds),
         queue: Number(status?.dataset.queue),
         wait: talk?.querySelector("progress")?.value,
@@ -98,6 +105,7 @@ try {
         canPack: available("[data-pack-guest]"),
         next: available("[data-next-guest]"),
         soldOut: available("[data-turn-away]"),
+        endsOnShortage: el.querySelector("[data-turn-away]")?.textContent.includes("마감하기"),
         canHelp: available("[data-assist=oven]"),
         early: available("[data-close-early]"),
         canSpeed: available("[data-fast-wait]"),
@@ -163,11 +171,20 @@ try {
     await hiddenOrders();
     const rows = await cart.locator("[data-pack]").evaluateAll((packs) =>
       packs.map((b) => ({
+        pack: Number(b.dataset.pack),
         label: b.querySelector("b").innerText,
         text: b.querySelector("small").innerText,
         qty: Number(b.querySelector("[data-qty]").dataset.qty),
         portions: Number(b.querySelector("[data-servings]").dataset.servings),
       })),
+    );
+    const level = Number(await one("[data-level]").getAttribute("data-level"));
+    const packs = level < 2 ? [0, 1, 2, 5] : level === 2 ? [0, 1, 2, 3, 5] : [0, 1, 2, 3, 4, 5];
+    rows.sort((a, b) => a.pack - b.pack);
+    assert.deepEqual(
+      rows.map((r) => r.pack),
+      packs,
+      "가게 단계별 장보기 품목 오류",
     );
     const invoice = Number(await one("[data-stock-buy]").getAttribute("data-invoice"));
     const budget = Number(await cart.getAttribute("data-available"));
@@ -260,6 +277,12 @@ try {
     const draft = await readCart();
     assert.equal(draft.budget, wallet.available, "장보기 가능액 불일치");
     if (day === 1) {
+      assert.deepEqual(
+        draft.rows.map((r) => r.qty),
+        [3, 1, 1, 1],
+        "첫 장보기 기본 수량 오류",
+      );
+      assert.equal(draft.invoice, 4050, "첫 장보기 기본 금액 오류");
       await shot("stock");
       await timer.read(
         (await one("[data-cart] p").innerText()) + " " + (await one("[data-cart] footer small").innerText()),
@@ -268,6 +291,7 @@ try {
     // The shop's starter basket accounts for sealed bags. Extend it with matching batter and fillings
     // only while both fit. During a festival, spread the safety stock over the unlocked flavors.
     const { prices, rows } = draft;
+    const packs = rows.map((row) => row.pack);
     let spare = draft.budget - draft.invoice;
     assert.ok(spare >= 0, "기본 장바구니가 보유액을 초과함");
     const stock = rows.map((r) => r.portions);
@@ -312,9 +336,16 @@ try {
     console.log(
       "STOCK",
       day,
-      JSON.stringify({ cash: wallet.cash, budget: draft.budget, invoice: final.invoice, spare, stock }),
+      JSON.stringify({
+        cash: wallet.cash,
+        budget: draft.budget,
+        invoice: final.invoice,
+        spare,
+        packs,
+        stock,
+      }),
     );
-    return { ...ready, invoice: final.invoice, stock };
+    return { ...ready, invoice: final.invoice, packs, stock };
   };
   const bakeAhead = async (day, purchase) => {
     await timer.read(await one("[data-bake-ahead]").innerText(), 2);
@@ -323,12 +354,24 @@ try {
     await hiddenOrders();
     const trays = one("[data-tray]");
     assert.equal(await trays.getAttribute("data-heated"), String(heated), "온열 매대 설치 상태 불일치");
-    const { stock } = purchase;
-    const batch = Math.min(stock[0], stock.length === 2 ? 2 : heated ? 3 : 1);
-    const fill = stock.slice(1).indexOf(Math.max(...stock.slice(1)));
+    // Cart pack numbers are stable even while the menu has gaps. Pizza uses pack 5 and menu 4.
+    const { stock, packs } = purchase;
+    const menuIds = await game
+      .locator("[data-menu]")
+      .evaluateAll((nodes) => nodes.map((node) => Number(node.dataset.menu)).sort((a, b) => a - b));
+    assert.deepEqual(
+      menuIds,
+      packs.slice(1).map((n) => n - 1),
+      "재료와 메뉴 번호 불일치",
+    );
+    const pick = day === 1 ? packs.indexOf(1) : stock.indexOf(Math.max(...stock.slice(1)), 1);
+    const fill = packs[pick] - 1;
+    const batch = Math.min(stock[0], stock[pick], day === 1 ? 2 : heated ? 3 : 1);
+    const flavors = new Set(packs.filter((id, i) => id && stock[i] > 0).map((id) => id - 1));
     const menu = one('[data-menu="' + fill + '"]');
     if ((await menu.getAttribute("aria-pressed")) !== "true") await tap(menu);
     const since = performance.now();
+    const stages = new Set();
     let taps = 0,
       swipes = 0;
     while (Number(await trays.getAttribute("data-count")) < batch) {
@@ -343,14 +386,23 @@ try {
       const filled =
         ui.pans.filter((p) => p.phase !== "empty").length + Number(await trays.getAttribute("data-count"));
       const stage =
-        ["ready", "flip", "fill"].find((s) => ui.pans.some((p) => p.phase === s)) ||
+        ["ready", "flip", "fill", "oiled"].find((s) => ui.pans.some((p) => p.phase === s)) ||
         (filled < batch ? "empty" : null);
       if (stage) {
         const result = await touchPans(ui.pans, stage, stage === "empty" ? batch - filled : batch);
-        if (result) taps++;
+        if (result && day === 1 && stage === "empty") {
+          assert.equal((await counter()).batter, ui.batter, "기름칠 중 반죽 차감");
+          await shot("oiled");
+        }
+        if (result) {
+          taps++;
+          stages.add(stage);
+        }
         if (result === "drag") swipes++;
       } else await page.waitForTimeout(70);
     }
+    for (const step of ["empty", "oiled", "fill", "ready"])
+      assert.ok(stages.has(step), "미리 굽기 단계 누락 " + step);
     assert.equal(await one("[data-round-event]").count(), 0, "영업 전 사건 공개");
     const back = one("[data-prep-back]");
     await tap(back);
@@ -366,14 +418,14 @@ try {
       assert.equal(top.budget, purchase.available, "미리 구운 뒤 구매 한도에서 기존 재료비가 빠지지 않음");
       assert.equal(top.invoice, 0, "추가 구매가 이전 결제액까지 청구함");
       assert.equal(top.rows[0].portions, stock[0] - batch, "사용한 반죽 복원됨");
-      assert.equal(top.rows[1 + fill].portions, stock[1 + fill] - batch, "사용한 속 복원됨");
+      assert.equal(top.rows[pick].portions, stock[pick] - batch, "사용한 속 복원됨");
       const low = top.rows
         .map((row, i) => ({ i, ...row }))
         .slice(1)
         .sort((a, b) => a.portions - b.portions)[0];
       const add =
-        day === 1 && top.prices[0] + top.prices[low.i] <= top.budget
-          ? [0, low.i]
+        day === 1 && top.prices[0] + top.prices[pick] <= top.budget
+          ? [0, pick]
           : low.portions < 6 && top.prices[low.i] <= top.budget
             ? [low.i]
             : [];
@@ -381,6 +433,7 @@ try {
         for (const i of add) {
           await tap(btn(top.rows[i].label + " 한 봉 담기"));
           extra += top.prices[i];
+          if (i) flavors.add(packs[i] - 1);
         }
         assert.equal((await readCart()).invoice, extra, "추가 청구액 오류");
         await timer.read(await one("[data-stock-buy]").innerText(), 2);
@@ -394,12 +447,21 @@ try {
         "추가 장보기 후 총액 오류",
       );
     }
+    if (day === 1) assert.equal(extra, 900, "첫날 반죽·팥 추가 구매 금액 오류");
     console.log(
       "PREP",
       day,
-      JSON.stringify({ batch, taps, swipes, extra, remaining: purchase.available - extra }),
+      JSON.stringify({
+        batch,
+        fill,
+        stages: [...stages],
+        taps,
+        swipes,
+        extra,
+        remaining: purchase.available - extra,
+      }),
     );
-    return { batch, extra };
+    return { batch, extra, flavors };
   };
 
   let lastCustomers = 0;
@@ -420,7 +482,8 @@ try {
     const first = await counter();
     assert.equal(first?.guest, null, "첫 손님이 개점과 동시에 등장함");
     assert.ok(first.seconds >= 58 && first.seconds <= 60, "60초 영업 확인");
-    console.log("OPEN", day, first.seconds);
+    assert.equal(first.rate, 0.9, "영업 시작 시 기본 재생 속도 불일치");
+    console.log("OPEN", day, first.seconds, first.rate);
     assert.equal(Number(await one("[data-tray]").getAttribute("data-count")), pre.batch, "미리 구운 빵 누락");
     // The first batch is already on display. Wait for the incident, then bake to incoming orders.
     const incident = one("dialog[open] [data-round-event]");
@@ -430,10 +493,13 @@ try {
     await tap(one("[data-continue]"));
     await incident.waitFor({ state: "hidden" });
     const eventSeconds = (performance.now() - eventAt) / 1000;
+    const orders = [];
     const visitors = new Set(),
       served = new Set();
     let swipes = 0,
       presses = 0,
+      oils = 0,
+      pours = 0,
       fills = 0,
       switches = 0,
       help = 0,
@@ -453,18 +519,20 @@ try {
       prevSeconds = first.seconds;
     while (true) {
       const time = performance.now();
-      assert.ok(time - cooking < 120000, "60초 영업이 끝나지 않음");
+      // A 60-second shift runs at 0.9x. Incident reading and a paused panel do not advance it.
+      assert.ok(time - cooking < 135000, "60초 영업이 끝나지 않음");
       const ui = await counter();
       if (idle) wait += time - lastTick;
       lastTick = time;
       if (!ui) break;
       assert.ok(ui.seconds >= 0 && ui.seconds <= prevSeconds, "마감 시계가 되돌아감");
       prevSeconds = ui.seconds;
+      if (!fastWait) assert.equal(ui.rate, 0.9, "기본 속도 변경됨");
       assert.ok(Number.isInteger(ui.sold) && ui.sold >= sold, "판매량 누락 또는 감소");
       sold = ui.sold;
       assert.ok(Number.isInteger(ui.queue) && ui.queue >= 0, "대기 인원 누락");
       longestQueue = Math.max(longestQueue, ui.queue);
-      idle = ui.guest === null && ui.pans.every((p) => p.phase === "empty");
+      idle = ui.guest === null && ui.pans.every((p) => p.phase === "empty" || p.phase === "oiled");
       if (ui.paused) {
         await attempt(one("[data-pause]"));
         continue;
@@ -476,6 +544,10 @@ try {
       if (ui.guest !== null && !visitors.has(ui.guest)) {
         assert.ok(ui.taste && ui.price >= plan.sign, "손님 주문 맛 또는 가격 누락");
         assert.ok(Number.isSafeInteger(ui.taste.grams) && ui.taste.grams >= 0, "메뉴 재고 누락");
+        assert.ok(pre.flavors.has(Number(ui.taste.id)), "장보지 않은 맛을 주문함 " + ui.taste.label);
+        if (day === 1 && !visitors.size)
+          assert.deepEqual([ui.taste.label, ui.left], ["팥", 2], "첫 주문 불일치");
+        orders.push(ui.taste.label + " " + ui.left);
         visitors.add(ui.guest);
         firstSeen ??= 60 - ui.seconds;
         await timer.move();
@@ -530,7 +602,10 @@ try {
         }
       }
       if (ui.soldOut) {
-        if (await attempt(one("[data-turn-away]:enabled"))) turnedAway++;
+        if (await attempt(one("[data-turn-away]:enabled"))) {
+          turnedAway++;
+          early ||= ui.endsOnShortage;
+        }
         continue;
       }
       if (ui.early) {
@@ -544,35 +619,49 @@ try {
         else await attempt(one("[data-clear-mode]:enabled"));
         continue;
       }
-      if (ui.taste && ui.left && !ui.taste.active && ui.taste.enabled) {
+      const filling = ui.pans.filter((p) => p.phase === "fill").length;
+      if (filling && ui.taste && ui.left && !ui.taste.active && ui.taste.enabled) {
         if (await attempt(one('[data-menu="' + ui.taste.id + '"]:enabled'))) switches++;
         continue;
       }
-      const filling = ui.pans.filter((p) => p.phase === "fill").length;
       const underway = ui.pans.filter(
-        (p) => !["burn", "empty", "fill"].includes(p.phase) && p.filling === ui.taste?.label,
+        (p) => ["front", "flip", "back", "ready"].includes(p.phase) && p.filling === ui.taste?.label,
       ).length;
       const missing = ui.left - ui.matches - underway - filling;
       if (
         ui.taste?.active &&
         missing > 0 &&
         ui.canHelp &&
+        ui.taste.grams >= 15 * (filling + 1) &&
         (ui.left - ui.matches > ui.pans.length || ui.wait < 0.35 || ui.seconds < 5)
       ) {
         if (await attempt(one("[data-assist=oven]:enabled"))) help++;
         continue;
       }
-      const hasEmptyPan = ui.pans.some((p) => p.phase === "empty" && p.active);
-      if (canServe && missing > 0 && (!ui.taste?.enabled || (!hasEmptyPan && !underway && !filling))) {
+      // Oil does not consume stock. Pour only into oiled pans and never start more than the available filling.
+      const oiled = ui.pans.filter((p) => p.active && p.phase === "oiled").length;
+      const empty = ui.pans.filter((p) => p.active && p.phase === "empty").length;
+      const available = ui.taste?.enabled
+        ? Math.min(missing, Math.floor(ui.batter / 50), Math.floor(ui.taste.grams / 15) - filling)
+        : 0;
+      if (canServe && missing > 0 && !underway && !filling && (available <= 0 || !(oiled || empty))) {
         if (await attempt(one("[data-pack-guest]:enabled"))) packs++;
         continue;
       }
-      const pour = ui.taste?.active && ui.taste.enabled && missing > 0 && hasEmptyPan;
-      if (filling || pour) {
-        const hit = await touchPans(ui.pans, filling ? "fill" : "empty", filling || missing);
+      const action = filling
+        ? "fill"
+        : available > 0 && oiled
+          ? "oiled"
+          : available > 0 && empty
+            ? "empty"
+            : null;
+      if (action) {
+        const hit = await touchPans(ui.pans, action, filling || available);
         if (hit) {
           if (hit === "drag") swipes++;
-          if (filling) fills++;
+          if (action === "empty") oils++;
+          if (action === "oiled") pours++;
+          if (action === "fill") fills++;
           presses++;
         }
         continue;
@@ -605,6 +694,7 @@ try {
         title,
         verdict,
         seconds: serviceSeconds,
+        clockRate: first.rate,
         sold: traySales,
         eventSeconds,
         firstSeen: firstSeen ?? null,
@@ -613,9 +703,12 @@ try {
         early,
         guests,
         atCounter: visitors.size,
+        orders,
         complete,
         presses,
         swipes,
+        oils,
+        pours,
         fills,
         switches,
         help,
