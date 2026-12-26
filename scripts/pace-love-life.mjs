@@ -48,9 +48,14 @@ async function run(browser, slug) {
       game = page.locator("section[data-game=" + slug + "]"),
       canvas = game.locator("[data-ready=true] canvas"),
       isLove = slug === "love";
-    await canvas.waitFor();
+    await game.locator("[data-kit]:enabled").first().waitFor();
     timer.start();
     for (const [i, pick] of paths[slug].entries()) {
+      await game.locator("[data-turn=prep]").waitFor();
+      await timer.read(await game.locator("[data-environment]").innerText());
+      await timer.read(await game.locator("[data-prepare]").innerText(), 2);
+      const kit = isLove ? i % 2 : Number([0, 4, 9].includes(i));
+      await game.locator('[data-kit="' + kit + '"]').tap();
       await canvas.waitFor();
       const choices = game.locator("[data-choice]"),
         target = choices.filter({ hasText: pick });
@@ -90,6 +95,11 @@ async function run(browser, slug) {
         await page.mouse.up();
       };
       if (isLove) {
+        await timer.move();
+        await page.touchscreen.tap(...spot(240, 148));
+        await timer.read(await game.locator("[data-round-event]").innerText(), 2);
+        spot = await aim();
+        await drag(spot(68, 260), spot(208, 260));
         const face = [85, 320, 160, 320, 160, 320, 160, 320][i];
         const hold = async (x, y, phase) => {
           await timer.move();
@@ -143,6 +153,9 @@ async function run(browser, slug) {
           await timer.move();
           await page.touchscreen.tap(...spot(48 + 48 * x, 108 + 44 * y));
         };
+        if (!(await game.locator("[data-round-event]").count())) await tap(4, 4);
+        await timer.read(await game.locator("[data-round-event]").innerText(), 2);
+        spot = await aim();
         if (i >= 3 && i < 12) {
           await tap(left ? 7 : 1, 5);
           await game.locator("[data-carrying=true]").waitFor();
@@ -157,7 +170,7 @@ async function run(browser, slug) {
           await game.locator("[data-given=true]").waitFor();
         }
         if ([0, 4, 9].includes(i)) {
-          await tap(left ? 0 : 8, 1);
+          await tap(bridge, 1);
           await game.locator("[data-letter=true]").waitFor();
         }
         const letter = (await target.innerText())[0],
@@ -167,6 +180,9 @@ async function run(browser, slug) {
       }
       await timer.move();
       await target.tap();
+      await timer.read(await game.locator("[data-turn-result]").innerText());
+      await timer.move();
+      await game.locator("[data-close-turn]").tap();
       timer.lap(i + 1 + " " + pick);
     }
     const end = game.locator("[data-ending] h3");

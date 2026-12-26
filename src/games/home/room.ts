@@ -1,6 +1,17 @@
+import { pickUp } from "../career/turn";
 import type Phaser from "phaser";
 import { poster } from "../career/poster";
-import { blueprint, furniture, placement, positionCost, home, garden, type HomeState } from "./engine";
+import {
+  blueprint,
+  furniture,
+  placement,
+  rewards,
+  positionCost,
+  home,
+  garden,
+  neighborhood,
+  type HomeState,
+} from "./engine";
 
 const xOf = (i: number) => 60 + (i % 4) * 120;
 const yOf = (i: number) => 115 + Math.floor(i / 4) * 86;
@@ -40,9 +51,11 @@ export function roomScene(
     const plan = blueprint(s);
     if (plan.tray[i] === undefined) return;
     selected = plan.tray[i];
+    if (s.turn && s.turn.held !== selected) read().choose(pickUp + selected);
     forecasts = plan.leak < 0 ? s.room.map((_, cell) => positionCost(s, selected, cell)) : [];
     hover = plan.leak >= 0 ? plan.leak : plan.goal[0];
   }
+  if (state.turn?.held !== undefined && !state.placed) select(blueprint(state).tray.indexOf(state.turn.held));
   function drop(cell: number) {
     const { s, choose } = read();
     if (cell < 0 || s.placed || home.done(s)) return;
@@ -257,6 +270,7 @@ export function roomScene(
     box(cat - 6, 51, 12, 6, "#fff5de", 3);
     // Distinguish the requested article from the optional location bonus.
     const preview = !s.placed && selected >= 0 && plan.leak < 0;
+    const seats = plan.leak < 0 && !s.placed ? neighborhood(s)?.seats : undefined;
     for (let i = 0; i < 16; i++) {
       const x = xOf(i),
         y = yOf(i),
@@ -317,9 +331,13 @@ export function roomScene(
         box(x - 55, y - 38, 110, 76, valid ? "#ccffec99" : "#ffd5c898", 9, 4, valid ? "#20594e" : "#b03e26");
         if (!drag) drawPiece(selected, x, y + 2, 0.9);
       }
+      if (seats?.includes(i)) {
+        dot(x - 38, y - 24, 16, "#672d88", 2);
+        text("♥", x - 38, y - 23, "#fff5dc", 21);
+      }
       if (preview && s.room[i] < 0 && forecasts[i]?.pair) {
-        box(x + 6, y - 39, 49, 24, "#743616", 6);
-        text("+40", x + 30, y - 26, "#fff6bf", 17);
+        box(x + 2, y - 39, 53, 24, "#743616", 6);
+        text("+" + rewards(s).pair, x + 28, y - 26, "#fff6bf", 17);
       }
     }
     box(0, 416, 480, 104, "#174747");

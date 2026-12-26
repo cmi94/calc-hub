@@ -94,14 +94,42 @@ async function scenario(browser, name, index) {
       return { x: (x * b.width) / w, y: (y * b.height) / h };
     };
     const interact = async (position) => (width < 500 ? stage.tap({ position }) : stage.click({ position }));
-    async function operate() {
+    const turn = (step) => game.locator("[data-turn=" + step + "]");
+    const event = game.locator("[data-round-event]");
+    const setup = game.locator("[data-prepare='0']:enabled");
+    const close = game.locator("[data-confirm]");
+    let previousEnvironment = "";
+    let completed = 0;
+    let lastAction = "";
+    let roomLevel = 0;
+    const seen = new Set();
+    async function operate(again = false) {
+      await setup.waitFor();
+      assert.equal(await stage.count(), 0, "준비 중 운영 불가");
+      await turn("prep").waitFor();
+      const environment = await game.locator("[data-environment]").innerText();
+      assert.ok(environment.includes("게임마스터") && environment !== previousEnvironment, "환경 교체");
+      previousEnvironment = environment;
+      assert.equal(await event.count(), 0, "준비 중 사건 비공개");
+      await click(again ? game.locator("[data-prepare='1']") : setup);
+      await turn("play").waitFor();
       await stage.waitFor();
+      assert.equal(await event.count(), 0, "첫 조작 전 사건 비공개");
+      if (again) {
+        if (name === "career") assert.equal(await attr("help"), "5", "완주 후 신입 조달 해금");
+        else assert.ok((await attr("tray")).split(",").includes("7"), "완주 후 그림판 해금");
+      }
+      if (name === "home" && roomLevel > 0)
+        assert.ok(await action(roomLevel + 3).isVisible(), "새 공간의 활동 누락");
       assert.ok(await action(0).isDisabled(), "버튼만으로 진행하면 안 됨");
       await stage.evaluate((c) => c.scrollIntoView({ block: "center", behavior: "instant" }));
       await stage.evaluate(
         () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
       );
       if (name === "career") {
+        if (index === 6 || index === 8) await stage.press("Enter");
+        else await interact(await point(250, 278, 500, 400));
+        await event.waitFor();
         if (index === 6 || index === 8) {
           await stage.focus();
           await page.keyboard.press("ArrowUp");
@@ -109,7 +137,8 @@ async function scenario(browser, name, index) {
         }
         for (let steps = 0; steps < 8 && (await attr("work")) === "work"; steps++) {
           const helper = await attr("help");
-          const cell = Number(index % 2 === 1 && helper !== null ? helper : await attr("next"));
+          const special = again ? await attr("event-cell") : null;
+          const cell = Number(special ?? (index % 2 === 1 && helper !== null ? helper : await attr("next")));
           const before = await attr("step");
           await interact(await point((cell % 5) * 100 + 50, 140 + 104 * Math.floor(cell / 5), 500, 400));
           await game.locator('[data-step]:not([data-step="' + before + '"])').waitFor();
@@ -120,15 +149,21 @@ async function scenario(browser, name, index) {
           const goals = (await attr("goal")).split(",").map(Number);
           const board = (await attr("room")).split(",").map(Number);
           const tray = (await attr("tray")).split(",").map(Number);
-          const cell = leak >= 0 ? leak : index === 7 ? board.indexOf(-1) : goals[index % goals.length];
+          let cell = leak >= 0 ? leak : index === 7 ? board.indexOf(-1) : goals[index % goals.length];
           const asked = await work.locator("b").innerText();
           const names = ["소파", "스탠드", "화분", "공구", "재봉틀", "감귤나무", "책장", "그림판"];
           const pick =
             leak >= 0 ? 0 : index === 7 ? 1 : tray.findIndex((item) => asked.includes(names[item]));
           assert.ok(pick >= 0, "요청 가구 없음");
           const p = await point(((pick + 0.5) * 480) / tray.length, 466, 480, 520);
+          if (again && leak < 0) {
+            await interact(p);
+            await event.waitFor();
+            cell = Number((await attr("event-seats")).split(",")[0]);
+          }
           const q = await point((cell % 4) * 120 + 60, 115 + 86 * Math.floor(cell / 4), 480, 520);
-          if (index === 2 || index === 5) {
+          if (again && leak < 0) await interact(q);
+          else if (index === 2 || index === 5) {
             await stage.focus();
             await page.keyboard.press(String(pick + 1));
             await page.keyboard.press("Enter");
@@ -142,13 +177,44 @@ async function scenario(browser, name, index) {
             await interact(p);
             await interact(q);
           }
+          await event.waitFor();
           if (leak >= 0) await game.locator('[data-leak="-1"]').waitFor();
           else await game.locator('[data-work="ready"]').waitFor();
         }
       }
       await game.locator('[data-work="ready"]').waitFor();
+      const id = await event.getAttribute("data-round-event");
+      assert.ok(id && !seen.has(id), "사건 중복 " + id);
+      seen.add(id);
+      if (again) assert.equal(await attr("event-result"), name === "career" ? "special" : "invited");
+      if (name === "home" && lastAction === "6")
+        assert.ok(await action(6).isDisabled(), "독서회 연속 개최 방지");
+      if (completed === 1 && (index === 1 || index === 8)) {
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await stage.waitFor();
+        assert.equal(await event.getAttribute("data-round-event"), id, "운영 복귀");
+        await game.locator('[data-work="ready"]').waitFor();
+      }
     }
-    await stage.waitFor();
+    async function finish(code) {
+      await click(action(code));
+      await turn("close").waitFor();
+      await close.waitFor();
+      assert.equal(await stage.count(), 0, "마감에서 현장 조작 차단");
+      assert.equal(await event.count(), 0, "마감 중 다음 사건 비공개");
+      await layout();
+      if (completed === 1 && (index === 0 || index === 7)) {
+        const report = await game.locator("[data-report]").innerText();
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await close.waitFor();
+        assert.equal(await game.locator("[data-report]").innerText(), report, "마감표 복귀");
+      }
+      await click(close);
+      await game.locator("[data-prepare='0']:enabled,[data-ending]").waitFor();
+      completed++;
+      lastAction = code;
+    }
+    await setup.waitFor();
     await layout();
     const visited = new Set();
     for (let i = 0; i < path.length; i++) {
@@ -164,8 +230,7 @@ async function scenario(browser, name, index) {
         assert.ok((await game.locator("h3").first().innerText()).includes(towns[code]));
       } else if (code === "8") {
         await click(game.locator("[data-upgrade]"));
-        const level = path.slice(0, i + 1).split("8").length - 1;
-        assert.ok(await action(level + 3).isVisible(), "새 공간의 활동 누락");
+        roomLevel++;
       } else if (code === "9") {
         await click(game.locator("[data-cat]"));
         assert.ok(await game.locator("[data-cat]").isDisabled());
@@ -174,10 +239,7 @@ async function scenario(browser, name, index) {
         if (index === 7 && name === "home" && code === "3")
           assert.match(await action(code).innerText(), /현금 소진/);
         if (index === 8 && name === "career" && i === 3) assert.ok(await action(0).isDisabled(), "체력 제한");
-        await click(action(code));
-        if (name === "home" && code === "6" && i !== path.length - 1) {
-          assert.ok(await action(6).isDisabled(), "독서회 연속 개최 방지");
-        }
+        await finish(code);
       }
       const copy = await game.innerText();
       if (name === "career") {
@@ -186,7 +248,7 @@ async function scenario(browser, name, index) {
       }
       if (i === 3 && (index === 3 || index === 9)) {
         await page.reload({ waitUntil: "domcontentloaded" });
-        await stage.waitFor();
+        await setup.waitFor();
         assert.equal(await game.innerText(), copy, "중간 저장 복원");
       }
       if (i % 3 === 0) await layout();
@@ -205,11 +267,12 @@ async function scenario(browser, name, index) {
     const replay = index % 2 ? "new" : "same";
     await click(game.locator('[data-replay="' + replay + '"]'));
     assert.equal(await end.count(), 0);
-    await stage.waitFor();
-    if (name === "career") assert.equal(await attr("help"), "5", "완주 후 신입 조달 해금");
-    else assert.ok((await attr("tray")).split(",").includes("7"), "완주 후 그림판 해금");
-    await operate();
-    await click(action(0));
+    seen.clear();
+    previousEnvironment = "";
+    lastAction = "";
+    roomLevel = 0;
+    await operate(true);
+    await finish(name === "home" ? "22" : "0");
     await layout();
     assert.deepEqual(failures, []);
     return (

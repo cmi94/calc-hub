@@ -1,3 +1,6 @@
+import { prepare, dispatch, confirm, review, type Turn } from "./turn";
+import { drawCard, events } from "./events";
+
 export const jobs = [
   { title: "신입", skill: 1, trust: 1, salary: 3200 },
   { title: "대리", skill: 4, trust: 3, salary: 3900 },
@@ -188,6 +191,9 @@ const final: Problem = {
   ],
 };
 export type Career = {
+  turn?: Turn;
+  previousTask?: number;
+  cards: number[];
   plates: number[];
   finishes: number;
   rush: number;
@@ -206,6 +212,7 @@ export type Career = {
 };
 function create(round: number, finishes = 0): Career {
   return {
+    cards: [],
     plates: [],
     finishes,
     rush: 0,
@@ -286,8 +293,16 @@ function annual(s: Career, choice: number): Career {
   const note = rise ? " → " + jobs[rank].title + " 승진! " + offices[rank].name + " 발령" : "";
   // Legacy years had no delivery. Replaying old choices must preserve their exact pay.
   const delivered = order(s).target === -1;
+  const event = workEvent(s);
   return {
     ...s,
+    turn: undefined,
+    previousTask: choice + Number(s.work.helper) * 4,
+    cards: s.turn
+      ? s.cards
+      : rank === jobs.length - 1 || s.year + 1 >= years
+        ? s.cards
+        : drawCard(s.cards, s.round, s.finishes, choice, s.work.helper),
     year: s.year + 1,
     skill,
     trust,
@@ -304,7 +319,10 @@ function annual(s: Career, choice: number): Career {
       move.result +
         (move.bonus ? " 성과급 " + move.bonus + "만 원" : "") +
         note +
-        (delivered ? " · 납품 +" + fee(s) + "만" : ""),
+        (delivered ? " · 납품 +" + fee(s) + "만" : "") +
+        (delivered && event
+          ? " · " + event.card.title + " — " + (s.work.special ? event.card.result : event.card.regular)
+          : ""),
     ],
   };
 }
@@ -331,7 +349,17 @@ export const career = {
   score,
 };
 function startWork() {
-  return { cell: 7, step: 0, steps: 0, errors: 0, helper: false, note: "", marks: 0, misprint: false };
+  return {
+    cell: 7,
+    step: 0,
+    steps: 0,
+    errors: 0,
+    helper: false,
+    special: false,
+    note: "",
+    marks: 0,
+    misprint: false,
+  };
 }
 export const designs = [
   { name: "진의 체크", points: [4, 8, 3], line: "첫 출고표에 진이 직접 사인했어요." },
@@ -381,7 +409,8 @@ export function order(s: Career) {
   const limit =
     Math.min(shortest(direct), count > 3 ? shortest([3, ...direct.slice(1)]) : Infinity) +
     2 +
-    Number(s.finishes >= 2);
+    Number(s.finishes >= 2) +
+    (s.turn?.plan === 1 ? 2 : 0);
   const title = ["모눈 수첩", "입학 카드", "비밀 일기장", "필사 노트", "소풍 초대장", "기차 여행 지도"][
     seed % 6
   ];
@@ -390,19 +419,43 @@ export function order(s: Career) {
 export function perfect(s: Career) {
   return s.work.errors === 0 && s.work.steps <= order(s).limit;
 }
+
+// Purple desks replace one specific operation. None occupies the starting
+// square, an ordinary desk, or either of the helper stations.
+export function workEvent(s: Career, ticket = order(s)) {
+  const index = s.cards.at(-1);
+  if (index === undefined || done(s) || (s.turn && !s.turn.started)) return null;
+  const card = events[index];
+  const cell = [1, 3, 6, 8, 11, 13][(index + s.year + s.round) % 6];
+  const open = ticket.target === card.station;
+  const passed = s.work.step > ticket.recipe.indexOf(card.station);
+  return { card, cell, open, passed };
+}
+
+// Distinguish intentional use of a temporary desk from walking across the
+// same tile in a saved route from before event cards existed.
+export function walkAction(s: Career, cell: number) {
+  const event = workEvent(s);
+  return (event?.open && event.cell === cell ? 400 : 100) + cell;
+}
 // The star can become unreachable before the meter runs out. Include both shortcuts.
 export function deliveryForecast(s: Career) {
-  const { recipe, stations, limit } = order(s);
-  const remaining = recipe.slice(s.work.step);
-  if (s.rank >= 3 && remaining.includes(1)) remaining.splice(remaining.indexOf(1), 1);
-  const distance = (path: number[]) =>
-    path.reduce(
-      (sum, id, i) => sum + gridDistance(i === 0 ? s.work.cell : stations[path[i - 1]], stations[id]),
-      0,
-    );
-  const viaJin =
-    remaining[0] === 0 && stations[3] !== undefined ? distance([3, ...remaining.slice(1)]) : Infinity;
-  const needed = Math.min(viaJin, distance(remaining));
+  const ticket = order(s);
+  const { recipe, stations, limit } = ticket;
+  const event = workEvent(s, ticket);
+  let costs = new Map([[s.work.cell, 0]]);
+  for (const id of recipe.slice(s.work.step)) {
+    const cells = [stations[id]];
+    if (id === 0 && stations[3] !== undefined) cells.push(stations[3]);
+    if (id === event?.card.station) cells.push(event.cell);
+    // At a bindery the printer may be skipped entirely.
+    const next = id === 1 && s.rank >= 3 ? new Map(costs) : new Map<number, number>();
+    for (const cell of cells) {
+      next.set(cell, Math.min(...Array.from(costs, ([from, cost]) => cost + gridDistance(from, cell))));
+    }
+    costs = next;
+  }
+  const needed = Math.min(...costs.values());
   const left = limit - s.work.steps;
   const rush = urgent(s);
   const bonusPossible =
@@ -414,15 +467,50 @@ export function urgent(s: Career) {
   const eligible = s.rank > 0 || s.finishes > 0;
   const mode = kind === 2 && !eligible ? 0 : kind;
   const { limit } = order(s);
-  const label = ["직접 종이 챙기고 실수 없이", limit - 1 + "칸 안에 배달", "진과 함께 완성"][mode];
+  const label = ["직접 종이 챙기고 실수 없이 납품", limit - 1 + "칸 안에 배달", "진과 함께 완성"][mode];
   const success = s.work.errors === 0 && [!s.work.helper, s.work.steps < limit, s.work.helper][mode];
   return { label, success, mode };
 }
 export function fee(s: Career) {
-  return (perfect(s) ? 120 : 40) * (s.rank + 1) + (s.work.helper ? 30 : 0) + (urgent(s).success ? 80 : 0);
+  const extra = s.work.special ? (workEvent(s)?.card.bonus ?? 0) : 0;
+  return (
+    (perfect(s) ? 120 : 40) * (s.rank + 1) +
+    (s.work.helper ? 30 : 0) +
+    (urgent(s).success ? 80 : 0) +
+    extra -
+    cartRent(s)
+  );
 }
+export function cartRent(s: Career) {
+  return s.turn?.plan === 1 ? 20 : 0;
+}
+
+export function annualReport(s: Career) {
+  return s.turn?.pending === undefined ? null : annual(s, s.turn.pending);
+}
+
 function advance(s: Career, action: number): Career {
   if (done(s) || !Number.isInteger(action)) return s;
+  if (s.turn?.pending !== undefined) return action === confirm ? annualReport(s)! : s;
+  if (action === prepare || action === prepare + 1) {
+    if (s.turn || s.work.steps) return s;
+    return { ...s, turn: { plan: action === prepare ? 0 : 1, started: false } };
+  }
+  if (s.turn && !s.turn.started) {
+    if (action !== dispatch) return s;
+    return {
+      ...s,
+      turn: { ...s.turn, started: true },
+      cards: drawCard(s.cards, s.round, s.finishes, s.previousTask ?? 0, !!s.turn.plan),
+    };
+  }
+  if (action >= review) {
+    const choice = action - review;
+    if (order(s).target !== -1 || annual(s, choice) === s) return s;
+    return { ...s, turn: { plan: s.turn?.plan ?? 0, started: true, pending: choice } };
+  }
+  // Old books store the immediate annual decision. New books require confirmation.
+  if (s.turn && action < 100) return s;
   if (action >= 201 && action <= 209) {
     const job = pressJob(s);
     if (!job || job.complete) return s;
@@ -439,12 +527,19 @@ function advance(s: Career, action: number): Career {
   }
   const { stations, target } = order(s);
   if (target === -1) return annual(s, action);
-  const cell = action - 100;
+  const temporary = action >= 400;
+  const cell = action - (temporary ? 400 : 100);
   const work = s.work;
   if (cell < 0 || cell >= 15 || cell === work.cell) return s;
   const id = stations.indexOf(cell);
   const next = { ...work, cell, steps: work.steps + gridDistance(work.cell, cell), note: "" };
-  if (id === target) {
+  if (temporary) {
+    const event = workEvent(s);
+    if (!event?.open || event.cell !== cell) return s;
+    next.step++;
+    next.special = true;
+    next.note = event.card.label + " 완료 · 특별 수당 +" + event.card.bonus + "만";
+  } else if (id === target) {
     next.step++;
     next.note = [
       "사각사각, 종이를 챙겼어요.",

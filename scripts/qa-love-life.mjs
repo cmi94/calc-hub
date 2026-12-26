@@ -89,8 +89,36 @@ async function scenario(browser, slug, index) {
     }
     const canvas = game.locator("[data-stage][data-ready=true] canvas");
     async function ready() {
-      await canvas.waitFor();
+      await game.locator("[data-kit]:enabled").first().waitFor();
       if (quiet) await press(game.locator("[data-story-mode]"));
+    }
+    async function prepare(i) {
+      await game.locator("[data-turn=prep]").waitFor();
+      assert.equal(await game.locator("[data-round-event]").count(), 0);
+      assert.ok((await game.locator("[data-environment]").innerText()).length > 10);
+      assert.equal(await canvas.count(), 0);
+      await layout();
+      const kit = slug === "love" ? i % 2 : Number(index === 0 && [4, 9].includes(i));
+      await press(game.locator('[data-kit="' + kit + '"]'));
+      await game.locator("[data-turn=play]").waitFor();
+      await canvas.waitFor();
+      assert.equal(await game.locator("[data-round-event]").count(), 0);
+      assert.equal((await read()).round.kit, kit);
+    }
+    async function close(i) {
+      await game.locator("[data-turn=close]").waitFor();
+      assert.equal(await game.locator("[data-round-event]").count(), 0);
+      assert.equal(await canvas.count(), 0);
+      assert.equal((await read()).history.length, i);
+      await layout();
+      if (index === 0 && i === 2) {
+        const pending = await read();
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await game.locator("[data-turn=close]").waitFor();
+        assert.deepEqual(await read(), pending);
+        if (quiet) await press(game.locator("[data-story-mode]"));
+      }
+      await press(game.locator("[data-close-turn]"));
     }
     async function play(i, digit, replay = false) {
       await canvas.waitFor();
@@ -106,6 +134,14 @@ async function scenario(browser, slug, index) {
         const route = Number(code[0]);
         const face = i ? ((i + route) % 2 === 0 ? 160 : 320) : 85 + Number(digit) * 155;
         const develop = [3, 5, 7].includes(i);
+        if (index === 8) await canvas.press("Space");
+        else await page.mouse.click(x(240), y(146));
+        await game.locator("[data-round-event]").waitFor();
+        if (index % 2 === 0) {
+          await canvas.press("f");
+          await game.locator('[data-event-response]:not([data-event-response="ready"])').waitFor();
+        }
+        box = await canvas.boundingBox();
         if ([2, 4, 6, 7].includes(i)) {
           await page.mouse.move(x(480 - face), y(185));
           await page.mouse.down();
@@ -213,7 +249,7 @@ async function scenario(browser, slug, index) {
           await game.locator("[data-given=true]").waitFor();
         }
         if ((i < 3 || (index === 0 && [4, 9].includes(i))) && index % 2 === 0 && !replay) {
-          await tap(bridge <= 4 ? 0 : 8, 1);
+          await tap(index === 0 && [4, 9].includes(i) ? bridge : bridge <= 4 ? 0 : 8, 1);
           await game.locator("[data-letter=true]").waitFor();
         }
         await tap(door, 0);
@@ -226,6 +262,7 @@ async function scenario(browser, slug, index) {
     const started = Date.now();
     let actionMs = 0;
     for (const [i, digit] of Array.from(code).entries()) {
+      await prepare(i);
       await canvas.waitFor();
       await layout();
       const screen = await game.innerText();
@@ -246,13 +283,15 @@ async function scenario(browser, slug, index) {
         assert.equal(await target.getAttribute("data-unlocked"), "true");
       const startAction = Date.now();
       await play(i, digit);
+      await game.locator("[data-round-event]").waitFor();
       actionMs += Date.now() - startAction;
       assert.ok(await target.isEnabled(), "선택 잠김 " + i + "/" + digit);
       await press(target);
+      await close(i);
       const progress = await read();
       assert.deepEqual(progress.history, Array.from(code.slice(0, i + 1), Number));
       if ([1, 4, 9].includes(index) && i === Math.floor(code.length / 2)) {
-        await canvas.waitFor();
+        await game.locator("[data-turn=prep]").waitFor();
         await page.reload({ waitUntil: "domcontentloaded" });
         await ready();
         assert.equal(await game.locator("[data-choice]:enabled").count(), 0);
@@ -307,8 +346,10 @@ async function scenario(browser, slug, index) {
     assert.equal(replay.best, complete.best);
     if (slug === "life") assert.equal(replay.seed, newEvents ? 1 : 0);
     const first = (Number(code[0]) + 1) % 3;
+    await prepare(0);
     await play(0, first, true);
     await press(choice(first));
+    await close(0);
     assert.equal((await read()).history.length, 1);
     assert.deepEqual(issues, []);
     const marks = slug === "love" ? complete.prints : complete.mail;

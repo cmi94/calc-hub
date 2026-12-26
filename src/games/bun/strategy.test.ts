@@ -61,7 +61,7 @@ function run(policy: Policy) {
         expect(tap(s, i)).toBe("pour");
         expect(tap(s, i)).toBe("fill");
       }
-      tick(s, 1600);
+      tick(s, 1800); // Includes the wet dough event on the slowest day.
       for (let i = 0; i < count; i++) expect(tap(s, i)).toBe("sale");
       if (!need(s)) expect(callNext(s)).toBe(true);
       else if (soldOut(s)) expect(turnAway(s)).toBe(true);

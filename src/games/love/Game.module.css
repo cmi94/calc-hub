@@ -110,6 +110,14 @@
   font-size: 13px;
   color: var(--muted);
 }
+.event {
+  color: #ffda97;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.event:not([data-event-response="ready"]) {
+  color: #a9efd1;
+}
 .premise {
   text-align: center;
 }

@@ -1,6 +1,17 @@
 import type Phaser from "phaser";
 import type { StageProps } from "../PhaserStage";
-import { aim, cameraRun, captureState, composition, expose, tones, type Capture } from "./camera";
+import {
+  aim,
+  cameraRun,
+  captureState,
+  composition,
+  expose,
+  tones,
+  focusRadius,
+  useTool,
+  type Capture,
+} from "./camera";
+import { lever, leverProgress, type CameraEvent } from "./events";
 import { cast } from "./story";
 
 type Roll = {
@@ -8,14 +19,39 @@ type Roll = {
   route: number;
   wide: boolean;
   crew: boolean;
+  event?: CameraEvent;
+  revealed: boolean;
+  initial?: Capture;
+  light: { radius: number; speed: number };
   begin: () => void;
   report: (c: Capture) => void;
 };
-export function filmScene({ turn, route, crew, begin, report, wide }: Roll): StageProps["create"] {
+export function filmScene({
+  turn,
+  route,
+  crew,
+  begin,
+  report,
+  wide,
+  event,
+  revealed,
+  initial,
+  light,
+}: Roll): StageProps["create"] {
   return (scene, P) => {
     const canvas = scene.game.canvas;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const run = cameraRun(turn, route, still, wide);
+    run.radius = light.radius;
+    run.speed = light.speed;
+    if (initial) {
+      run.phase = initial.phase;
+      run.candidate = initial.candidate;
+      run.precision = initial.stamp >= 4 ? 1 : 0;
+      run.effect = initial.effect;
+      run.tone = initial.stamp % 4;
+      if (run.phase === "done") run.wash = 1;
+    }
     let alive = true,
       pressed = false,
       focused = false;
@@ -24,11 +60,25 @@ export function filmScene({ turn, route, crew, begin, report, wide }: Roll): Sta
     picture.fillStyle(0x413350).fillRect(0, 0, 480, 300);
     const icons = scene.add.graphics().setDepth(4);
     const hud = scene.add.graphics().setDepth(6);
+    const toolName = event
+      ? scene.add
+          .text(0, lever.y, event.tool, {
+            fontFamily: "sans-serif",
+            fontStyle: "bold",
+            fontSize: "20px",
+            color: "#392349",
+          })
+          .setOrigin(0.5)
+          .setDepth(8)
+          .setVisible(false)
+      : null;
+    let pulling = false,
+      pull = 0;
     const labels = turn
       ? []
       : cast.map(({ name }, i) =>
           scene.add
-            .text(85 + i * 155, 256, name, {
+            .text(85 + i * 155, 211, name, {
               fontFamily: "sans-serif",
               fontStyle: "bold",
               fontSize: "21px",
@@ -81,6 +131,13 @@ export function filmScene({ turn, route, crew, begin, report, wide }: Roll): Sta
             .setScale(turn ? 0.73 : 0.52),
         );
     });
+    let metered = false;
+    function meter() {
+      if (revealed) return false;
+      revealed = true;
+      begin();
+      return true;
+    }
     function input(x: number, y: number, down: boolean) {
       if (run.phase === "done") return;
       begin();
@@ -88,19 +145,75 @@ export function filmScene({ turn, route, crew, begin, report, wide }: Roll): Sta
       pressed = down;
       aim(run, { x, y }, down);
     }
-    scene.input.on("pointerdown", (p: Phaser.Input.Pointer) => input(p.x, p.y, true));
+    const preparing = () => run.phase === "eyes" || run.phase === "prop";
+    scene.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
+      metered = meter();
+      if (metered) {
+        aim(run, { x: p.x, y: p.y }, false);
+        return;
+      }
+      if (
+        event &&
+        preparing() &&
+        !run.effect &&
+        Math.abs(p.y - lever.y) <= 34 &&
+        Math.abs(p.x - lever.start) <= 56
+      ) {
+        pulling = true;
+        pressed = false;
+        begin();
+        return;
+      }
+      input(p.x, p.y, true);
+    });
     scene.input.on("pointermove", (p: Phaser.Input.Pointer) => {
+      if (metered) return;
+      if (pulling) {
+        if (p.isDown) pull = leverProgress(p.x);
+        return;
+      }
       if (p.isDown) input(p.x, p.y, true);
     });
     const up = () => {
+      metered = false;
       pressed = false;
+      pulling = false;
+      pull = 0;
     };
-    scene.input.on("pointerup", up).on("pointerupoutside", up).on("gameout", up);
+    scene.input
+      .on("pointerup", (p: Phaser.Input.Pointer) => {
+        if (event && pulling && leverProgress(p.x) >= 0.9) useTool(run, event.effect);
+        up();
+      })
+      .on("pointerupoutside", up)
+      .on("gameout", up);
     const blur = () => {
       held.clear();
-      pressed = false;
+      up();
     };
     const key = (e: KeyboardEvent) => {
+      if (
+        e.type === "keydown" &&
+        !e.repeat &&
+        ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Enter", "KeyF"].includes(e.code) &&
+        meter()
+      ) {
+        e.preventDefault();
+        if (!e.code.startsWith("Arrow")) return;
+      }
+      if (
+        event &&
+        e.code === "KeyF" &&
+        e.type === "keydown" &&
+        !e.repeat &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      ) {
+        e.preventDefault();
+        if (useTool(run, event.effect)) begin();
+        return;
+      }
       if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Enter"].includes(e.code)) return;
       e.preventDefault();
       if (e.type === "keyup") {
@@ -155,7 +268,7 @@ export function filmScene({ turn, route, crew, begin, report, wide }: Roll): Sta
       const done = run.phase === "done",
         wash = run.phase === "print";
       const status = captureState(run);
-      const tag = run.phase + run.misfire + (done ? String(status.stamp) : "");
+      const tag = run.phase + run.misfire + (run.effect ?? "") + (done ? String(status.stamp) : "");
       if (tag !== last) {
         last = tag;
         report(status);
@@ -217,7 +330,9 @@ export function filmScene({ turn, route, crew, begin, report, wide }: Roll): Sta
               .lineBetween(x + d * 5, y + 3, x + d * 13, y + 3);
         }
       }
+      toolName?.setVisible(revealed && preparing());
       if (wash || done) {
+        caption.setX(240);
         if (run.tone >= 2) hud.fillStyle(run.tone === 2 ? 0xffad4b : 0x558dff, 0.22).fillRect(0, 0, 480, 300);
         const remaining = (1 - run.wash) * 480;
         if (wash) {
@@ -264,7 +379,7 @@ export function filmScene({ turn, route, crew, begin, report, wide }: Roll): Sta
       const list = run.phase === "prop" ? [prop] : heads;
       for (const [n, p] of list.entries()) {
         const active = run.focus > 0 && (turn || run.candidate === n);
-        const radius = (wide ? 10 : 0) + (turn ? 50 : 45) + (still ? 0 : 2 * Math.sin(time / 260));
+        const radius = focusRadius(run) + (still ? 0 : 2 * Math.sin(time / 260));
         hud.lineStyle(5, 0x301a36, 0.42).strokeCircle(p.x, p.y, radius);
         hud.lineStyle(2, active ? 0x93ffdf : 0xffefc0).strokeCircle(p.x, p.y, radius);
         if (active)
@@ -279,7 +394,25 @@ export function filmScene({ turn, route, crew, begin, report, wide }: Roll): Sta
         .lineStyle(3, 0xffffff)
         .lineBetween(pos.x - 11, pos.y, pos.x + 11, pos.y)
         .lineBetween(pos.x, pos.y - 11, pos.x, pos.y + 11);
-      if (turn) caption.setText(run.phase === "prop" ? "① 소품에 초점" : "얼굴을 따라 꾹").setVisible(true);
+      if (!revealed) {
+        caption.setText("화면을 눌러 빛 확인").setVisible(true);
+        return;
+      }
+      if (toolName && event) {
+        const { start, end, y } = lever;
+        const x = start + (end - start) * (run.effect ? 1 : pull);
+        hud.fillStyle(0x341c3e, 0.93).fillRoundedRect(12, y - 28, 252, 56, 28);
+        hud
+          .fillStyle(run.effect ? 0x74f2be : 0xffebbb)
+          .fillRoundedRect(62, y - 3, 128, 6, 3)
+          .fillTriangle(185, y - 12, 202, y, 185, y + 12);
+        hud.fillStyle(run.effect ? 0x74f2be : 0xffc87f).fillRoundedRect(x - 49, y - 22, 98, 44, 22);
+        toolName.setX(x).setText((run.effect ? "✓ " : "") + event.tool);
+        caption.setX(372).setY(y);
+      }
+      caption
+        .setText(!turn ? "눈높이에 꾹" : run.phase === "prop" ? "① 소품에 초점" : "얼굴을 따라 꾹")
+        .setVisible(true);
     };
   };
 }

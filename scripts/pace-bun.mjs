@@ -37,7 +37,7 @@ try {
   const shot = (tag) =>
     page.screenshot({ path: join(tmpdir(), "dgy-pace-" + root.port + "-bun-" + tag + ".png") });
   await page.goto(new URL("bungeoppang", root).href);
-  await one("[data-pan]:enabled").waitFor();
+  await one("[data-pan]:enabled, [data-stock-open]").waitFor();
   await shot("start");
   const dragRow = async (page, pans, stage, pressable) => {
     const idx = pans.indexOf(stage);
@@ -104,6 +104,8 @@ try {
       await buy.waitFor({ state: "hidden" });
       if (day === 1) await timer.read(await one("[role=status]").innerText());
     }
+    const turns = await one("[data-begin-day]").count();
+    if (turns) await tap(one("[data-begin-day]"));
     const cooking = performance.now();
     let swipes = 0,
       fills = 0,
@@ -125,6 +127,10 @@ try {
       if (await dragRow(page, row, "empty", true)) swipes++;
     } else await tap(one("[data-pan]"));
     if (shopping) await one('[data-pan="0"][data-stage="fill"]').waitFor();
+    if (turns) {
+      await timer.read(await one("[data-round-event]").innerText(), 2);
+      await tap(one("[data-continue]"));
+    }
     presses++;
     while (true) {
       assert.ok(performance.now() - cooking < 110000, "service timeout");
@@ -277,8 +283,11 @@ try {
         (ending.split("♥ ")[1]?.split("\n")[0] || ""),
       2,
     );
+    if (turns) await tap(one("[data-confirm-close]"));
     if (day < 6) {
-      await tap(game.locator("[data-ending] button").filter({ hasText: "가게 키우기" }));
+      await tap(
+        turns ? btn("가게 키우기") : game.locator("[data-ending] button").filter({ hasText: "가게 키우기" }),
+      );
       await timer.read((await one("h2").innerText()) + " " + (await one("strong").innerText()), 3);
       for (const selector of [
         "[data-expand]",
@@ -299,7 +308,7 @@ try {
         }
       }
       await tap(btn("가게로 돌아가기"));
-    } else await tap(btn("다음 날 장사"));
+    } else if (!turns) await tap(btn("다음 날 장사"));
   }
   assert.deepEqual(errors, []);
 } finally {

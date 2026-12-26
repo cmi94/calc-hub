@@ -1,5 +1,7 @@
 "use client";
 import { ShiftRoute } from "../ShiftRoute";
+import { RoundCard } from "../RoundCard";
+import { TurnBar } from "../TurnBar";
 import {
   ShoppingBasket,
   CookingPot,
@@ -10,7 +12,7 @@ import {
   LockKeyhole,
 } from "lucide-react";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useLayoutEffect } from "react";
 import { Minus, Plus, ArrowRight, Store, Bike, ClipboardCheck, Phone, Star } from "lucide-react";
 import { type PlayEvents, useSeason } from "../dealer/useSeason";
 import {
@@ -30,6 +32,8 @@ import {
   advance,
   marketShift,
   event,
+  environment,
+  roundEvent,
   estimate,
   gear,
   initial,
@@ -81,16 +85,12 @@ function Setup({ s, act, t, set }: Stage & { t: Ticket; set: (ticket: Ticket) =>
       <div className={ui.alert}>
         <p>재료비가 바닥났어요. 하루 쉬면서 옆집 주방에서 돈을 모아 보세요.</p>
         <button data-action="relief" className={ui.primary} onClick={() => act({ kind: "relief" })}>
-          옆집 돕기 · {profit(150 - fixed)}
+          옆집 조리대 맡기 · 고정비 빼고 {profit(150 - fixed)}부터
         </button>
       </div>
     );
   return (
     <>
-      <div className={ui.news}>
-        <b>{day.name}</b>
-        <span>인기 메뉴 · {recipes[day.preferred].name}</span>
-      </div>
       <small>{day.club}에서 단체 주문을 문의했어요. 매장에 줄 설 손님 몫도 생각해 보세요.</small>
       <div className={ui.columns}>
         <div>
@@ -302,8 +302,72 @@ function Counter({ s, act }: Stage) {
     </div>
   );
 }
+function Dispatch({ s, act }: Stage) {
+  const t = s.ticket!,
+    card = roundEvent(s)!;
+  const alternatives: Ticket[] = [];
+  const first = priceList(t.recipe).indexOf(t.price);
+  if (["spicy", "variety", "train", "crumb", "fair"].includes(card.effect)) {
+    recipes.forEach((recipe, i) => {
+      if (i !== t.recipe && recipe.level <= tier(s))
+        alternatives.push({ ...t, recipe: i, price: priceList(i)[card.effect === "fair" ? 1 : first] });
+    });
+  }
+  if (["matinee", "fair", "rally", "rain"].includes(card.effect)) {
+    for (const price of priceList(t.recipe)) if (price !== t.price) alternatives.push({ ...t, price });
+  }
+  const orders = rush(s, t);
+  return (
+    <>
+      <RoundCard event={card} when="첫 바구니를 담던 중" />
+      {s.aid ? (
+        <p className={ui.news}>옆집이 재료를 준비했어요. 첫 상자를 정확히 전달해 주세요.</p>
+      ) : (
+        <p className={ui.news}>
+          <b>준비한 닭 {t.batch}마리</b>매장 대기 {orders.regulars}명 · 단체 요청 {orders.requested}마리
+        </p>
+      )}
+      <button
+        className={ui.primary}
+        data-action="cook"
+        onClick={() => act({ kind: "cook", recipe: t.recipe, price: t.price })}
+      >
+        {s.aid ? "옆집 후라이드 튀기기" : recipes[t.recipe].name + " · " + money(t.price) + "에 튀기기"}
+      </button>
+      {alternatives.map((alt) => {
+        const orders = rush(s, alt);
+        const affordable = maxOrder(s, alt.recipe) >= t.batch;
+        return (
+          <button
+            className={ui.order}
+            key={alt.recipe + "-" + alt.price}
+            data-action="cook"
+            disabled={!affordable}
+            onClick={() => act({ kind: "cook", recipe: alt.recipe, price: alt.price })}
+          >
+            <b>
+              {recipes[alt.recipe].name} · {money(alt.price)}으로 변경
+            </b>
+            <span>
+              {affordable
+                ? "매장 " +
+                  orders.regulars +
+                  "명 · 단체 " +
+                  orders.requested +
+                  "마리 · 재료비 " +
+                  money(unitCost(s, alt.recipe) * alt.batch)
+                : "재료비 부족"}
+            </span>
+          </button>
+        );
+      })}
+      <small>준비한 수량은 그대로예요. 튀기기를 누르면 온도계가 움직여요.</small>
+    </>
+  );
+}
 function Serve({ s, act }: Stage) {
   const t = s.ticket!;
+  const card = roundEvent(s);
   const { regulars, requested, clubPrice, delivery } = rush(s, t);
   const day = event(s);
   const local = Math.min(regulars, t.batch);
@@ -322,6 +386,7 @@ function Serve({ s, act }: Stage) {
   const bonus = tip(s);
   if (s.counter) return <Counter s={s} act={act} />;
   if (s.pack) return <Packing s={s} act={act} />;
+  if (s.kitchen === "news") return <Dispatch s={s} act={act} />;
   if (!s.handoff)
     return (
       <div className={ui.kitchen}>
@@ -329,7 +394,11 @@ function Serve({ s, act }: Stage) {
           <b>
             {recipes[t.recipe].name} · {t.batch}마리
           </b>
-          {s.gear.includes(3) ? "솔과 함께 조리 중" : "첫 상자로 오늘의 팁을 정해요"}
+          {s.aid
+            ? "옆집 일손 돕기"
+            : s.gear.includes(3)
+              ? "솔과 함께 조리 중"
+              : "첫 상자로 오늘의 팁을 정해요"}
         </div>
         <PhaserStage
           id="chicken"
@@ -337,7 +406,12 @@ function Serve({ s, act }: Stage) {
           height={490}
           label="조리대 · 드래그 또는 스페이스로 집고 방향키로 이동하고 스페이스로 놓기"
           create={(scene) =>
-            kitchenScene(scene, s, (position, errors) => act({ kind: "handoff", position, errors }))
+            kitchenScene(
+              scene,
+              s,
+              () => act({ kind: "load" }),
+              (position, errors) => act({ kind: "handoff", position, errors }),
+            )
           }
         />
         <p>
@@ -379,6 +453,9 @@ function Serve({ s, act }: Stage) {
           </p>
         </div>
       </div>
+      {card && ["sample", "wrap", "honey", "rally", "rain", "train", "variety"].includes(card.effect) && (
+        <small>{card.rule}</small>
+      )}
       {guests(s).length >= 2 && (
         <button className={ui.order} data-action="counter" onClick={() => act({ kind: "counter" })}>
           <b>
@@ -443,6 +520,7 @@ function Serve({ s, act }: Stage) {
 
 function Receipt({ s, act }: Stage) {
   const entry = s.log[s.log.length - 1];
+  const final = s.log.length === nights;
   const before = tier({ ...s, log: s.log.slice(0, -1) });
   const after = tier(s);
   const reserve = rent(s) + unitCost(s, 0) * 4;
@@ -483,36 +561,41 @@ function Receipt({ s, act }: Stage) {
             <strong>매출에 {profit(entry.packing.extra)} 반영</strong>
           </p>
         )}
+        {entry.incident && <p>{entry.incident.result}</p>}
         <blockquote>“{entry.review}”</blockquote>
       </div>
       {s.phase === "receipt" && (
         <>
-          <div className={ui.label}>
-            번 돈으로 투자하기 <span>내일 준비금 {money(reserve)} 확보</span>
-          </div>
-          <div className={ui.shop}>
-            {gear.map((item, i) => {
-              const has = s.gear.includes(i);
-              return (
-                <button
-                  key={item.name}
-                  data-action="upgrade"
-                  disabled={has || item.price + reserve > s.cash}
-                  onClick={() => act({ kind: "upgrade", i })}
-                >
-                  <b>
-                    {item.name} · {has ? "보유" : money(item.price)}
-                  </b>
-                  <span>
-                    {item.detail}
-                    {!has && item.price + reserve > s.cash && " · 준비금 부족"}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          {!final && (
+            <>
+              <div className={ui.label}>
+                번 돈으로 투자하기 <span>내일 준비금 {money(reserve)} 확보</span>
+              </div>
+              <div className={ui.shop}>
+                {gear.map((item, i) => {
+                  const has = s.gear.includes(i);
+                  return (
+                    <button
+                      key={item.name}
+                      data-action="upgrade"
+                      disabled={has || item.price + reserve > s.cash}
+                      onClick={() => act({ kind: "upgrade", i })}
+                    >
+                      <b>
+                        {item.name} · {has ? "보유" : money(item.price)}
+                      </b>
+                      <span>
+                        {item.detail}
+                        {!has && item.price + reserve > s.cash && " · 준비금 부족"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
           <button data-action="next" className={ui.primary} onClick={() => act({ kind: "next" })}>
-            {s.log.length + 1}일 차 영업 준비
+            마감 확정 · {final ? "최종 결산" : s.log.length + 1 + "일 차 영업 준비"}
             <ArrowRight size={17} />
           </button>
         </>
@@ -531,7 +614,7 @@ export default function Game(events: PlayEvents) {
     best,
     previous,
   } = useSeason("dagyesan.chicken.v1", start, isState, advance, events, carry);
-  const [draft, setDraft] = useState<Ticket | null>(null);
+  const draft = s.draft;
   const t = s.ticket ?? draft ?? suggest(s);
   const setup = useRef<HTMLFieldSetElement>(null);
   const end = s.phase === "end";
@@ -547,23 +630,35 @@ export default function Game(events: PlayEvents) {
       : estimate(s, t.recipe, t.price);
   const won = s.cash >= target && level === 2;
   const lastRecipe = goods ? recipes.findIndex((r) => r.name === goods.recipe) : t.recipe;
-  const dispatch = (a: Action) => {
-    act(a);
-    setDraft(null);
-  };
+  useLayoutEffect(() => {
+    if (s.kitchen && !s.handoff && setup.current) {
+      const field = setup.current;
+      if (field.getBoundingClientRect().top < 60 || s.kitchen === "cook")
+        field.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+  }, [s.kitchen, s.handoff]);
   return (
     <section className={ui.game} data-game="chicken" data-phase={s.phase} aria-label="달밤 치킨 경영">
-      <div className={ui.belt}>
-        <div>
-          <Store size={17} />
-          <b>{venue(level)}</b>
-          <span>
-            {shift} / {nights}일
-          </span>
+      <div className={ui.ribbon}>
+        <div className={ui.belt}>
+          <div>
+            <Store size={17} />
+            <b>{venue(level)}</b>
+            <span>
+              {shift} / {nights}일
+            </span>
+          </div>
+          <div>
+            <Star size={14} fill="currentColor" /> 단골 {s.fans}명
+          </div>
         </div>
-        <div>
-          <Star size={14} fill="currentColor" /> 단골 {s.fans}명
-        </div>
+        {!end && (
+          <TurnBar
+            round={shift}
+            step={done ? "close" : s.phase === "market" ? "prep" : "play"}
+            environment={s.phase === "market" ? environment(s) : ""}
+          />
+        )}
       </div>
       {s.phase === "market" && maxOrder(s, 0) >= 4 && (
         <div className={ui.quick}>
@@ -571,7 +666,7 @@ export default function Game(events: PlayEvents) {
             className={ui.primary}
             data-action="quick"
             disabled={!ready || maxOrder(s, t.recipe) < t.batch}
-            onClick={() => dispatch({ kind: "open", ticket: t })}
+            onClick={() => act({ kind: "open", ticket: t })}
           >
             {draft ? "선택한 메뉴로 시작" : "바로 튀기기"} · {recipes[t.recipe].name} {t.batch}마리{" "}
             <ArrowRight size={17} />
@@ -678,11 +773,11 @@ export default function Game(events: PlayEvents) {
           mission={challenges[challenge(s)]}
         />
         {s.phase === "market" ? (
-          <Setup s={s} act={dispatch} t={t} set={setDraft} />
+          <Setup s={s} act={act} t={t} set={(ticket) => act({ kind: "draft", ticket })} />
         ) : s.phase === "sale" ? (
-          <Serve s={s} act={dispatch} />
+          <Serve s={s} act={act} />
         ) : (
-          <Receipt s={s} act={dispatch} />
+          <Receipt s={s} act={act} />
         )}
         {end && (
           <div className={ui.finish}>

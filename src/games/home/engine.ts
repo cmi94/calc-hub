@@ -1,4 +1,6 @@
+import { prepare, pickUp, confirm, review, type Turn } from "../career/turn";
 // Fictional town. Money is in whole ten-thousand won, time in quarters.
+import { drawCard, events, eventSeats } from "./events";
 export const listings = [
   {
     name: "언덕 주택",
@@ -120,6 +122,9 @@ type Apartment = {
   settled: number;
 };
 export type HomeState = {
+  turn?: Turn;
+  cards: number[];
+  invited: boolean;
   gardens: number[];
   spins: number[];
   finishes: number;
@@ -146,6 +151,8 @@ export function episode(s: HomeState) {
 }
 function create(round: number, finishes = 0): HomeState {
   return {
+    cards: [],
+    invited: false,
     gardens: [],
     spins: Array(9).fill(0),
     finishes,
@@ -205,6 +212,13 @@ export function budget(s: HomeState) {
 function done(s: HomeState) {
   return s.q >= quarters || s.cash < 0;
 }
+export const eventAction = 22;
+export function neighborhood(s: HomeState) {
+  const index = s.cards.at(-1);
+  if (index === undefined || done(s) || (s.turn && !s.turn.started)) return null;
+  const card = events[index];
+  return { card, seats: s.placed ? [] : eventSeats(s.room, card.anchors) };
+}
 export function decisions(s: HomeState) {
   const level = s.apt?.level ?? 0;
   const prepaid = Math.min(500, Math.max(0, (s.apt?.balance ?? 0) - budget(s).bill.principal));
@@ -241,6 +255,8 @@ export function decisions(s: HomeState) {
   ];
   const unlocked = actions.slice(0, s.apt ? 4 + level : 3).map((action, id) => ({ ...action, id }));
   if ((s.q + s.round) % 3 === 0) unlocked.push({ ...invitations[s.q % 4], id: 7 });
+  const invitation = neighborhood(s);
+  if (invitation && s.placed && s.invited) unlocked.push({ ...invitation.card.activity, id: eventAction });
   return unlocked.map((action) => {
     const i = action.id;
     const comfort = Number(level >= 2) + Number(s.apt?.index === 1);
@@ -297,6 +313,13 @@ function quarter(s: HomeState, action: number): HomeState {
   return {
     ...s,
     q: s.q + 1,
+    turn: undefined,
+    cards: s.turn
+      ? s.cards
+      : s.q + 1 >= quarters || s.cash + plan.delta < 0
+        ? s.cards
+        : drawCard(s.cards, s.round, s.finishes, action, s.room),
+    invited: false,
     spins: Array(9).fill(0),
     fixed: false,
     placed: false,
@@ -389,6 +412,10 @@ function neighborCount(s: HomeState, item: number, cell: number) {
     (v, i) => v >= 0 && v !== item && Math.abs((cell % 4) - (i % 4)) + Math.abs((cell >> 2) - (i >> 2)) === 1,
   ).length;
 }
+export function rewards(s: HomeState) {
+  return s.turn?.plan === 1 ? { request: 30, pair: 100 } : { request: 90, pair: 40 };
+}
+
 export function positionCost(s: HomeState, item: number, cell: number) {
   const { wish, goal, combo } = blueprint(s);
   const match = wish === item && goal.includes(cell);
@@ -398,12 +425,42 @@ export function positionCost(s: HomeState, item: number, cell: number) {
     match,
     neighbors,
     pair,
-    tip: (match ? 90 : 0) + neighbors * 20 + (pair ? 40 : 0) + (item === 7 ? 60 : 0),
+    tip:
+      (match ? rewards(s).request : 0) +
+      neighbors * 20 +
+      (pair ? rewards(s).pair : 0) +
+      (item === 7 ? 60 : 0),
   };
 }
 export const placement = (item: number, cell: number) => 100 + item * 16 + cell;
+export function quarterlyReport(s: HomeState) {
+  return s.turn?.pending === undefined ? null : quarter(s, s.turn.pending);
+}
+
 function advance(s: HomeState, action: number): HomeState {
   if (done(s) || !Number.isInteger(action)) return s;
+  if (s.turn?.pending !== undefined) return action === confirm ? quarterlyReport(s)! : s;
+  if (action === prepare || action === prepare + 1) {
+    if (s.turn || s.placed || s.fixed) return s;
+    return { ...s, turn: { plan: action === prepare ? 0 : 1, started: false } };
+  }
+  if (action >= pickUp && action < pickUp + furniture.length) {
+    const held = action - pickUp;
+    if (!s.turn || s.placed || !blueprint(s).tray.includes(held) || held === s.turn.held) return s;
+    return {
+      ...s,
+      turn: { ...s.turn, held, started: true },
+      cards: s.turn.started
+        ? s.cards
+        : drawCard(s.cards, s.round, s.finishes, s.lastAction + 1 + s.turn.plan + held, s.room),
+    };
+  }
+  if (action >= review) {
+    const choice = action - review;
+    if (!s.placed || (choice > 7 && choice !== eventAction) || quarter(s, choice) === s) return s;
+    return { ...s, turn: { plan: s.turn?.plan ?? 0, started: true, pending: choice } };
+  }
+  if (s.turn && (action < 100 || !s.turn.started)) return s;
   if (action >= 300 && action < 309) {
     const job = garden(s);
     const id = action - 300;
@@ -426,13 +483,20 @@ function advance(s: HomeState, action: number): HomeState {
   const item = Math.floor((action - 100) / 16),
     cell = (action - 100) % 16;
   const { tray, leak, patron } = blueprint(s);
-  if (s.room[cell] !== -1 || !tray.includes(item)) return s;
+  if (s.room[cell] !== -1 || !tray.includes(item) || (s.turn && s.turn.held !== item)) return s;
   const entry = (line: string) => [...s.diary, season(s.q) + " · " + line];
   if (leak >= 0)
     return cell !== leak
       ? s
-      : { ...s, fixed: true, diary: entry("뚝뚝 새던 물이 멎었어요. 이제 가구를 들여요.") };
+      : {
+          ...s,
+          turn: s.turn && { ...s.turn, held: undefined },
+          fixed: true,
+          diary: entry("뚝뚝 새던 물이 멎었어요. 이제 가구를 들여요."),
+        };
   const { match, tip, neighbors, pair } = positionCost(s, item, cell);
+  const invitation = neighborhood(s);
+  const invited = invitation?.seats.includes(cell) ?? false;
   const room = s.room.slice();
   room[cell] = item;
   const line = [
@@ -448,6 +512,7 @@ function advance(s: HomeState, action: number): HomeState {
     ...s,
     room,
     placed: true,
+    invited,
     love: s.love + Number(match),
     pairs: s.pairs + Number(pair),
     cash: s.cash + tip,
@@ -461,7 +526,10 @@ function advance(s: HomeState, action: number): HomeState {
             : "내 취향으로 꾸몄어요.") +
         (neighbors ? " 이웃 가구 " + neighbors + "개" : "") +
         (pair ? " · 보너스 성공" : "") +
-        (tip ? " 사례금 +" + tip + "만" : ""),
+        (tip ? " 사례금 +" + tip + "만" : "") +
+        (invitation
+          ? " / " + (invited ? invitation.card.activity.title + " 초대" : invitation.card.fallback)
+          : ""),
     ),
   };
 }

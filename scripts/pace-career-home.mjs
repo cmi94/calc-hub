@@ -81,10 +81,29 @@ async function play(name) {
     console.log(name, "선택", titles[which]);
     await press(list[which]);
   };
-  try {
-    await p.goto(new URL(name, base).href);
+  const setup = g.locator('[data-prepare="0"]:enabled');
+  const event = g.locator("[data-round-event]");
+  const prepareBoard = async () => {
+    await read(g.locator("[data-environment]"));
+    const plans = g.locator("button[data-prepare]");
+    const [first, second] = await Promise.all([read(plans.nth(0)), read(plans.nth(1), 2)]);
+    const cart = name === "career" && (await g.locator("[data-environment]").innerText()).includes("칸 안에");
+    console.log(name, "준비", cart ? second : first);
+    await press(cart ? plans.nth(1) : setup);
     await board.waitFor();
     await heading.waitFor();
+    assert.equal(await event.count(), 0);
+  };
+  const confirmRound = async () => {
+    const button = g.locator("[data-confirm]");
+    await button.waitFor();
+    await read(g.locator("[data-report]"));
+    await press(button);
+    await g.locator("[data-prepare='0']:enabled,[data-ending]").waitFor();
+  };
+  try {
+    await p.goto(new URL(name, base).href);
+    await setup.waitFor();
     timer.start();
     if (name === "career") {
       const stations = Array.from({ length: 15 }, (_, i) => [
@@ -94,8 +113,12 @@ async function play(name) {
         96,
       ]);
       let previousRole = "";
-      await read(g.locator("[data-work] p"));
       for (let year = 1; year <= 12; year++) {
+        await prepareBoard();
+        if (year === 1) await read(g.locator("[data-work] p"));
+        await view(board);
+        await point(250, 278, 500, 400);
+        await read(event);
         const levels = await g.locator("progress").evaluateAll((nodes) => nodes.map((x) => [x.value, x.max]));
         const story = g.locator("h3").first();
         const role = await g.locator("strong").first().innerText();
@@ -145,6 +168,7 @@ async function play(name) {
           if (needSkill >= needTrust && enabled[0]) return 0;
           return enabled[1] ? 1 : 2;
         });
+        await confirmRound();
         timer.lap(year + "년차 " + role);
         if (await end.isVisible()) break;
       }
@@ -165,7 +189,6 @@ async function play(name) {
         책장: 0x9c5837,
       };
       await read(g.getByText(/3년 뒤 내 집/).first());
-      await read(g.locator("[data-work] p").first());
       const purchase = g.locator("[data-buy]");
       await read(g.getByRole("group", { name: "동네 선택" }), 3);
       await read(purchase.locator("..").locator("div[aria-live]").first());
@@ -182,6 +205,8 @@ async function play(name) {
           await read(cat);
           await press(cat);
         }
+        await prepareBoard();
+        if (q === 1) await read(g.locator("[data-work] p").first());
         let text = await read(heading);
         await view(board);
         if (/누수|수리/.test(text)) {
@@ -202,6 +227,8 @@ async function play(name) {
           preferred.find(({ i }) => task.includes("맨 왼쪽") && [0, 3].includes(i % 4)) ?? preferred[0];
         assert.ok(target, JSON.stringify(marks));
         await point(80 + 160 * furniture, 455, 480, 520);
+        await read(event);
+        await view(board);
         await point((target.i % 4) * 120 + 60, 115 + Math.floor(target.i / 4) * 86, 480, 520);
         await g.locator('[data-work="ready"]').waitFor({ timeout: 4000 });
         await read(g.locator("[data-work] p").first());
@@ -248,6 +275,7 @@ async function play(name) {
           }
           return 0;
         });
+        await confirmRound();
         timer.lap(q + "번째 계절");
         if (await end.isVisible()) break;
       }

@@ -6,7 +6,7 @@ import { session } from "./pace.mjs";
 import assert from "node:assert/strict";
 
 const port = Number(process.argv[2] || 4173);
-assert.ok([4173, 4174].includes(port));
+assert.ok(Number.isInteger(port) && port >= 4173 && port <= 4299);
 const base = "http://127.0.0.1:" + port;
 const browser = await chromium.launch();
 async function run(game) {
@@ -134,6 +134,12 @@ async function run(game) {
     lap(day, "손질");
   }
   async function sell(day) {
+    await timer.read(await root.locator("[data-environment]").innerText(), 2);
+    await press(action("open").nth(day % 2));
+    const offered = action("call");
+    const highlighted = offered.locator("..").filter({ hasText: "인기" }).locator('[data-action="call"]');
+    await press((await exists(highlighted)) ? highlighted.first() : offered.first());
+    await timer.read(await root.locator("[data-round-event]").innerText());
     const lots = root.locator("article").filter({ has: page.locator('[data-action="buy"]:enabled') });
     const cards = await lots.allTextContents();
     if (!cards.length) {
@@ -172,17 +178,21 @@ async function run(game) {
   async function kitchen(day) {
     const available = root.locator('[aria-label="오늘의 메뉴"] button:enabled');
     const choice = available.last();
-    const menu = (await choice.innerText()).split("\n")[0];
+    const aid = await exists(action("relief"));
+    const menu = aid ? "후라이드" : (await choice.innerText()).split("\n")[0];
     const station = (await lines())[0].includes("역전");
-    await timer.read((await lines()).find((t) => t.includes("인기 메뉴")) || menu, await available.count());
-    if ((await choice.getAttribute("aria-pressed")) !== "true") await press(choice);
-    if (day % 3 === 1) await press(root.getByRole("button", { name: "최대", exact: true }));
-    await press(action("open"));
+    await timer.read(await root.locator("[data-environment]").innerText(), await available.count());
+    if (!aid && (await choice.getAttribute("aria-pressed")) !== "true") await press(choice);
+    if (!aid && day % 3 === 1) await press(root.getByRole("button", { name: "최대", exact: true }));
+    await press(action(aid ? "relief" : "open"));
     await center();
     if (day === 0) await timer.read("노란 칸에서 민트색 칸으로 끌어요. 흰 눈금이 초록 구간일 때 집어요.");
     lap(day, "발주");
     await timer.move(1);
     await drag(83, 358, 240, 358, 490);
+    await timer.read(await root.locator("[data-round-event]").innerText(), await action("cook").count());
+    await press(action("cook").first());
+    await center();
     await page.waitForFunction(() => {
       const g = document.querySelector('[data-game="chicken"] canvas').getContext("2d");
       return Array.from(g.getImageData(216, 227, 34, 1).data).some((v, i) => i % 4 === 0 && v === 255);
@@ -206,6 +216,11 @@ async function run(game) {
     assert.ok(guest);
     await timer.move(1);
     await drag(397, 351, guest, 112, 490);
+    if (aid) {
+      await action("next").waitFor();
+      lap(day, "옆집 돕기");
+      return;
+    }
     const choices = action("serve");
     await choices.first().waitFor();
     lap(day, "조리");
@@ -251,7 +266,7 @@ async function run(game) {
     lap(day, take ? "추가 포장" : "매장 전달");
   }
   const days = car ? 8 : 10;
-  await action(car ? "buy" : "quick")
+  await action(car ? "open" : "quick")
     .first()
     .waitFor();
   timer.start();
@@ -260,7 +275,6 @@ async function run(game) {
     await root.locator("fieldset:enabled").waitFor();
     if (car) await sell(d);
     else await kitchen(d);
-    if (d === days - 1) break;
     await action("next").waitFor();
     const news = (await lines()).find((l) => l.includes("오늘의") || l.includes("판매")) || "오늘의 장부";
     await timer.read(news, d < 4 ? 3 : 0);

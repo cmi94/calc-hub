@@ -21,6 +21,8 @@ type Setting = {
   owned: boolean;
   mentor: boolean;
   begin: () => void;
+  initial?: StepReport;
+  revealed?: boolean;
   report: (m: StepReport) => void;
 };
 const ink = 0x283850;
@@ -28,7 +30,7 @@ export function streetScene(opt: Setting): StageProps["create"] {
   return (scene, P) => {
     const { plan: p, report } = opt,
       step = p.step,
-      hero = walker(),
+      hero = opt.initial ? { ...opt.initial } : walker(),
       canvas = scene.game.canvas;
     const dusk = step > 7 || step === 1,
       summer = step > 2 && step < 7;
@@ -77,6 +79,8 @@ export function streetScene(opt: Setting): StageProps["create"] {
         .setOrigin(0.5)
         .setDepth(3);
     const signs = signboards(step, opt.owned);
+    let revealed = !!opt.revealed;
+    const marker = p.event ? text(px(p.star), 238, "★", "#fff6a7", 34).setVisible(revealed) : null;
     for (const [i, d] of p.doors.entries()) {
       const x = px(d.x),
         c = opt.locked[i] ? 0x746f69 : tones[(step + i) % 5],
@@ -260,6 +264,9 @@ export function streetScene(opt: Setting): StageProps["create"] {
       pathY = py(hero.y),
       train = false;
     function go(t: Tile) {
+      if (t.x === hero.x && t.y === hero.y) return;
+      revealed = true;
+      marker?.setVisible(true);
       opt.begin();
       goal = t;
       speed = 0;
@@ -315,7 +322,7 @@ export function streetScene(opt: Setting): StageProps["create"] {
       const tx = clock % 3600;
       train = p.rails && tx < 950;
       if (goal && speed <= 0) {
-        speed = 80;
+        speed = p.stride;
         if (!moveOne(hero, p, goal, train) && !hero.blocked.startsWith("기차")) goal = null;
         if (goal?.x === hero.x && goal.y === hero.y) goal = null;
         report(walkStatus(hero));
@@ -351,6 +358,21 @@ export function streetScene(opt: Setting): StageProps["create"] {
           fx.fillStyle(0xdb523c).fillRect(xx + 2, 234, 97, 8);
           for (let b = 0; b < 4; b++) fx.fillStyle(0x507996).fillRoundedRect(xx + 7 + b * 23, 206, 16, 21, 3);
         }
+      }
+      if (marker && revealed) {
+        const x = px(p.star);
+        fx.fillStyle(0x223955)
+          .fillRoundedRect(x - 22, 192, 44, 94, 7)
+          .fillStyle(0x8bdeca)
+          .fillRoundedRect(x - 18, 194, 36, 90, 6);
+        for (const y of [202, 210, 265, 273]) {
+          fx.lineStyle(3, 0x286779).lineBetween(x - 13, y, x + 13, y);
+        }
+        fx.fillStyle(0x235460).fillCircle(x, 238, 21);
+        marker
+          .setY(238 + bob)
+          .setText(hero.crossing === "star" ? "✓" : "★")
+          .setColor(hero.crossing === "ordinary" ? "#85aaaa" : "#fff6a7");
       }
       bridges.forEach((b) => {
         const x = px(b),

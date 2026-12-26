@@ -12,7 +12,12 @@ export function doneness(ms: number, helper: boolean, slow: boolean) {
   const hold = helper ? 1400 : 0;
   return Math.min(1, (heat - Math.max(0, Math.min(hold, heat - 1200))) / 2400);
 }
-export function kitchenScene(scene: Phaser.Scene, s: State, finish: (heat: number, errors: number) => void) {
+export function kitchenScene(
+  scene: Phaser.Scene,
+  s: State,
+  load: () => void,
+  finish: (heat: number, errors: number) => void,
+) {
   const canvas = scene.game.canvas;
   const g = scene.add.graphics(),
     ticket = s.ticket!;
@@ -26,7 +31,7 @@ export function kitchenScene(scene: Phaser.Scene, s: State, finish: (heat: numbe
   const from: Record<string, number> = { raw: 6, fry: 7, chili: 3, garlic: 3, stamp: 5, serve: 8 };
   const goal: Record<string, number> = { raw: 7, fry: 8, chili: 8, garlic: 8, stamp: 8, serve: customer };
   const tasks: Record<string, string> = {
-    raw: "닭다리를 기름에 넣어요",
+    raw: "닭다리를 튀김 바구니에 담아요",
     fry: "초록 구간에 집어 상자로!",
     chili: "빨간 양념을 상자에 뿌려요",
     garlic: "마늘 조각을 상자에 올려요",
@@ -50,13 +55,13 @@ export function kitchenScene(scene: Phaser.Scene, s: State, finish: (heat: numbe
   const addon = text(83, 274, 16, "#592935").setText(ticket.recipe === 1 ? "양념" : "마늘");
   const sticker = text(397, 274, 16, "#592935").setText("봉인");
   const bottom = text(240, 470, 17);
-  let index = 0,
+  let index = s.kitchen === "cook" ? 1 : 0,
     errors = 0,
     elapsed = 0,
     heat = 0,
     feedback = 0,
     done = false;
-  let step: string = steps[0],
+  let step: string = steps[index],
     carry = false,
     keyPos = 6,
     x = 0,
@@ -112,6 +117,11 @@ export function kitchenScene(scene: Phaser.Scene, s: State, finish: (heat: numbe
         );
       } else say("민트색 칸 한가운데 놓아 봐요!");
       current();
+      return;
+    }
+    if (step === "raw") {
+      done = true;
+      load();
       return;
     }
     if (step === "serve") {

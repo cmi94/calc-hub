@@ -1,3 +1,5 @@
+import { starLane, type CrossingEvent } from "./events";
+
 export type Tile = { x: number; y: number };
 export type Plan = ReturnType<typeof walkPlan>;
 export type Walker = ReturnType<typeof walker>;
@@ -6,6 +8,7 @@ export type StepReport = {
   carrying: boolean;
   given: boolean;
   letter: boolean;
+  crossing: "star" | "ordinary" | null;
   blocked: string;
   x: number;
   y: number;
@@ -36,6 +39,8 @@ export function walkPlan(
   total: number,
   returns: number,
   opened = false,
+  event?: CrossingEvent,
+  kit: 0 | 1 = 0,
 ) {
   const n = step + seed * 3 + Math.max(0, town) + returns;
   const bridge = 1 + ((n * 3 + 1) % 7);
@@ -43,30 +48,44 @@ export function walkPlan(
   const relay = step >= 6 && step < 12;
   const rails = step >= 8 && step < 12;
   const shortcuts = opened && step > 0;
+  const alternate = bridge < 4 ? 7 : 1;
   const offset = returns % total;
+  const traffic = (n + step) % 3;
+  const environment =
+    ["한산한 길 · 걸음이 빨라져요", "등하교 인파 · 천천히 걸어요", "비 온 뒤 골목 · 발걸음이 무거워요"][
+      traffic
+    ] +
+    " · 금빛 길은 왼쪽에서 " +
+    (bridge + 1) +
+    "번째 칸";
   return {
     step,
+    environment,
+    stride: [65, 105, 125][traffic] + (kit ? 30 : 0),
     need,
     relay,
     rails,
     bridge,
     shortcuts,
-    alternate: bridge < 4 ? 7 : 1,
+    alternate,
+    event,
+    star: event ? starLane(event, bridge, alternate) : -1,
     pickup: { x: bridge <= 4 ? 7 : 1, y: 5 },
     friend: { x: bridge < 5 ? 7 : 1, y: 2 },
-    letter: { x: bridge <= 4 ? 0 : 8, y: 1 },
+    letter: { x: kit ? bridge : bridge <= 4 ? 0 : 8, y: 1 },
     doors: Array.from({ length: total }, (_, i) => ({
       x: Math.round(4 + (((i + offset) % total) - (total - 1) / 2) * (total === 3 ? 3 : 2)),
       y: 0,
     })),
   };
 }
-export const walker = () => ({
+export const walker = (): StepReport => ({
   x: 4,
   y: 5,
   carrying: false,
   given: false,
   letter: false,
+  crossing: null,
   blocked: "",
   gate: -1,
 });
@@ -77,12 +96,21 @@ export function streetHint(plan: Plan, m: StepReport) {
   if (m.blocked) return m.blocked;
   if (m.gate >= 0)
     return doorLetters[m.gate] + " 문 앞이에요. 아래에서 선택을 확정하거나 다른 문으로 이동하세요.";
-  if (plan.need && !m.carrying) return "노란 상자를 먼저 챙겨요. 갈 곳을 누르면 그쪽으로 걸어요.";
-  if (m.y > 3)
+  if (plan.need && !m.carrying)
+    return plan.event?.service === "pickup"
+      ? "별길로 가거나 노란 상자를 먼저 챙겨요."
+      : "노란 상자를 먼저 챙겨요. 갈 곳을 누르면 그쪽으로 걸어요.";
+  if (m.y > 3) {
+    if (plan.event && !m.crossing)
+      return plan.rails
+        ? "별길은 기차 위로 건너요. 금빛 길은 초록불을 기다려요."
+        : "별길이나 금빛 화살표를 눌러 건너요.";
     return plan.rails
       ? "빨간 신호가 사라지면 금빛 화살표를 눌러 건너요."
       : "길을 눌러 걸어요. 금빛 화살표를 건너 원하는 문으로 가요.";
+  }
   if (plan.relay && !m.given) return "체크 깃발 옆 친구에게 소포를 전한 뒤 문을 찾아요.";
+  if (m.letter && m.crossing === "star") return "편지를 챙겼어요. 원하는 문을 눌러요.";
   return "분홍 편지에 들렀다 가도 좋아요. 가고 싶은 문을 눌러요.";
 }
 export function moveOne(m: Walker, plan: Plan, to: Tile, train: boolean) {
@@ -95,10 +123,20 @@ export function moveOne(m: Walker, plan: Plan, to: Tile, train: boolean) {
   m.blocked = "";
   if (x < 0 || x > 8 || y < 0 || y > 5 || (x === m.x && y === m.y)) return false;
   if (y === 3) {
-    if (x !== plan.bridge && (!plan.shortcuts || x !== plan.alternate))
+    const star = plan.event && x === plan.star;
+    if (!star && x !== plan.bridge && (!plan.shortcuts || x !== plan.alternate))
       m.blocked = "여긴 길이 끊겼어요. 금빛 화살표 쪽으로 돌아가요.";
-    else if (plan.need && !m.carrying) m.blocked = "빈손으로는 못 건너요. 길 아래쪽의 노란 소포를 챙겨요.";
-    else if (plan.rails && train) m.blocked = "기차 통과 중 · 초록불에 다시 출발해요.";
+    else if (plan.need && !m.carrying && !(star && plan.event?.service === "pickup"))
+      m.blocked = "빈손으로는 못 건너요. 길 아래쪽의 노란 소포를 챙겨요.";
+    else if (!star && plan.rails && train) m.blocked = "기차 통과 중 · 초록불에 다시 출발해요.";
+    else if (plan.event && !m.crossing && m.y > 3) {
+      m.crossing = star ? "star" : "ordinary";
+      if (star) {
+        if (plan.event.service === "letter") m.letter = true;
+        if (plan.event.service === "pickup") m.carrying = true;
+        if (plan.event.service === "relay") m.given = true;
+      }
+    }
   }
   if (y === 0 && plan.relay && !m.given) m.blocked = "먼저 체크 깃발 옆 친구에게 소포를 전해요.";
   if (m.blocked) return false;

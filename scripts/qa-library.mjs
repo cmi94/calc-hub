@@ -110,7 +110,7 @@ async function visit(width, unavailable = false) {
   }
   await card("life").click();
   const stage = page.locator("[data-stage=life][data-ready=true] canvas");
-  await stage.waitFor();
+  await page.locator("[data-turn=prep]").waitFor();
   const guide = page.getByRole("button", { name: "조작법", exact: true });
   await guide.press("Enter");
   const dialog = page.getByRole("dialog");
@@ -123,6 +123,7 @@ async function visit(width, unavailable = false) {
   await check("이야기");
   assert.equal(await library.getByText("최근 플레이").count(), 0);
   await card("life").click();
+  await page.locator("[data-kit='0']").click();
   await stage.waitFor();
   await stage.press("ArrowLeft");
   await page.waitForFunction(() => localStorage.getItem("dgy:recent-game:v1") === "life");

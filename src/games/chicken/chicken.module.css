@@ -690,3 +690,14 @@
     font-size: 12px;
   }
 }
+.floor > ol[data-route-step] {
+  display: none;
+}
+.ribbon {
+  grid-column: 1/-1;
+  background: var(--cream);
+}
+.ribbon [data-turn] {
+  width: auto;
+  margin: 6px 10px 0;
+}

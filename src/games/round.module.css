@@ -1,0 +1,79 @@
+.card[data-round-event] {
+  --wine: #773627;
+  --ticket: #fff1d1;
+  display: block;
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin: 6px 0;
+  padding: 8px 12px 9px 16px;
+  border: 1px solid #975135;
+  border-radius: 8px;
+  text-align: left;
+  background:
+    linear-gradient(to right, var(--wine) 6px, transparent 6px),
+    repeating-linear-gradient(90deg, #ffffff40 0 2px, transparent 2px 5px), var(--ticket);
+  color: #392229;
+  line-height: 1.42;
+  font-size: 13px;
+  font-weight: 550;
+  text-shadow: none;
+  letter-spacing: -0.025em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  box-shadow: 0 2px 0 #441a2129;
+  animation: deal 0.32s ease-out;
+  transform-origin: top;
+}
+.card[data-round-event] .head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px 7px;
+  line-height: 1.35;
+  font-weight: 800;
+  color: var(--wine);
+  padding: 0;
+  margin: 0;
+}
+.head svg {
+  flex: none;
+}
+.card[data-round-event] .head span {
+  font-size: 12px;
+  color: var(--wine);
+}
+.card[data-round-event] .head b {
+  font-size: 15px;
+  color: #421f1a;
+}
+.card[data-round-event] .story {
+  display: block;
+  margin: 3px 0;
+  color: #563c36;
+  font-size: 12px;
+}
+.card[data-round-event] .rule {
+  border-top: 1px dashed #cba275;
+  padding: 4px 0 0;
+  color: #165345;
+  font-size: 13px;
+  font-weight: 750;
+}
+@keyframes deal {
+  0% {
+    opacity: 0.45;
+    transform: perspective(500px) rotateX(-38deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card[data-round-event] {
+    animation: none;
+  }
+}

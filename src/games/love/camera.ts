@@ -1,3 +1,5 @@
+import type { CameraEffect } from "./events";
+
 export type Spot = { x: number; y: number };
 export type Phase = "prop" | "eyes" | "print" | "done";
 export type CameraRun = {
@@ -14,8 +16,43 @@ export type CameraRun = {
   clock: number;
   still: boolean;
   wide: boolean;
+  effect?: CameraEffect;
+  speed?: number;
+  radius?: number;
 };
-export type Capture = { phase: Phase; candidate: number; stamp: number; miss: boolean };
+export function setLight(history: number[], runs: number, kit: 0 | 1 = 0) {
+  const index = (runs + history.reduce((n, x) => n + 1 + (x % 2), 0)) % 3;
+  const environment = [
+    "창가의 낮빛 · 초점이 빨리 잡혀요",
+    "어두운 실내 · 초점을 더 오래 맞춰요",
+    "강한 역광 · 초점 원이 좁아져요",
+  ][index];
+  return {
+    environment,
+    speed: [1.12, 0.8, 1][index] * (kit ? 0.85 : 1.3),
+    radius: (kit ? 17 : 0) - (index === 2 ? 8 : 0),
+  };
+}
+export type Capture = {
+  phase: Phase;
+  candidate: number;
+  stamp: number;
+  miss: boolean;
+  effect?: CameraEffect;
+};
+export function useTool(m: CameraRun, effect: CameraEffect) {
+  if (m.effect || m.phase === "print" || m.phase === "done") return false;
+  m.effect = effect;
+  return true;
+}
+export function focusRadius(m: CameraRun) {
+  return (
+    (m.phase === "prop" ? 46 : m.turn === 0 ? 55 : 51) +
+    (m.wide ? 11 : 0) +
+    (m.effect === "wide" ? 22 : 0) +
+    (m.radius ?? 0)
+  );
+}
 export function cameraRun(turn: number, route: number, still = false, wide = false): CameraRun {
   return {
     turn,
@@ -40,7 +77,7 @@ export const targets = (turn: number, route: number) =>
     ? [0, 1, 2].map((n) => ({ x: 85 + 155 * n, y: 145 }))
     : [{ x: (turn + route) % 2 === 0 ? 160 : 320, y: 144 }];
 export function composition(m: CameraRun) {
-  const t = m.still ? 0 : m.clock;
+  const t = m.still || m.effect === "steady" ? 0 : m.clock;
   const heads = targets(m.turn, m.route).map(({ x, y }, n) => ({
     x: x + (m.turn ? 20 + 4 * m.turn : 7) * Math.sin(t * (m.turn === 6 ? 1.7 : 1) + n * 2),
     y: y + (m.turn ? 11 : 4) * Math.sin(t * 1.6 + n),
@@ -57,6 +94,7 @@ export function captureState(m: CameraRun): Capture {
     candidate: m.candidate,
     stamp: m.tone + (m.precision >= 0.57 ? 4 : 0),
     miss: m.misfire,
+    effect: m.effect,
   };
 }
 export function aim(m: CameraRun, p: Spot, pressed: boolean) {
@@ -85,7 +123,8 @@ export function expose(m: CameraRun, delta: number, pressing: boolean) {
   const dist = subjects.map((p) => Math.hypot(p.x - m.reticle.x, p.y - m.reticle.y));
   const d = Math.min(...dist),
     id = m.turn === 0 ? dist.indexOf(d) : m.route;
-  const radius = (m.phase === "prop" ? 46 : m.turn === 0 ? 55 : 51) + (m.wide ? 11 : 0);
+  const radius = focusRadius(m);
+  if (m.effect === "hold" && m.focus > 0 && (!pressing || d > radius)) return;
   if (!pressing || d > radius || id !== m.candidate) {
     if ((!pressing && m.focus > 0) || (pressing && d > radius)) m.misfire = true;
     m.focus = 0;
@@ -94,7 +133,8 @@ export function expose(m: CameraRun, delta: number, pressing: boolean) {
     if (!pressing || d > radius) return;
   }
   m.misfire = false;
-  const amount = dt / (m.phase === "prop" ? 0.34 : m.turn === 0 ? 0.42 : 0.54);
+  const speed = m.effect === "quick" ? 2 : m.effect === "steady" ? 1.25 : 1;
+  const amount = (speed * (m.speed ?? 1) * dt) / (m.phase === "prop" ? 0.34 : m.turn === 0 ? 0.42 : 0.54);
   m.focus += amount;
   m.precision += amount * (1 - d / radius);
   if (m.focus < 1) return;

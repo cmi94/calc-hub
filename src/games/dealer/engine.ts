@@ -1,4 +1,5 @@
 import { calculateCarInstallment } from "@/lib/calculators/carInstallment";
+import { auctionEvent } from "./events";
 
 // All prices in this fictional auction are in 만원. The calculator uses 원.
 export const opening = 920;
@@ -94,8 +95,10 @@ const events = [
 ];
 export const sold = (s: State) => s.log.filter((e) => e.acquisition > 0).length;
 export const rank = (s: State) => (sold(s) >= 5 ? 2 : sold(s) >= 2 ? 1 : 0);
+export const roundEvent = (s: State) => auctionEvent(s, rank(s));
 export const hot = (s: State) => (s.seed + s.log.length) % (2 + rank(s));
 export const headline = (s: State) => events[hot(s) + (s.log.length >= 4 ? 4 : 0)];
+export const environment = (s: State) => headline(s) + " · " + catalog[hot(s)].body + " 시세 +63만 원";
 export const quote = (amount: number) =>
   calculateCarInstallment({
     vehiclePrice: amount * 10000,
@@ -105,6 +108,7 @@ export const quote = (amount: number) =>
   }).monthlyPayment;
 
 interface Entry {
+  incident?: { id: string; result: string };
   stamp?: boolean;
   quest?: string;
   name: string;
@@ -117,6 +121,8 @@ interface Entry {
 }
 
 export interface State {
+  plan?: "ad" | "garage";
+  called?: number;
   seed: number;
   tours?: number;
   medals?: number;
@@ -132,7 +138,7 @@ export interface State {
   service?: { step: number; hits: number };
   markup?: number;
   log: Entry[];
-  phase: "market" | "sale" | "receipt" | "end";
+  phase: "market" | "auction" | "sale" | "receipt" | "end";
 }
 
 export function start(seed: number): State {
@@ -178,8 +184,12 @@ export function roadPlan(s: State) {
   const code = routeCode(s) + s.log.length * 11 + (s.chosen ?? 0) * 3;
   let lane = code % 2 ? 0 : 2;
   const plan = Array.from({ length: 3 + level }, (_, i) => {
-    if (i) lane = (lane + 1 + ((code >> i % 4) & 1)) % 3;
-    return { lane, park: level > 0 && i === 2 + level, slalom: level === 2 && i % 2 === 1 };
+    if (i) lane = (lane + 1 + ((code >> (i % 4)) & 1)) % 3;
+    return {
+      lane: roundEvent(s)?.effect === "detour" ? 2 - lane : lane,
+      park: level > 0 && i === 2 + level,
+      slalom: level === 2 && i % 2 === 1,
+    };
   });
   // A chicane forces a second crossing away from both adjacent gates.
   return plan.flatMap((gate, i) =>
@@ -189,43 +199,110 @@ export function roadPlan(s: State) {
 export const stations = ["앞유리 닦기", "바퀴에 바람 넣기", "전시등 잇기"];
 export function serviceOrder(s: State) {
   const level = rank(s);
+  if (roundEvent(s)?.effect === "glass") return [0, 1, 2].slice(0, level + 1);
   const first = (s.seed + s.log.length + (s.chosen ?? 0)) % 2;
   return level === 0 ? [first] : level === 1 ? [first, 2] : first ? [1, 0, 2] : [2, 0, 1];
 }
 export const inService = (s: State) => !!s.service && s.service.step < serviceOrder(s).length;
-export const serviceValue = (s: State) => (s.service?.hits ?? 0) * 9;
+export const serviceValue = (s: State) =>
+  (s.service?.hits ?? 0) * 9 + (s.service?.hits && roundEvent(s)?.effect === "photo" ? 24 : 0);
 export const rating = (s: State) =>
   s.mistakes == null ? 0 : Math.max(-14, 28 - 14 * Math.max(0, s.mistakes - Number(s.owned.includes(3))));
 export function lot(s: State, i: number) {
   const featured = hot(s);
+  const effect = roundEvent(s)?.effect;
   const id = i;
   const car = catalog[id];
   const mileage = 2 + Math.floor(draw(s, i, 1) * 12);
-  const price = car.price + 48 - mileage * 9;
+  const listed = car.price + 48 - mileage * 9;
+  const price = listed - Number(s.called === i) * 10;
   const risk = mileage > 9 ? 38 : mileage > 6 ? 21 : 8;
   const faultRoll = draw(s, i, 2);
   const defect = defects[faultRoll < risk / 100 ? 3 : faultRoll < 0.52 ? 2 : faultRoll < 0.72 ? 1 : 0];
-  const seen = s.owned.includes(0) || s.inspected.includes(i) || s.chosen === i;
-  const cost = Math.round(defect.cost * (s.owned.includes(1) ? 0.6 : 1));
-  const base = price + 90 + id * 26 + (id === featured ? 63 : 0) + s.trust * 8 + serviceValue(s);
+  const documented = s.owned.includes(0) || s.inspected.includes(i);
+  const seen = documented || s.chosen === i;
+  const repairSaving = effect === "repair" && documented && defect.cost ? 20 : 0;
+  const cleanDrive = effect === "detour" && s.mistakes === 0;
+  const cost = Math.max(
+    defect.cost ? 1 : 0,
+    Math.round(defect.cost * (s.owned.includes(1) ? 0.6 : 1)) -
+      repairSaving -
+      Number(s.plan === "garage") * 15,
+  );
+  const base =
+    listed +
+    90 +
+    id * 26 +
+    (id === featured ? 63 : 0) +
+    s.trust * 8 +
+    serviceValue(s) +
+    (cleanDrive ? 22 : 0);
   const grade = base - (s.repaired ? 0 : defect.discount) + rating(s);
   const asking = grade + (s.markup ?? 0);
-  const wholesale = grade - 63 - 2 * id;
+  const wholesale = grade - 63 - 2 * id + (effect === "report" && documented ? 52 : 0);
   const assurance = 33 + Math.floor(draw(s, i, 4) * 32) + s.trust * 4 - (!defect.cost || s.repaired ? 0 : 14);
   const bid = grade + 30 + id * 8;
   const budget = quote(
     base + rating(s) + Math.floor(draw(s, i, 5) * 82) - 14 + (s.touched === testDrive(s).area ? 50 : 0),
   );
-  const interested = Array.from({ length: 3 + rank(s) + Number(s.owned.includes(3)) }, (_, k) =>
-    k === 0 ? budget : quote(grade + Math.round(draw(s, i, 15 + k) * 72) - 46 + rating(s) / 2),
-  ).filter((limit) => limit >= quote(asking)).length;
-  const chance = quote(bid) <= budget ? assurance : 0;
-  const premium = (s.owned.includes(2) ? 34 : 0) + ((s.medals ?? 0) >= 5 ? 12 : 0);
+  const invited =
+    (effect === "alley" && id === 0 && asking <= grade + 20) ||
+    (effect === "family" && id === 1 && (!defect.cost || s.repaired)) ||
+    (effect === "glass" && s.service?.hits === serviceOrder(s).length && asking <= grade + 20);
+  const interested =
+    Number(invited) +
+    Number(s.plan === "ad" && asking <= grade) +
+    Array.from({ length: 3 + rank(s) + Number(s.owned.includes(3)) }, (_, k) =>
+      k === 0 ? budget : quote(grade + Math.round(draw(s, i, 15 + k) * 72) - 46 + rating(s) / 2),
+    ).filter((limit) => limit >= quote(asking)).length;
+  const referral = effect === "referral" && s.touched === testDrive(s).area;
+  const chance = quote(bid) <= budget ? Math.min(100, assurance + (referral ? 20 : 0)) : 0;
+  const introduced = effect === "overflow" && id !== featured;
+  const premium = (s.owned.includes(2) ? 34 : 0) + ((s.medals ?? 0) >= 5 ? 12 : 0) + (introduced ? 38 : 0);
   // Fleet buyers fix cosmetic problems in-house. Collectors want low mileage above all.
+  const priority =
+    effect === "flowers" && id === 2 && s.mistakes === 0 ? 45 : effect === "courier" && id === 0 ? 76 : 0;
   const fleet =
-    grade + (id === 2 ? 40 : -36) + (!s.repaired && defect.cost > 0 && defect.cost < 200 ? 68 : 0);
-  const collector = base + rating(s) + 95 + (id === 3 ? 64 : 0);
-  const collectable = (!defect.cost || s.repaired) && (id === 3 || mileage <= 5);
+    grade + (id === 2 ? 40 : -36) + (!s.repaired && defect.cost > 0 && defect.cost < 200 ? 68 : 0) + priority;
+  const collector =
+    base + rating(s) + 95 + (id === 3 ? 64 : 0) + (effect === "show" && id === 1 && mileage <= 5 ? 30 : 0);
+  const collectable =
+    (!defect.cost || s.repaired) && (id === 3 || mileage <= 5 || (effect === "show" && id === 1));
+  const response =
+    effect &&
+    {
+      alley: invited ? "상인회가 경차 구입 줄에 섰어요." : "상인회는 시세 +20만 원 이내 경차를 찾아요.",
+      family: invited ? "지호의 가족도 가격표를 받아 갔어요." : "가족 손님은 결함 없는 세단을 기다려요.",
+      report: documented
+        ? "입고 전 진단서로 도매 제안이 52만 원 올랐어요."
+        : "진단서가 없어 일반 도매가예요.",
+      detour: cleanDrive
+        ? "도색 구간 무접촉으로 시세가 22만 원 더 올랐어요."
+        : "고깔에 닿아 무접촉 우대를 놓쳤어요.",
+      referral: referral
+        ? chance
+          ? "시승 손님이 안심해 협상 성공률이 높아졌어요."
+          : "원인은 찾았지만 협상가가 한도를 넘었어요."
+        : "불편한 부위를 짚어야 협상에 유리해요.",
+      photo: s.service?.hits ? "촬영료 24만 원이 시세에 포함됐어요." : "촬영 전에 손질이 한 건 필요해요.",
+      overflow: introduced
+        ? "직접 계약에 나현의 소개비 38만 원이 붙어요."
+        : "인기 차종은 소개비 대상에서 빠져요.",
+      glass: invited
+        ? "깨끗한 차창을 보고 손님이 한 명 더 왔어요."
+        : "손질 전부 성공과 시세 +20만 원 이내가 조건이에요.",
+      repair: repairSaving
+        ? s.repaired
+          ? "부품을 같이 주문해 20만 원 아꼈어요."
+          : "수리 견적이 20만 원 낮아졌어요."
+        : "결함과 사전 진단 기록이 모두 있어야 할인돼요.",
+      flowers: priority ? "화원이 배송가에 45만 원을 보탰어요." : "화원은 무접촉 승합차를 기다려요.",
+      courier: priority ? "인쇄소가 배송가에 76만 원을 보탰어요." : "서류 배송 우대는 경차만 받아요.",
+      show:
+        id === 1 && collectable
+          ? "전시용 세단으로 수집가가 제안했어요."
+          : "특별전은 결함 없는 세단을 받아요.",
+    }[effect];
   return {
     ...car,
     id,
@@ -247,12 +324,15 @@ export function lot(s: State, i: number) {
     fleet,
     collector,
     collectable,
+    response,
   };
 }
 
 export const hasStock = (s: State) => lot(s, 0).price <= s.cash;
 export const checkCost = 13;
 export type Action =
+  | { kind: "open"; plan: "ad" | "garage" }
+  | { kind: "call"; i: number }
   | { kind: "buy" | "inspect" | "upgrade" | "check"; i: number }
   | { kind: "repair" | "next" | "work" }
   | { kind: "service" | "return" }
@@ -262,13 +342,23 @@ export type Action =
   | { kind: "sell"; mode: "bid" | "normal" | "trade" | "fleet" | "collector" };
 export function transition(s: State, action: Action): State {
   if (s.phase === "receipt") {
-    if (action.kind === "next") return { ...s, phase: "market" };
+    if (action.kind === "next") return { ...s, phase: s.log.length === days ? "end" : "market" };
+    if (s.log.length === days) return s;
     if (action.kind !== "upgrade") return s;
     const tool = tools[action.i];
     if (!tool || s.owned.includes(action.i) || tool.cost > s.cash) return s;
     return { ...s, owned: [...s.owned, action.i], cash: s.cash - tool.cost };
   }
   if (s.phase === "market") {
+    if (action.kind !== "open" || !["ad", "garage"].includes(action.plan)) return s;
+    return { ...s, plan: action.plan, phase: "auction" };
+  }
+  if (s.phase === "auction") {
+    if (s.called === undefined) {
+      if (action.kind !== "call" || !Number.isInteger(action.i) || action.i < 0 || action.i >= 2 + rank(s))
+        return s;
+      return { ...s, called: action.i };
+    }
     if (action.kind === "work" && !hasStock(s))
       return close(s, "정비소 알바", "일당 55만에서 자리세를 뺐어요.", 55, 0, 0, 0);
     if (
@@ -413,9 +503,14 @@ function close(
   const stamp =
     acquisition > 0 &&
     [s.chosen === hot(s), s.mistakes === 0, s.touched === testDrive(s).area, margin >= 100][mission];
+  const card = roundEvent(s);
+  const incident = card && {
+    id: card.id,
+    result: s.chosen === null ? "경매를 쉬어 오늘 제안은 지나갔어요." : lot(s, s.chosen).response!,
+  };
   const log = [
     ...s.log,
-    { name, note, gross, acquisition, overhaul, check, margin, stamp, quest: challenges[mission] },
+    { name, note, gross, acquisition, overhaul, check, margin, stamp, quest: challenges[mission], incident },
   ];
   return {
     ...s,
@@ -429,7 +524,9 @@ function close(
     mistakes: null,
     markup: 0,
     service: undefined,
-    phase: log.length === days ? "end" : "receipt",
+    plan: undefined,
+    called: undefined,
+    phase: "receipt",
   };
 }
 
@@ -459,9 +556,18 @@ export function isState(s: State): boolean {
         !!x &&
         typeof x.name === "string" &&
         typeof x.note === "string" &&
+        (x.incident === undefined ||
+          (!!x.incident && typeof x.incident.id === "string" && typeof x.incident.result === "string")) &&
         [x.gross, x.acquisition, x.overhaul, x.check, x.margin].every(Number.isSafeInteger),
     ) &&
-    (s.phase === "end" ? s.log.length === days : s.log.length < days) &&
+    (s.phase === "end" ? s.log.length === days : s.phase === "receipt" || s.log.length < days) &&
+    (s.phase !== "auction" || s.plan !== undefined) &&
+    (s.plan === undefined || (["ad", "garage"].includes(s.plan) && ["auction", "sale"].includes(s.phase))) &&
+    (s.called === undefined ||
+      (Number.isInteger(s.called) &&
+        s.called >= 0 &&
+        s.called < 2 + rank(s) &&
+        ["auction", "sale"].includes(s.phase))) &&
     (s.phase !== "receipt" || !!s.log.length) &&
     (s.service === undefined ||
       (!!s.service &&
@@ -476,6 +582,6 @@ export function isState(s: State): boolean {
         s.service.hits <= s.service.step)) &&
     (s.phase === "sale"
       ? s.chosen !== null && Number.isInteger(s.chosen) && s.chosen >= 0 && s.chosen < 2 + rank(s)
-      : ["market", "receipt", "end"].includes(s.phase) && s.chosen === null)
+      : ["market", "auction", "receipt", "end"].includes(s.phase) && s.chosen === null)
   );
 }

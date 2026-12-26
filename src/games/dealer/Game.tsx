@@ -1,5 +1,8 @@
 "use client";
 import { ShiftRoute } from "../ShiftRoute";
+import { RoundCard } from "../RoundCard";
+import { TurnBar } from "../TurnBar";
+import { useLayoutEffect, useRef } from "react";
 import { CarFront, ShoppingBag, Handshake, ReceiptText, UsersRound, CircleAlert } from "lucide-react";
 
 import { BadgeCheck, Wrench, ScanLine, ArrowRight, Flag, Gauge } from "lucide-react";
@@ -22,8 +25,9 @@ import {
   hasStock,
   offers,
   rating,
+  roundEvent,
   hot,
-  headline,
+  environment,
   isState,
   lot,
   opening,
@@ -54,11 +58,55 @@ const money = (n: number) => n.toLocaleString("ko-KR") + "만";
 const change = (n: number) => (n > 0 ? "+" : "") + money(n);
 const bill = (n: number) => n.toLocaleString("ko-KR") + "원";
 
-function Market({ s, act }: Stage) {
+function Prep({ s, act }: Stage) {
   return (
     <>
+      <div className={ui.prep}>
+        <Auto model={hot(s)} gleam />
+        <div>
+          <small>오늘의 인기 매물</small>
+          <h3>{catalog[hot(s)].name}</h3>
+          <p>매입가 {money(lot(s, hot(s)).price)}원</p>
+        </div>
+      </div>
+      <b>오늘은 누구와 손잡을까요?</b>
+      <div className={ui.shop}>
+        <button data-action="open" onClick={() => act({ kind: "open", plan: "ad" })}>
+          <UsersRound size={24} />
+          <b>광고 올리고 입장</b>
+          <span>
+            시세 이하로 팔면
+            <br />
+            구매 후보 한 명 추가
+          </span>
+        </button>
+        <button data-action="open" onClick={() => act({ kind: "open", plan: "garage" })}>
+          <Wrench size={24} />
+          <b>정비 예약 후 입장</b>
+          <span>
+            수리가 필요할 때<br />
+            최대 15만 원 절약
+          </span>
+        </button>
+      </div>
+      <p className={ui.hint}>
+        제휴는 하루만 유지돼요. 경매에서 첫 호가를 받은 차는 매입가를 10만 원 깎아 줘요.
+      </p>
+    </>
+  );
+}
+
+function Market({ s, act }: Stage) {
+  const card = roundEvent(s);
+  const waiting = s.called === undefined;
+  return (
+    <>
+      {card && <RoundCard event={card} when="경매 중 도착" />}
       <p className={ui.news}>
-        <b>경매 속보</b> {headline(s)} · {catalog[hot(s)].body} 시세 +63만 반영
+        <b>{s.plan === "ad" ? "광고 중 · 시세 이하 손님 +1" : "정비 제휴 · 수리 최대 15만 할인"}</b>
+        {waiting
+          ? "첫 호가를 받을 차를 고르세요. 매입은 나중에 결정해요."
+          : catalog[s.called!].name + " 첫 호가 할인 10만 원 반영"}
       </p>
       <div className={ui.deck} data-level={rank(s)}>
         {catalog.slice(0, 2 + rank(s)).map((_, i) => {
@@ -68,7 +116,11 @@ function Market({ s, act }: Stage) {
               <div className={ui.stand}>
                 <small>
                   {c.body} ·{" "}
-                  {i === hot(s) ? "인기" : rank(s) >= 2 && (i === 3 || c.mileage <= 5) ? "수집 후보" : "일반"}
+                  {i === hot(s)
+                    ? "인기"
+                    : rank(s) >= 2 && (i === 3 || c.mileage <= 5 || (i === 1 && card?.effect === "show"))
+                      ? "수집 후보"
+                      : "일반"}
                 </small>
                 <Auto model={c.id} gleam={c.seen && !c.defect.cost} />
               </div>
@@ -89,7 +141,11 @@ function Market({ s, act }: Stage) {
                   {c.seen ? "완료" : c.risk + "%"}
                 </b>
               </p>
-              {c.seen ? (
+              {waiting ? (
+                <button className={ui.go} data-action="call" onClick={() => act({ kind: "call", i })}>
+                  {money(c.price)} · 호가 받기
+                </button>
+              ) : c.seen ? (
                 <div className={ui.found}>
                   {c.defect.note}
                   {c.cost ? <span>수리 {money(c.cost)}</span> : null}
@@ -104,29 +160,31 @@ function Market({ s, act }: Stage) {
                   진단 {money(checkCost)}
                 </button>
               )}
-              <button
-                className={ui.go}
-                data-action="buy"
-                onClick={() => act({ kind: "buy", i })}
-                disabled={c.price > s.cash}
-              >
-                {money(c.price)} {c.price > s.cash ? "불가" : "매입"}
-              </button>
+              {!waiting && (
+                <button
+                  className={ui.go}
+                  data-action="buy"
+                  onClick={() => act({ kind: "buy", i })}
+                  disabled={c.price > s.cash}
+                >
+                  {money(c.price)} {c.price > s.cash ? "불가" : "매입"}
+                </button>
+              )}
             </article>
           );
         })}
       </div>
-      {!hasStock(s) && (
+      {!waiting && !hasStock(s) && (
         <button className={ui.work} data-action="work" onClick={() => act({ kind: "work" })}>
           오늘은 경매 대신 정비소 알바 · 일당 55만
         </button>
       )}
-      <p className={ui.hint}>차를 사면 바로 시승해요. 고장이 걱정된다면 먼저 진단하세요.</p>
+      {!waiting && <p className={ui.hint}>차를 사면 바로 시승해요. 고장이 걱정된다면 먼저 진단하세요.</p>}
       <details className={ui.costGuide}>
         <summary>매입 전 비용 확인</summary>
         <p>
-          매일 자리세 18만원이 나가요. 리프트가 없을 때 변속기 수리비는 235만원이에요. 다른 부품에도 결함이
-          있을 수 있어요.
+          매일 자리세 18만원이 나가요. 할인 전 변속기 수리비는 235만원이에요. 다른 부품에도 결함이 있을 수
+          있어요.
         </p>
       </details>
     </>
@@ -170,6 +228,7 @@ function Buyer({ id, happy }: { id: number; happy: boolean }) {
 }
 function Sale({ s, act }: Stage) {
   const car = lot(s, s.chosen!);
+  const card = roundEvent(s);
   const paid = car.price + s.inspected.length * checkCost + overhead + (s.repaired ? car.cost : 0);
   const monthly = quote(car.asking);
   const affordable = car.interested > 0;
@@ -180,7 +239,11 @@ function Sale({ s, act }: Stage) {
           <b>
             {car.name} · {["부두 도로", "항구 공원", "심야 시내"][rank(s)]}
           </b>{" "}
-          {s.owned.includes(3) ? "유진 동승 · 첫 접촉은 감가 면제" : "무접촉 시세 +28만"}
+          {card?.effect === "detour"
+            ? "도색 구간 · 무접촉 시세 +50만"
+            : s.owned.includes(3)
+              ? "유진 동승 · 첫 접촉은 감가 면제"
+              : "무접촉 시세 +28만"}
         </div>
         <PhaserStage
           id="dealer"
@@ -194,8 +257,9 @@ function Sale({ s, act }: Stage) {
           {rank(s) > 0 && "P칸에 맞춘 뒤 아래 빨간 띠를 누르거나 스페이스로 주차해요."}
         </p>
         <small>
-          접촉 시 시세가 28만원 가산에서 14만원씩 내려가요. 최대 14만원 감가예요. 코치가 도와도 접촉 기록은
-          남아요. 새로고침하면 시운전을 다시 해요.
+          {card?.effect === "detour" && "닿으면 특별 우대 22만원이 사라져요. "}접촉 시 기본 가산 28만원에서
+          14만원씩 내려가요. 최대 14만원 감가예요. 코치가 도와도 접촉 기록은 남아요. 새로고침하면 시운전을
+          다시 해요.
         </small>
       </div>
     );
@@ -225,6 +289,7 @@ function Sale({ s, act }: Stage) {
         />
         <small>
           한 작업에 성공하면 시세 +9만원.{" "}
+          {card?.effect === "photo" && "첫 성공에는 촬영료 24만 원이 더 붙어요. "}
           {s.owned.includes(1) ? "리프트로 공기 주입 성공 구간이 넓어졌어요. " : ""}끝낸 작업은 저장돼요.
         </small>
         <button data-action="leave-shop" onClick={() => act({ kind: "return" })}>
@@ -238,8 +303,14 @@ function Sale({ s, act }: Stage) {
   return (
     <>
       <div className={ui.news}>
-        <b>시운전 완료 · 접촉 {s.mistakes}회</b>시세 {change(rating(s))} 반영
+        <b>시운전 완료 · 접촉 {s.mistakes}회</b>시세{" "}
+        {change(rating(s) + (card?.effect === "detour" && s.mistakes === 0 ? 22 : 0))} 반영
       </div>
+      {car.response && (
+        <p className={ui.hint} role="status">
+          {car.response}
+        </p>
+      )}
       <div className={ui.voice} aria-live="polite">
         <Buyer id={car.id} happy={solved} />
         <div>
@@ -327,7 +398,7 @@ function Sale({ s, act }: Stage) {
             {serviceOrder(s)
               .map((id) => stations[id])
               .join(" → ")}{" "}
-            · 시세 최대 +{money(9 * serviceOrder(s).length)}
+            · 시세 최대 +{money(9 * serviceOrder(s).length + (card?.effect === "photo" ? 24 : 0))}
           </button>
         ) : (
           <div className={ui.news}>
@@ -407,7 +478,7 @@ function Sale({ s, act }: Stage) {
             <span>
               {car.collectable
                 ? "소장 가치 인정 · " + change(car.collector - paid)
-                : car.id === 3 || car.mileage <= 5
+                : car.id === 3 || car.mileage <= 5 || (card?.effect === "show" && car.id === 1)
                   ? "먼저 수리를 마쳐 주세요"
                   : "쿠페 또는 5만 km 이하만 매입"}
             </span>
@@ -424,6 +495,7 @@ function Sale({ s, act }: Stage) {
 
 function Receipt({ s, act }: Stage) {
   const entry = s.log[s.log.length - 1];
+  const final = s.log.length === days;
   return (
     <>
       <div className={ui.invoice} role="status">
@@ -431,6 +503,7 @@ function Receipt({ s, act }: Stage) {
           {entry.name} <b>{change(entry.margin)}</b>
         </h3>
         <p>{entry.note}</p>
+        {entry.incident && <p>{entry.incident.result}</p>}
         <small>
           수입 {money(entry.gross)} − 매입 {money(entry.acquisition)} − 진단 {money(entry.check)} − 수리{" "}
           {money(entry.overhaul)} − 자리세 {money(overhead)}
@@ -438,27 +511,29 @@ function Receipt({ s, act }: Stage) {
       </div>
       {s.phase === "receipt" && (
         <>
-          <div className={ui.shop}>
-            {tools.map((tool, i) => {
-              const owned = s.owned.includes(i);
-              return (
-                <button
-                  data-action="upgrade"
-                  key={tool.name}
-                  disabled={owned || tool.cost > s.cash}
-                  onClick={() => act({ kind: "upgrade", i })}
-                >
-                  <b>
-                    {owned && <BadgeCheck size={14} />}
-                    {tool.name} · {owned ? "보유" : money(tool.cost)}
-                  </b>
-                  <span>{tool.perk}</span>
-                </button>
-              );
-            })}
-          </div>
+          {!final && (
+            <div className={ui.shop}>
+              {tools.map((tool, i) => {
+                const owned = s.owned.includes(i);
+                return (
+                  <button
+                    data-action="upgrade"
+                    key={tool.name}
+                    disabled={owned || tool.cost > s.cash}
+                    onClick={() => act({ kind: "upgrade", i })}
+                  >
+                    <b>
+                      {owned && <BadgeCheck size={14} />}
+                      {tool.name} · {owned ? "보유" : money(tool.cost)}
+                    </b>
+                    <span>{tool.perk}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <button className={ui.go} data-action="next" onClick={() => act({ kind: "next" })}>
-            {s.log.length + 1}일 차 경매장으로 <ArrowRight size={18} />
+            마감 확정 · {final ? "최종 결산" : s.log.length + 1 + "일 차 준비"} <ArrowRight size={18} />
           </button>
         </>
       )}
@@ -477,7 +552,13 @@ export default function Game(events: PlayEvents) {
     previous,
   } = useSeason("dagyesan.dealer.v1", start, isState, transition, events, carry);
   const end = s.phase === "end";
-  const count = s.log.length + Number(s.phase === "market" || s.phase === "sale");
+  const step = s.phase === "market" ? "prep" : s.phase === "auction" || s.phase === "sale" ? "play" : "close";
+  const count = s.log.length + Number(step !== "close");
+  const desk = useRef<HTMLFieldSetElement>(null);
+  useLayoutEffect(() => {
+    if (s.phase === "auction" && desk.current && desk.current.getBoundingClientRect().top < 60)
+      desk.current.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [s.phase, s.called]);
   const tier = rank(s);
   const shop = ["부두 차고", "항구 매매상사", "도심 쇼룸"][tier];
   const expanded =
@@ -564,10 +645,19 @@ export default function Game(events: PlayEvents) {
           </p>
         )}
       </div>
-      <fieldset className={ui.floor} disabled={!ready}>
+      <fieldset className={ui.floor} disabled={!ready} ref={desk}>
+        {!end && <TurnBar step={step} round={count} environment={step === "prep" ? environment(s) : ""} />}
         <ShiftRoute
           tasks={tasks}
-          current={s.phase === "market" ? 0 : s.phase === "sale" ? (s.mistakes == null ? 1 : 2) : 3}
+          current={
+            s.phase === "market" || s.phase === "auction"
+              ? 0
+              : s.phase === "sale"
+                ? s.mistakes == null
+                  ? 1
+                  : 2
+                : 3
+          }
           round={(s.tours ?? 0) + 1}
           earned={s.medals ?? 0}
           days={days}
@@ -584,6 +674,8 @@ export default function Game(events: PlayEvents) {
           </strong>
         )}
         {s.phase === "market" ? (
+          <Prep s={s} act={act} />
+        ) : s.phase === "auction" ? (
           <Market s={s} act={act} />
         ) : s.phase === "sale" ? (
           <Sale s={s} act={act} />

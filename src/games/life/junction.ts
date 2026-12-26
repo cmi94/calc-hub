@@ -25,7 +25,11 @@ export const reportLine = (id: number, step: number) =>
         "피아노에서 여덟 살 때 배운 멜로디가 울렸다.",
       ][junctionNumber(step)];
 // Connect the engine to either depot. A siding adds a switch when the town grows.
-export function stationSwitch(step: number, finish: (path: number) => void): StageProps["create"] {
+export function stationSwitch(
+  step: number,
+  finish: (path: number) => void,
+  onMove?: () => void,
+): StageProps["create"] {
   return (scene, P) => {
     const canvas = scene.game.canvas;
     const n = junctionNumber(step),
@@ -36,7 +40,12 @@ export function stationSwitch(step: number, finish: (path: number) => void): Sta
     const train = scene.add.graphics().setDepth(4);
     const label = (x: number, y: number, s: string, size = 20) =>
       scene.add
-        .text(x, y, s, { fontSize: size + "px", fontFamily: "sans-serif", fontStyle: "bold", color: "#ffefd1" })
+        .text(x, y, s, {
+          fontSize: size + "px",
+          fontFamily: "sans-serif",
+          fontStyle: "bold",
+          color: "#ffefd1",
+        })
         .setOrigin(0.5)
         .setDepth(3);
     sky.fillStyle(n < 2 ? 0x91d3d6 : 0x8d86ad).fillRect(0, 0, 480, 360);
@@ -111,6 +120,7 @@ export function stationSwitch(step: number, finish: (path: number) => void): Sta
     }
     function stepTo(side: number) {
       if (done) return;
+      if (side === -1) onMove?.();
       if (at < nodes.length - 1) {
         if (side !== -1) {
           tip.setText("먼저 노란 신호를 눌러 길을 이어요");

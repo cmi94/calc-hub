@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   assist,
+  clearTray,
   hands,
   sweep,
   buy,
@@ -114,7 +115,7 @@ describe("막차 붕어빵", () => {
     tick(s, 1);
     expect(phase(s, 0).name).toBe("burn");
   });
-  it("값을 올리면 수량이 줄고 주문과 다른 맛은 할인한다", () => {
+  it("값을 올리면 수량이 줄고 주문과 다른 맛은 매대에서 따로 할인한다", () => {
     const p = { ...initial(), level: 1 };
     const s = stockedShift(p, 0);
     expect(s.orders[0].count).toBeGreaterThan(ordersFor(p, 2)[0].count);
@@ -123,7 +124,8 @@ describe("막차 붕어빵", () => {
     tick(s, 950);
     tap(s, 0);
     tick(s, 950);
-    expect(tap(s, 0)).toBe("discount");
+    expect(tap(s, 0)).toBe("store");
+    expect(clearTray(s, 0)).toBe(true);
     expect(s.sold).toBe(0);
     expect(s.gross).toBe(200);
     expect(fee(s)).toBe(425);
@@ -698,7 +700,8 @@ describe("품절, 마감과 다음 날 장부", () => {
     tick(s, 920);
     expect(sweep(s, 0, 2, "flip")).toBe(3);
     tick(s, 920);
-    expect(tap(s, 2)).toBe("discount");
+    expect(tap(s, 2)).toBe("store");
+    expect(clearTray(s, 0)).toBe(true);
     expect(fee(s)).toBe(425);
     expect(tap(s, 0)).toBe("sale");
     expect(fee(s)).toBe(450);

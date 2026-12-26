@@ -65,7 +65,7 @@ try {
     const invoice = Number((await buy.innerText()).replace(/\D/g, ""));
     await buy.tap();
     await buy.waitFor({ state: "hidden" });
-    await section.locator('[data-portion="15"][aria-pressed=true]').waitFor();
+    await section.locator("[data-begin-day]:enabled").waitFor();
     return invoice;
   };
   const levels = new Set(),
@@ -77,7 +77,8 @@ try {
       await section.getByText(/예상 순익 [0-9,]+원/).waitFor();
       await button("이 가격으로 장사하기").click();
     }
-    await section.locator('[data-pan="0"]:enabled').waitFor();
+    await section.locator("[data-turn=prep]").waitFor();
+    assert.equal(await section.locator("[data-round-event],[data-pan],[data-ending]").count(), 0);
     const sign = section.locator("[data-sign]"),
       market = section.locator("[data-market]");
     const setPrice = async (target) => {
@@ -99,9 +100,12 @@ try {
     const before = await read();
     const lvl = before?.level ?? 0;
     levels.add(lvl);
-    assert.equal(await section.locator("[data-pan]").count(), 3 + Number(before?.tools.includes(2) || false));
+
     const invoice = await shop(i === 0);
     if (i === 0) assert.deepEqual([visitors, invoice], [4, 3600]);
+    await section.locator("[data-begin-day]").click();
+    await section.locator("[data-turn=play]").waitFor();
+    assert.equal(await section.locator("[data-pan]").count(), 3 + Number(before?.tools.includes(2) || false));
     const flour = () => section.locator("[data-batter]").getAttribute("data-batter").then(Number);
     const stock = await flour();
     const openAt = Date.now();
@@ -109,6 +113,8 @@ try {
     else await section.locator('[data-pan="0"]').tap();
     await page.waitForSelector("[data-mode=live]");
     const batter = section.locator('[data-pan="0"][data-stage="fill"]');
+    await section.locator("dialog[open] [data-round-event]").waitFor();
+    await section.locator("[data-continue]").click();
     await batter.waitFor();
     assert.equal(await flour(), stock - 50);
     if (i === 6) await page.keyboard.press("1");
@@ -245,7 +251,11 @@ try {
     }
     if (before?.tools.includes(3)) assert.equal(data.flips, 0);
     const receipt = await section.locator("[data-ending] strong").innerText();
-    await section.locator("[data-ending]").getByText("가게 키우기").click();
+    await section.locator("[data-turn=close]").waitFor();
+    assert.equal(await section.locator("[data-stock-open],[data-pan],[data-round-event]").count(), 0);
+    await section.locator("[data-confirm-close]").click();
+    await section.locator("[data-environment]").waitFor();
+    await button("가게 키우기").click();
     for (const part of [
       "[data-expand]",
       '[data-upgrade="0"]',
@@ -283,6 +293,7 @@ try {
   assert.equal((await read()).stamp, true);
   assert.deepEqual((await read()).memories, [3, 3, 3, 3]);
   await shop();
+  await section.locator("[data-begin-day]").click();
   await section.locator('[data-pan="0"]').tap();
   assert.equal(await section.getAttribute("data-mode"), "live");
   assert.equal(await page.evaluate(() => localStorage.getItem("dgy:replay:v1:bungeoppang")), "-1");
@@ -308,18 +319,20 @@ try {
       : r.abort(),
   );
   await page.goto(new URL("bungeoppang", root).href);
-  // Tapping the pan before buying must open the shop without starting the clock.
+  // Preparation has only shopping. The grill becomes available after committing stock.
   const button = (name) => page.getByRole("button", { name, exact: true });
-  await page.locator('[data-pan="0"]:enabled').tap();
+  await page.locator("[data-stock-open]").tap();
   await button("비우기").tap();
   await button("반죽 한 봉 담기").tap();
   await button("팥 한 봉 담기").tap();
   assert.equal(await page.locator("[data-cart] [data-short=true]").count(), 2);
   await page.locator("[data-stock-buy]:enabled").tap();
+  await page.locator("[data-begin-day]").tap();
   await page.locator('[data-portion="20"]').tap();
   for (const phase of ["empty", "fill", "flip", "ready"]) {
     for (const pan of [0, 1]) {
       await page.locator('[data-pan="' + pan + '"][data-stage=' + phase + "]:enabled").tap();
+      if (pan === 0 && phase === "empty") await page.locator("[data-continue]").tap();
       if (pan === 0 && phase === "ready") {
         await page.locator('[data-guest="0"][data-left="1"]').waitFor();
         await button("일시정지").tap();
@@ -352,10 +365,12 @@ try {
   landscape.setDefaultTimeout(5000);
   await landscape.goto(new URL("bungeoppang", root).href);
   const pan = (phase) => landscape.locator('[data-pan="0"][data-stage="' + phase + '"]:enabled');
-  await pan("empty").waitFor();
+  await landscape.locator("[data-turn=prep]").waitFor();
   await landscape.locator("[data-stock-open]").tap();
   await landscape.locator("[data-stock-buy]:enabled").tap();
+  await landscape.locator("[data-begin-day]").tap();
   await pan("empty").tap();
+  await landscape.locator("[data-continue]").tap();
   await pan("fill").tap();
   await pan("front").waitFor();
   assert.equal(await landscape.locator("[data-pause]").textContent(), "일시정지");

@@ -59,7 +59,10 @@ describe("인생 급행열차", () => {
         const { actions } = nextStop(s);
         expect(labels).toHaveLength(actions.length);
         expect(new Set(labels).size).toBe(labels.length);
-        s = arrive(s, actions.findIndex((a) => !a.locked));
+        s = arrive(
+          s,
+          actions.findIndex((a) => !a.locked),
+        );
       }
     }
     expect(signboards(8, false)[2]).toBe("개업");
@@ -67,7 +70,13 @@ describe("인생 급행열차", () => {
   });
   it("문 앞에 도착하면 실제 행동만 예고하고 선택 전에는 저장하지 않는다", () => {
     const { container } = render(<Game onStart={vi.fn()} onFinish={vi.fn()} />);
+    expect(container.querySelector("[data-turn=prep]")).toBeInTheDocument();
+    expect(container.querySelector("[data-round-event]")).toBeNull();
+    fireEvent.click(container.querySelector("[data-kit='0']")!);
+    expect(container.querySelector("[data-turn=play]")).toBeInTheDocument();
+    expect(container.querySelector("[data-round-event]")).toBeNull();
     fireEvent.click(container.querySelector("[data-goto='1']")!);
+    expect(container.querySelector("[data-round-event]")).toHaveAttribute("data-round-event", "life-school");
     expect(container.querySelector("[data-arrival]")).toHaveTextContent("B · 대전 중앙시장");
     fireEvent.click(container.querySelector("[data-goto='0']")!);
     expect(container.querySelector("[data-arrival]")).toHaveTextContent("A · 목포 선창");
@@ -145,9 +154,14 @@ describe("인생 급행열차", () => {
   it("점수를 가린 채 동행과 대화해도 시간이 흐르지 않는다", () => {
     const ui = render(<Game onStart={vi.fn()} onFinish={vi.fn()} />);
     fireEvent.click(ui.container.querySelector("[data-story-mode]")!);
+    fireEvent.click(ui.container.querySelector("[data-kit='0']")!);
     expect(ui.container.querySelector('[data-choice="0"]')).toBeDisabled();
     fireEvent.click(ui.container.querySelector('[data-goto="0"]')!);
     fireEvent.click(ui.container.querySelector('[data-choice="0"]')!);
+    expect(ui.container.querySelector("[data-turn=close]")).toBeInTheDocument();
+    expect(ui.container.querySelector("[data-round-event]")).toBeNull();
+    fireEvent.click(ui.container.querySelector("[data-close-turn]")!);
+    fireEvent.click(ui.container.querySelector("[data-kit='1']")!);
     fireEvent.click(ui.container.querySelector("[data-companion]")!);
     expect(ui.container).toHaveTextContent("나랑 수평선을 보자");
     expect(ui.container).not.toHaveTextContent(/여윳돈\s*[+-]?[0-9]/);
@@ -157,14 +171,18 @@ describe("인생 급행열차", () => {
     const props = { onStart: vi.fn(), onFinish: vi.fn() };
     let ui = render(<Game {...props} />);
     const choose = (i: number) => {
+      const kit = ui.container.querySelector("[data-kit='0']");
+      if (kit) fireEvent.click(kit);
       if (ui.container.querySelector("[data-switch]"))
         fireEvent.click(ui.container.querySelector("[data-goto]")!);
       fireEvent.click(ui.container.querySelector('[data-goto="' + i + '"]')!);
       fireEvent.click(ui.container.querySelector(`[data-choice="${i}"]`)!);
+      fireEvent.click(ui.container.querySelector("[data-close-turn]")!);
     };
     workshop.forEach(choose);
     ui.unmount();
     ui = render(<Game {...props} />);
+    fireEvent.click(ui.container.querySelector("[data-kit='0']")!);
     expect(ui.container.querySelector("[data-unlocked]")).toHaveTextContent("골목 무료 수리");
     [2, 1, 2, 2, 4, 0].forEach(choose);
     expect(ui.container.querySelector("[data-ending]")).toHaveTextContent("세대를 잇는 플랫폼");

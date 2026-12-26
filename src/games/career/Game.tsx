@@ -31,7 +31,13 @@ import {
   pressJob,
   gridDistance,
   deliveryForecast,
+  workEvent,
+  cartRent,
+  annualReport,
 } from "./engine";
+import { TurnBar } from "../TurnBar";
+import { phase, prepare, confirm, review } from "./turn";
+import { RoundCard } from "../RoundCard";
 import PhaserStage from "../PhaserStage";
 import { officeScene } from "./floor";
 import { Office } from "./Office";
@@ -98,9 +104,29 @@ export default function Game(events: GameEvents) {
     note = s.journal.at(-1);
   const score = career.score(s);
   const live = useRef({ s, choose });
+  const screen = useRef<HTMLElement>(null);
   const desk = useRef<HTMLDivElement>(null);
   const decisions = useRef<HTMLDivElement>(null);
   const ticket = order(s);
+  const step = done ? "close" : phase(s.turn, s.work.steps > 0);
+  const prep = step === "prep";
+  const report = annualReport(s);
+  const unsigned = !!s.turn && !s.turn.started;
+  const environment = ticket.title + " 주문 · 추가 조건 〈" + urgent(s).label + "〉 +80만 원";
+  const bar = <TurnBar step={step} round={done ? s.year : s.year + 1} environment={environment} />;
+  const offer = prep ? null : workEvent(s, ticket);
+  const offerCard = offer && {
+    ...offer.card,
+    rule: offer.passed
+      ? s.work.special
+        ? offer.card.result + " 특별 수당 +" + offer.card.bonus + "만"
+        : offer.card.regular
+      : offer.card.rule +
+        (offer.open ? " 보라색 " + gridDistance(s.work.cell, offer.cell) + "칸" : " 보라색 칸이 열려요") +
+        " · 선택 시 +" +
+        offer.card.bonus +
+        "만",
+  };
   const forecast = deliveryForecast(s);
   const jobCard = pressJob(s);
   const delivered = ticket.target < 0;
@@ -112,11 +138,76 @@ export default function Game(events: GameEvents) {
   }, [s, choose]);
   function decide(choice: number) {
     choose(choice);
-    if (desk.current && desk.current.getBoundingClientRect().top < 0)
-      desk.current.scrollIntoView({ block: "start" });
+    if (screen.current && screen.current.getBoundingClientRect().top < 0)
+      screen.current.scrollIntoView({ block: "start" });
   }
+  if (report)
+    return (
+      <section ref={screen} className={css.root} data-game="career" aria-label="모눈문구 연말 결산">
+        {bar}
+        <div className={css.banner}>
+          <b>{s.year + 1}년 차 결산</b>
+          <span>{ticket.title}</span>
+        </div>
+        <div className={css.content}>
+          <div className={css.desk}>
+            <Office {...report} />
+            <div className={css.location}>
+              {offices[report.rank].name} · {jobs[report.rank].title}
+            </div>
+            <div className={css.gauges}>
+              <Meter name="실력" value={report.skill} target={jobs[report.rank + 1]?.skill ?? report.skill} />
+              <Meter name="신뢰" value={report.trust} target={jobs[report.rank + 1]?.trust ?? report.trust} />
+              <Meter name="체력" value={report.stamina} target={10} />
+            </div>
+          </div>
+          <div className={css.folder}>
+            <div className={css.end} data-report>
+              <h3>{options(s)[s.turn!.pending!].title}</h3>
+              <p>{report.journal.at(-1)}</p>
+              <dl>
+                <div>
+                  <dt>{perfect(s) ? "★ 우수 납품" : "기본 납품"}</dt>
+                  <dd>
+                    {s.work.steps}/{ticket.limit}칸
+                  </dd>
+                </div>
+                <div>
+                  <dt>추가 주문</dt>
+                  <dd>{urgent(s).success ? "성공" : "미달"}</dd>
+                </div>
+                {jobCard?.complete && (
+                  <div>
+                    <dt>별책 표지</dt>
+                    <dd>{jobCard.name} +8점</dd>
+                  </div>
+                )}
+                {cartRent(s) > 0 && (
+                  <div>
+                    <dt>카트 대여료</dt>
+                    <dd>−20만 원 반영</dd>
+                  </div>
+                )}
+                <div>
+                  <dt>올해 급여와 수당</dt>
+                  <dd>{cash(report.income - s.income)}</dd>
+                </div>
+                <div>
+                  <dt>누적 급여</dt>
+                  <dd>{cash(report.income)}</dd>
+                </div>
+              </dl>
+              <button type="button" data-confirm onClick={() => decide(confirm)}>
+                마감 확정 · {career.done(report) ? "최종 발령 보기" : "내년 준비"}
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
   return (
-    <section className={css.root} data-game="career" aria-label="모눈문구 직장 생활">
+    <section ref={screen} className={css.root} data-game="career" aria-label="모눈문구 직장 생활">
+      {bar}
       <div className={css.banner}>
         <b>
           모눈문구 <span>12년 안에 사장 되기</span>
@@ -133,7 +224,13 @@ export default function Game(events: GameEvents) {
       )}
       <div className={css.content}>
         <div ref={desk} className={css.desk}>
-          {!done ? (
+          {offerCard && (
+            <RoundCard
+              event={offerCard}
+              when={s.year + 1 + "년 차 · " + (offer?.passed ? "처리 결과" : "선택 주문")}
+            />
+          )}
+          {step === "play" ? (
             <div
               className={css.ticket}
               data-work={delivered ? "ready" : "work"}
@@ -141,12 +238,17 @@ export default function Game(events: GameEvents) {
               data-help={ticket.stations[assist]}
               data-cell={s.work.cell}
               data-step={s.work.step}
+              data-dispatched={!unsigned}
+              data-event-cell={offer?.open ? offer.cell : undefined}
+              data-event-result={offer?.passed ? (s.work.special ? "special" : "regular") : undefined}
             >
               <b>
                 {ticket.title} ·{" "}
-                {delivered
-                  ? "납품 완료"
-                  : stationNames[ticket.target] + "까지 " + distance(ticket.target) + "칸"}
+                {unsigned
+                  ? "주문서 받기"
+                  : delivered
+                    ? "납품 완료"
+                    : stationNames[ticket.target] + "까지 " + distance(ticket.target) + "칸"}
               </b>
               <ol className={css.workflow} aria-label="주문서 작업 순서">
                 {ticket.recipe.map((id, i) => {
@@ -169,19 +271,21 @@ export default function Game(events: GameEvents) {
                 })}
               </ol>
               <p role="status" data-error={!delivered && !!s.work.errors && s.work.note.includes("먼저")}>
-                {delivered
-                  ? (perfect(s) ? "우수 납품 ★ +6점" : "기본 납품") +
-                    (urgent(s).success ? " · 추가 주문 성공 +4점" : " · 추가 주문 미달") +
-                    " · 수당 합계 " +
-                    cash(fee(s))
-                  : s.work.note ||
-                    (s.year
-                      ? "한 번에 노란 작업대까지 갈 수 있어요."
-                      : "파란 옷이 나예요. 노란 작업대를 눌러요.")}
+                {unsigned
+                  ? "가운데 지시서를 누르거나 Enter를 눌러요."
+                  : delivered
+                    ? (perfect(s) ? "우수 납품 ★ +6점" : "기본 납품") +
+                      (urgent(s).success ? " · 추가 주문 성공 +4점" : " · 추가 주문 미달") +
+                      " · 수당 합계 " +
+                      cash(fee(s))
+                    : s.work.note ||
+                      (s.year
+                        ? "한 번에 노란 작업대까지 갈 수 있어요."
+                        : "파란 옷이 나예요. 노란 작업대를 눌러요.")}
               </p>
             </div>
           ) : null}
-          {done ? (
+          {done || prep ? (
             <Office key={s.rank} {...s} />
           ) : (
             <PhaserStage
@@ -189,15 +293,26 @@ export default function Game(events: GameEvents) {
               width={500}
               height={400}
               label={
+                (unsigned ? "가운데 주문서를 누르거나 Enter로 받아요. " : "") +
                 ticket.title +
                 " · 칸을 누르거나 방향키로 이동해요. " +
-                ticket.recipe.map((id) => stationNames[id]).join(" → ")
+                ticket.recipe.map((id) => stationNames[id]).join(" → ") +
+                (offer?.open
+                  ? " · " +
+                    offer.card.label +
+                    " " +
+                    (Math.floor(offer.cell / 5) + 1) +
+                    "행 " +
+                    ((offer.cell % 5) + 1) +
+                    "열도 가능"
+                  : "")
               }
               create={(scene) => officeScene(scene, () => live.current)}
             />
           )}
-          {!done && (
+          {step === "play" && (
             <div className={css.route}>
+              {cartRent(s) > 0 && <p>운반 카트 · 허용 거리 +2칸, 최종 수당에서 20만 원 차감</p>}
               {jobCard && (
                 <div className={css.printCard} data-print>
                   {jobCard.complete ? (
@@ -308,7 +423,37 @@ export default function Game(events: GameEvents) {
               {note || "납품 뒤 한 해에 결정 하나. 첫 선택은 내년부터 계속 힘이 돼요."}
             </p>
           </div>
-          {!done ? (
+          {prep ? (
+            <>
+              <div className={css.story}>
+                <h3>{ticket.title} · 작업 준비</h3>
+                <p>{ticket.recipe.map((id) => stationNames[id]).join(" → ")}</p>
+                <p>
+                  순서를 지키고 목표 거리 안에 납품하면 수당이 세 배예요. 카트를 빌리면 우수 납품과 추가
+                  주문의 거리 제한이 두 칸 늘어요.
+                </p>
+              </div>
+              <div className={css.choices}>
+                {[0, 1].map((plan) => (
+                  <button
+                    type="button"
+                    key={plan}
+                    data-prepare={plan}
+                    disabled={!ready}
+                    onClick={() => decide(prepare + plan)}
+                  >
+                    <span className={css.stamp}>{ticket.limit + plan * 2}칸</span>
+                    <span>
+                      <b>{plan ? "운반 카트 빌리기" : "맨손으로 출발"}</b>
+                      <small>
+                        {plan ? "올해 수당에서 대여료 20만 원 차감" : "대여료 없이 수당 전액 받기"}
+                      </small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : !done ? (
             <>
               <div className={css.story} key={scene.topic} aria-live="polite">
                 <h3>{scene.topic}</h3>
@@ -324,7 +469,7 @@ export default function Game(events: GameEvents) {
                     data-action={i}
                     key={i}
                     disabled={!ready || !delivered || opt.locked}
-                    onClick={() => decide(i)}
+                    onClick={() => decide(review + i)}
                   >
                     <span className={css.stamp}>{labels[i]}</span>
                     <span>
@@ -418,7 +563,7 @@ export default function Game(events: GameEvents) {
                   desk.current?.scrollIntoView?.({ block: "start" });
                 }}
               >
-                같은 사건에 다시 도전 · 추가 주문은 바뀌어요
+                같은 주문으로 재도전 · 특별 요청은 달라질 수 있어요
               </button>
               <button
                 type="button"
@@ -452,6 +597,10 @@ export default function Game(events: GameEvents) {
         <p>
           짝수 해에는 납품을 마친 뒤 별책 표지를 찍을 수 있어요. 완성한 표지 한 장에 8점이에요. 건너뛰어도
           승진 심사에 영향은 없어요.
+        </p>
+        <p>
+          작업 지시서를 받으면 특별 요청이 와요. 해당 순서에 보라색 봉투로 가면 그 작업을 마치고 특별 수당도
+          받아요. 원래 작업대나 동료를 골라도 납품할 수 있어요.
         </p>
         <ol>
           {s.journal.map((item, i) => (

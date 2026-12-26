@@ -56,7 +56,7 @@ try {
       }
     else {
       await page.locator('main a[href="' + url + '"]').click();
-      await page.locator('[data-pan="0"]:enabled').waitFor();
+      await page.locator("[data-stock-open]").waitFor();
     }
     assert.equal(
       await page.locator("[data-game]").first().getAttribute("data-game"),
@@ -70,6 +70,7 @@ try {
       window.dataLayer.filter((x) => x[0] === "event" && x[1].startsWith("game_")).map((x) => [x[1], x[2]]),
     );
   async function choose(i = 0) {
+    await page.locator("[data-kit='0']").click();
     const canvas = page.locator("[data-stage=love][data-ready=true] canvas");
     await canvas.waitFor();
     await canvas.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
@@ -80,6 +81,8 @@ try {
     const x = (n) => box.x + (n * box.width) / 480,
       y = (n) => box.y + (n * box.height) / 300;
     assert.equal(await page.locator("[data-choice]:enabled").count(), 0);
+    await canvas.click();
+    await page.locator("[data-round-event]").waitFor();
     const face = i ? (i % 2 ? 320 : 160) : 85;
     const develop = [3, 5, 7].includes(i);
     if ([2, 4, 6, 7].includes(i)) {
@@ -107,6 +110,7 @@ try {
       await page.locator("[data-edit]:not([data-edit='0'])").waitFor();
     }
     await page.locator("[data-choice]:enabled").first().click();
+    await page.locator("[data-close-turn]").click();
   }
   assert.deepEqual(await events(), []);
   for (let i = 0; i < 8; i++) await choose(i);

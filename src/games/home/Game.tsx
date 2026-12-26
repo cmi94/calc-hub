@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Armchair, Flower2, Leaf, Snowflake, Sun, Wrench } from "lucide-react";
 import PhaserStage from "../PhaserStage";
+import { TurnBar } from "../TurnBar";
+import { phase, prepare, confirm, review } from "../career/turn";
+import { RoundCard } from "../RoundCard";
 import { roomScene } from "./room";
 import { useJourney, type GameEvents } from "../career/useJourney";
 import {
@@ -15,6 +18,8 @@ import {
   deposits,
   encounters,
   episode,
+  neighborhood,
+  eventAction,
   equity,
   home,
   listings,
@@ -22,6 +27,8 @@ import {
   offer,
   quarters,
   readings,
+  rewards,
+  quarterlyReport,
   season,
   upgrades,
   won,
@@ -52,6 +59,37 @@ export default function Game(events: GameEvents) {
   const live = useRef({ s, choose, showGarden });
   const activities = useRef<HTMLDivElement>(null);
   const board = blueprint(s);
+  const step = done ? "close" : phase(s.turn, s.fixed || s.placed);
+  const prep = step === "prep";
+  const report = quarterlyReport(s);
+  const reward = rewards(s);
+  const combo =
+    board.combo === 0
+      ? "맨 왼쪽 또는 오른쪽 칸"
+      : board.combo === 1
+        ? "나와 다른 가구 2개 이상에 붙이기"
+        : "부탁대로 놓기";
+  const economy = news.cash
+    ? "가계 " + signed(news.cash)
+    : news.moveDiscount
+      ? "이사비 −100만"
+      : "호가 변동 " + signed(news.market);
+  const environment = news.text + " · " + economy + " · 신규 금리 연 " + news.rate + "%";
+  const bar = <TurnBar step={step} round={done ? s.q : s.q + 1} environment={environment} />;
+  const invitation = prep ? null : neighborhood(s);
+  const card = invitation && {
+    ...invitation.card,
+    rule: s.placed
+      ? s.invited
+        ? "이번 계절에만 ‘" + invitation.card.activity.title + "’ 선택 가능"
+        : invitation.card.fallback
+      : invitation.card.rule +
+        " " +
+        (board.leak >= 0 ? "수리 후 " : "") +
+        "♥ 칸에 놓으면 ‘" +
+        invitation.card.activity.title +
+        "’ 가능",
+  };
   const placedResult = s.placed ? s.diary.findLast((line) => line.includes(" 배치 · ")) : null;
   useEffect(() => {
     live.current = { s, choose, showGarden };
@@ -99,8 +137,62 @@ export default function Game(events: GameEvents) {
               .filter(Boolean)
               .join(" · ") +
             " 더 남기기. 산책으로 여유를 회복해 보세요.";
+  if (report)
+    return (
+      <section ref={screen} data-game="home" className={css.root} aria-label="달맞이동 계절 마감">
+        {bar}
+        <div className={css.header}>
+          <h3>{place}</h3>
+          <b>{season(s.q)} 마감</b>
+        </div>
+        <div className={css.grid}>
+          <div className={css.left}>
+            <Town s={s} selected={property?.index ?? location} />
+            <div className={css.mission}>
+              <b>
+                가구 {s.room.filter((id) => id >= 0).length}개 · 이웃의 별 {report.love}개
+              </b>
+              <p>{placedResult}</p>
+              {project?.complete && <p>{project.result} +12점</p>}
+            </div>
+          </div>
+          <div className={css.right} data-report>
+            <h4>{decisions(s).find((a) => a.id === s.turn?.pending)?.title}</h4>
+            <p className={css.note}>{report.diary.at(-1)}</p>
+            <div className={css.lines}>
+              <div>
+                <span>배치 후 현금</span>
+                <b>{money(s.cash)}</b>
+              </div>
+              <div>
+                <span>생활비·주거비 반영 후 활동 포함</span>
+                <b>{signed(report.cash - s.cash)}</b>
+              </div>
+              <div>
+                <span>마감 후 현금</span>
+                <b data-loss={report.cash < 0}>{money(report.cash)}</b>
+              </div>
+              {report.apt && (
+                <div>
+                  <span>대출 잔액</span>
+                  <b>{money(report.apt.balance)}</b>
+                </div>
+              )}
+              <div>
+                <span>마음의 여유</span>
+                <b>{report.ease}/10</b>
+              </div>
+            </div>
+            <button className={css.primary} type="button" data-confirm onClick={() => renovate(confirm)}>
+              마감 확정 · {home.done(report) ? "최종 결산" : "다음 계절 준비"}
+            </button>
+          </div>
+        </div>
+      </section>
+    );
   return (
     <section ref={screen} data-game="home" className={css.root} aria-label="달맞이동 내 집 마련">
+      {bar}
       <div className={css.header}>
         <h3>{place}</h3>
         <div className={css.almanac}>
@@ -125,7 +217,7 @@ export default function Game(events: GameEvents) {
       <div className={css.grid}>
         <div className={css.left}>
           <div>
-            {!done && (
+            {step === "play" && (
               <div
                 className={css.quest}
                 data-work={s.placed ? "ready" : "work"}
@@ -133,45 +225,52 @@ export default function Game(events: GameEvents) {
                 data-goal={board.goal.join(",")}
                 data-leak={board.leak}
                 data-room={s.room.join(",")}
+                data-event-seats={board.leak < 0 ? invitation?.seats.join(",") : undefined}
+                data-event-result={invitation && s.placed ? (s.invited ? "invited" : "regular") : undefined}
               >
                 <b>{s.placed ? "이웃의 별 " + s.love + "개 · 배치 완료" : board.patron + " · " + quest}</b>
                 <p>
                   {s.placed
-                    ? placedResult?.split(" 배치 · ").at(-1)
+                    ? placedResult?.split(" 배치 · ").at(-1)?.split(" / ")[0]
                     : board.leak >= 0
                       ? s.q > 1
                         ? "공구 → 수리 칸"
                         : "공구를 수리 칸으로 끌고 가구를 놓아요."
                       : s.q
-                        ? "✦끼리 맞추면 별과 90만"
-                        : "✦ 가구 → ✦ 칸 · 끌거나 차례로 눌러요 +90만"}
+                        ? "✦끼리 맞추면 별과 " + money(reward.request)
+                        : "✦ 가구 → ✦ 칸 · 끌거나 차례로 눌러요 +" + money(reward.request)}
                 </p>
                 {!s.placed && board.leak < 0 && (
                   <p>
-                    추가 +40만 ·{" "}
-                    {board.combo === 0
-                      ? "맨 왼쪽 또는 오른쪽 칸"
-                      : board.combo === 1
-                        ? "나와 다른 가구 2개 이상에 붙이기"
-                        : "부탁대로 놓기"}
+                    추가 +{money(reward.pair)} · {combo}
                   </p>
                 )}
               </div>
             )}
-            <PhaserStage
-              id="home"
-              width={480}
-              height={520}
-              label={
-                showGarden && project
-                  ? project.name + " · 수로를 눌러 돌리거나 숫자 1~9로 물길을 이어요."
-                  : s.placed || done
-                    ? "내 방 · 배치 완료"
-                    : quest + " · 숫자 1~3으로 물건을 고르고 방향키로 이동한 뒤 Enter로 놓으세요."
-              }
-              create={(scene) => roomScene(scene, () => live.current)}
-            />
-            {!done && (
+            {!prep && (
+              <PhaserStage
+                id="home"
+                width={480}
+                height={520}
+                label={
+                  showGarden && project
+                    ? project.name + " · 수로를 눌러 돌리거나 숫자 1~9로 물길을 이어요."
+                    : s.placed || done
+                      ? "내 방 · 배치 완료"
+                      : quest +
+                        " · 숫자 1~3으로 물건을 고르고 방향키로 이동한 뒤 Enter로 놓으세요." +
+                        (invitation && board.leak < 0
+                          ? " 이웃 초대 칸 " +
+                            invitation.seats
+                              .map((i) => (i >> 2) + 1 + "행 " + ((i % 4) + 1) + "열")
+                              .join(", ")
+                          : "")
+                }
+                create={(scene) => roomScene(scene, () => live.current)}
+              />
+            )}
+            {card && <RoundCard event={card} when={season(s.q)} />}
+            {step === "play" && (
               <div className={css.tip}>
                 {project && (
                   <div className={css.district}>
@@ -208,7 +307,7 @@ export default function Game(events: GameEvents) {
                 )}
               </div>
             )}
-            {!done && (
+            {prep && (
               <button
                 type="button"
                 data-cat
@@ -241,7 +340,7 @@ export default function Game(events: GameEvents) {
             <b>3년 뒤 내 집 · 현금 600만 이상 · 여유 6 이상</b>
             {!done && s.finishes > 0 && <p>완주 {s.finishes}회 · 그림판을 놓으면 전시 수입 +60만</p>}
             {!done && <p>{milestone}</p>}
-            {!done && (
+            {prep && (
               <button
                 type="button"
                 className={css.toMarket}
@@ -251,7 +350,7 @@ export default function Game(events: GameEvents) {
               </button>
             )}
           </div>
-          {!done &&
+          {prep &&
             (!property ? (
               <div className={css.market} ref={counter}>
                 <Town key={place + location} s={s} selected={location} />
@@ -349,18 +448,15 @@ export default function Game(events: GameEvents) {
           )}
           {!done ? (
             <>
-              <div className={css.news} aria-live="polite">
-                <small>{season(s.q)} · 달맞이동 소식</small>
-                <h4>{news.text}</h4>
-                <p>
-                  {news.cash
-                    ? "가계 " + signed(news.cash)
-                    : news.moveDiscount
-                      ? "이사비 −100만"
-                      : "호가 변동 " + signed(news.market)}{" "}
-                  · 신규 금리 연 {news.rate}%
-                </p>
-              </div>
+              {!prep && (
+                <div className={css.news} aria-live="polite">
+                  <small>{season(s.q)} · 달맞이동 소식</small>
+                  <h4>{news.text}</h4>
+                  <p>
+                    {economy} · 신규 금리 연 {news.rate}%
+                  </p>
+                </div>
+              )}
               <div className={css.lines}>
                 <div>
                   <span>
@@ -382,43 +478,84 @@ export default function Game(events: GameEvents) {
                   <b>{signed(change)}</b>
                 </div>
               </div>
-              <h4>이번 분기엔 뭘 할까?</h4>
-              <p className={css.hint}>생활비와 주거비를 뺀 후의 현금 변화와 활동 후 여유예요.</p>
-              {!s.placed && (
-                <button type="button" className={css.block} onClick={returnToRoom}>
-                  {board.leak >= 0 ? <Wrench size={18} aria-hidden /> : <Armchair size={18} aria-hidden />}
-                  {board.leak >= 0 ? "방으로 돌아가 수리하기 ↑" : "가구를 놓고 활동 고르기 ↑"}
-                </button>
-              )}
-              <div className={css.actions} ref={activities}>
-                {decisions(s).map((a) => (
+              {prep ? (
+                <>
+                  <h4>{season(s.q)} · 꾸미기 계획</h4>
+                  <p className={css.hint}>
+                    계약과 증축은 준비 중에만 가능해요. 배치할 가구는 방에 들어가서 골라요.
+                  </p>
+                  <div className={css.news}>
+                    <p>
+                      ✦ {board.patron}의 부탁 · {furniture[board.wish]} → {board.clue}
+                    </p>
+                    <p>추가 목표 · {combo}</p>
+                    {board.leak >= 0 && <p>먼저 공구로 누수를 고쳐야 해요.</p>}
+                  </div>
                   <button
-                    key={a.title}
+                    className={css.primary}
                     type="button"
-                    data-action={a.id}
-                    disabled={!ready || !s.placed || !!a.unavailable}
-                    onClick={() => renovate(a.id)}
+                    disabled={!ready}
+                    data-prepare="0"
+                    onClick={() => renovate(prepare)}
                   >
-                    <span>
-                      <b>{a.title}</b>
-                      {a.id === 2 && s.raises < 3 && <small>다음부터 급여 +75만</small>}
-                      {a.id === 3 && a.prepaid > 0 && <small>추가 상환 {money(a.prepaid)}</small>}
-                      {a.id === 6 && <small>{readings[s.meetings][0]}</small>}
-                      {a.id === 7 && <small>이번 계절 이웃의 초대</small>}
-                    </span>
-                    {a.unavailable ? (
-                      <small>{a.unavailable}</small>
-                    ) : (
-                      <span>
-                        <b data-loss={s.cash + a.delta < 0}>
-                          {s.cash + a.delta < 0 ? "현금 소진" : signed(a.delta)}
-                        </b>
-                        <small>여유 {a.ease}/10</small>
-                      </span>
-                    )}
+                    맞춤 배치 · 부탁 90만 / 추가 40만
                   </button>
-                ))}
-              </div>
+                  <button
+                    className={css.alt}
+                    type="button"
+                    disabled={!ready}
+                    data-prepare="1"
+                    onClick={() => renovate(prepare + 1)}
+                  >
+                    자유 배치 · 부탁 30만 / 추가 100만
+                  </button>
+                </>
+              ) : (
+                <>
+                  <h4>이번 분기엔 뭘 할까?</h4>
+                  <p className={css.hint}>생활비와 주거비를 뺀 후의 현금 변화와 활동 후 여유예요.</p>
+                  {!s.placed && (
+                    <button type="button" className={css.block} onClick={returnToRoom}>
+                      {board.leak >= 0 ? (
+                        <Wrench size={18} aria-hidden />
+                      ) : (
+                        <Armchair size={18} aria-hidden />
+                      )}
+                      {board.leak >= 0 ? "방으로 돌아가 수리하기 ↑" : "가구를 놓고 활동 고르기 ↑"}
+                    </button>
+                  )}
+                  <div className={css.actions} ref={activities}>
+                    {decisions(s).map((a) => (
+                      <button
+                        key={a.title}
+                        type="button"
+                        data-action={a.id}
+                        disabled={!ready || !s.placed || !!a.unavailable}
+                        onClick={() => renovate(review + a.id)}
+                      >
+                        <span>
+                          <b>{a.title}</b>
+                          {a.id === 2 && s.raises < 3 && <small>다음부터 급여 +75만</small>}
+                          {a.id === 3 && a.prepaid > 0 && <small>추가 상환 {money(a.prepaid)}</small>}
+                          {a.id === 6 && <small>{readings[s.meetings][0]}</small>}
+                          {a.id === 7 && <small>이번 계절 이웃의 초대</small>}
+                          {a.id === eventAction && <small>♥ {invitation?.card.title} · 이번 계절만</small>}
+                        </span>
+                        {a.unavailable ? (
+                          <small>{a.unavailable}</small>
+                        ) : (
+                          <span>
+                            <b data-loss={s.cash + a.delta < 0}>
+                              {s.cash + a.delta < 0 ? "현금 소진" : signed(a.delta)}
+                            </b>
+                            <small>여유 {a.ease}/10</small>
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
             </>
           ) : (
             <div data-ending className={css.ending} aria-live="polite">
@@ -492,6 +629,10 @@ export default function Game(events: GameEvents) {
         <p>
           세 계절마다 가구를 놓고 동네 물길을 이을 수 있어요. 한 곳을 완성하면 12점이에요. 건너뛰어도 정착
           조건은 같아요.
+        </p>
+        <p>
+          운영 중 공구나 가구를 고르면 이웃 소식이 와요. 수리 후 빈자리 두 곳에 보라색 ♥가 생겨요. 그중 한
+          곳에 아무 가구나 놓으면 이번 계절만 고를 수 있는 활동이 추가돼요. ✦와 ♥를 한 번에 맞춰도 돼요.
         </p>
         {s.diary.map((item, i) => (
           <p key={i}>{item}</p>

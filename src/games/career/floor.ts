@@ -1,5 +1,6 @@
+import { dispatch } from "./turn";
 import type Phaser from "phaser";
-import { career, fee, order, stationNames, pressJob, type Career } from "./engine";
+import { career, fee, order, stationNames, pressJob, walkAction, workEvent, type Career } from "./engine";
 import { poster } from "./poster";
 
 const xOf = (n: number) => (n % 5) * 100 + 50;
@@ -52,14 +53,24 @@ export function officeScene(scene: Phaser.Scene, read: () => { s: Career; choose
       return;
     path.push(cell);
   }
+  let signing = false;
+  scene.input.on("pointerup", () => {
+    signing = false;
+  });
   scene.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
+    const live = read();
+    signing = !!live.s.turn && !live.s.turn.started;
+    if (signing) {
+      if (p.x >= 52 && p.x <= 448 && p.y >= 128 && p.y <= 328) live.choose(dispatch);
+      return;
+    }
     pressed = 0;
     if (mark(p)) return;
     pointer = coords(p.x, p.y);
     go(pointer);
   });
   scene.input.on("pointermove", (p: Phaser.Input.Pointer) => {
-    if (p.isDown && mark(p)) return;
+    if (signing || (p.isDown && mark(p))) return;
     const cell = coords(p.x, p.y);
     if (p.isDown && cell !== pointer) {
       go(cell);
@@ -67,6 +78,14 @@ export function officeScene(scene: Phaser.Scene, read: () => { s: Career; choose
     }
   });
   keys((e) => {
+    const live = read();
+    if (live.s.turn && !live.s.turn.started) {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        if (!e.repeat) live.choose(dispatch);
+      }
+      return;
+    }
     if (/^[1-9]$/.test(e.key) && pressJob(read().s)) {
       e.preventDefault();
       if (!e.repeat) read().choose(200 + Number(e.key));
@@ -171,7 +190,7 @@ export function officeScene(scene: Phaser.Scene, read: () => { s: Career; choose
         path.shift();
         if (cell !== s.work.cell) {
           waiting = cell;
-          choose(100 + cell);
+          choose(walkAction(s, cell));
           arrival = time;
         }
       } else {
@@ -259,6 +278,16 @@ export function officeScene(scene: Phaser.Scene, read: () => { s: Career; choose
         phase,
       ),
     );
+    const event = workEvent(s, bundle);
+    if (event?.open) {
+      const xx = xOf(event.cell),
+        yy = yOf(event.cell);
+      box(xx - 44, yy - 43, 88, 86, "#eddcff", 13, 4, "#642d88");
+      box(xx - 27, yy - 30, 54, 33, "#fff7de", 5, 2, "#642d88");
+      line(xx - 25, yy - 27, xx, yy - 9, "#642d88", 3);
+      line(xx + 25, yy - 27, xx, yy - 9, "#642d88", 3);
+      text(event.card.label, xx, yy + 21, "#521f70", 21);
+    }
     if (path.length) dot(xOf(path[0]), yOf(path[0]), 9, "#fff9d9", 3);
     const held = s.work.step;
     const workerX =
@@ -329,6 +358,15 @@ export function officeScene(scene: Phaser.Scene, read: () => { s: Career; choose
         "#fff9df",
         19,
       );
+    }
+    if (s.turn && !s.turn.started) {
+      box(0, 0, 500, 400, "#261c3299");
+      box(52, 128, 396, 200, "#fff1d0", 16, 4, ink);
+      box(68, 143, 364, 40, ink, 6);
+      text("모눈문구  ·  작업 지시서", 250, 164, "#fff5dc", 22);
+      text(bundle.title, 250, 215, ink, 29);
+      box(95, 250, 310, 56, "#ac3d2b", 12, 2, ink);
+      text("주문서 받기  ↵", 250, 278, "#fffbed", 24);
     }
     finish();
   };

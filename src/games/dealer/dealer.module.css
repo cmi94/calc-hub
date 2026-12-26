@@ -664,3 +664,35 @@
     padding-block: 12px;
   }
 }
+.floor > ol[data-route-step] {
+  display: none;
+}
+.prep {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1fr;
+  gap: 10px;
+  align-items: center;
+  background: linear-gradient(115deg, #243b59, #16263d);
+  padding: 12px;
+  border-radius: 14px;
+}
+.prep small {
+  color: var(--sky);
+}
+.prep p {
+  font-size: 13px;
+}
+.game [data-action="open"] {
+  padding: 16px 4px;
+  border-color: #377d93;
+}
+.game [data-action="open"] > svg {
+  color: var(--sky);
+  margin-bottom: 5px;
+}
+.game [data-action="open"]:last-child {
+  border-color: #b9894f;
+}
+.game [data-action="open"]:last-child > svg {
+  color: #ffda7a;
+}

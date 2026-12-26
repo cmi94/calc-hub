@@ -47,11 +47,17 @@ describe("영사실의 여름", () => {
   beforeEach(() => localStorage.clear());
   it("필름띠는 다시 찍을 때 현재 컷만 비우고 대화를 골라야 다음 컷으로 간다", () => {
     const { container } = render(<Game onStart={vi.fn()} onFinish={vi.fn()} />);
+    expect(container.querySelector("[data-turn=prep]")).toBeInTheDocument();
+    expect(container.querySelector("[data-round-event]")).toBeNull();
+    fireEvent.click(container.querySelector("[data-kit='0']")!);
+    expect(container.querySelector("[data-turn=play]")).toBeInTheDocument();
+    expect(container.querySelector("[data-round-event]")).toBeNull();
     const strip = container.querySelector("ol[aria-label='지금까지 찍은 필름']")!;
     const capture = () => fireEvent.click(container.querySelector("[data-focus]")!);
     expect(strip.children).toHaveLength(turnCount);
     expect(strip.children[0]).toHaveAttribute("aria-current", "step");
     capture();
+    expect(container.querySelector("[data-round-event]")).toHaveAttribute("data-round-event", "love-badges");
     expect(strip.children[0]).toHaveAttribute("data-tone", "1");
     expect(container.querySelector("[data-script]")).toBeInTheDocument();
     fireEvent.click(container.querySelector("[data-reshoot]")!);
@@ -59,8 +65,14 @@ describe("영사실의 여름", () => {
     expect(container.querySelector("[data-script]")).toBeNull();
     capture();
     fireEvent.click(container.querySelector("[data-choice='0']")!);
-    expect(strip.children[0]).toHaveAttribute("data-tone", "1");
-    expect(strip.children[1]).toHaveAttribute("aria-current", "step");
+    expect(container.querySelector("[data-turn=close]")).toBeInTheDocument();
+    expect(container.querySelector("[data-round-event]")).toBeNull();
+    expect(readLove(localStorage.getItem("dagyesan.love.v1")).history).toEqual([]);
+    fireEvent.click(container.querySelector("[data-close-turn]")!);
+    fireEvent.click(container.querySelector("[data-kit='1']")!);
+    const next = container.querySelector("ol[aria-label='지금까지 찍은 필름']")!;
+    expect(next.children[0]).toHaveAttribute("data-tone", "1");
+    expect(next.children[1]).toHaveAttribute("aria-current", "step");
   });
   it("소품에 초점을 먼저 맞추고 인화지를 쓸기 전에는 대화할 수 없다", () => {
     const m = cameraRun(7, 1, true);
@@ -133,9 +145,12 @@ describe("영사실의 여름", () => {
     const ui = render(<Game onStart={vi.fn()} onFinish={vi.fn()} />);
     fireEvent.click(ui.container.querySelector("[data-story-mode]")!);
     for (const i of [0, 1]) {
+      fireEvent.click(ui.container.querySelector("[data-kit='0']")!);
       fireEvent.click(ui.container.querySelector("[data-focus]")!);
       fireEvent.click(ui.container.querySelector('[data-choice="' + i + '"]')!);
+      fireEvent.click(ui.container.querySelector("[data-close-turn]")!);
     }
+    fireEvent.click(ui.container.querySelector("[data-kit='1']")!);
     expect(ui.container).not.toHaveTextContent("신뢰 4");
     fireEvent.click(ui.getByText(/숨은 쪽지/));
     expect(ui.container.querySelector("details[open]")).toHaveTextContent("가리킨 건 나였다");
@@ -152,16 +167,20 @@ describe("영사실의 여름", () => {
     const props = { onStart: vi.fn(), onFinish: vi.fn() };
     let ui = render(<Game {...props} />);
     const choose = (i: number) => {
+      const kit = ui.container.querySelector("[data-kit='0']");
+      if (kit) fireEvent.click(kit);
       fireEvent.click(ui.container.querySelector("[data-focus]")!);
       if (ui.container.querySelector("[data-edit]")) {
         expect(ui.container.querySelector("[data-choice]")).toBeDisabled();
         fireEvent.click(ui.container.querySelector("[data-focus]")!);
       }
       fireEvent.click(ui.container.querySelector(`[data-choice="${i}"]`)!);
+      fireEvent.click(ui.container.querySelector("[data-close-turn]")!);
     };
     [0, 1, 0, 0].forEach(choose);
     ui.unmount();
     ui = render(<Game {...props} />);
+    fireEvent.click(ui.container.querySelector("[data-kit='0']")!);
     expect(ui.container.querySelector("[data-unlocked]")).toHaveTextContent("린 감독");
     [3, 3, 3, 0].forEach(choose);
     expect(ui.container.querySelector("[data-ending]")).toHaveTextContent("우리만의 시사회");

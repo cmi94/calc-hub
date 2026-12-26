@@ -1,0 +1,52 @@
+.panel {
+  display: grid;
+  gap: 12px;
+  padding: clamp(14px, 4vw, 24px);
+  background: #fff3d8;
+  color: #342744;
+  line-height: 1.55;
+  font-size: 15px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.panel h3,
+.panel p {
+  margin: 0;
+}
+.panel h3 {
+  font-size: 19px;
+  color: #752e3d;
+}
+.kits {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+.panel button {
+  text-align: left;
+  display: grid;
+  padding: 12px 14px;
+  gap: 4px;
+  border: 2px solid #362544;
+  box-shadow: 0 3px #362544;
+  border-radius: 10px;
+  background: #ffd57c;
+  color: #35203b;
+  cursor: pointer;
+  font: inherit;
+}
+.panel button:nth-child(2),
+.panel .close {
+  background: #b4e6ce;
+}
+.panel .close {
+  text-align: center;
+  font-weight: 800;
+}
+.panel button:focus-visible {
+  outline: 3px solid #005ca5;
+  outline-offset: 3px;
+}
+.panel button:active {
+  transform: translateY(2px);
+}

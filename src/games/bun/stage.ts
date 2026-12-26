@@ -60,7 +60,7 @@ export type StageBridge = {
 };
 export function mountStage(parent: HTMLDivElement, bridge: StageBridge) {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const size = () => Math.max(160, Math.round(parent.clientWidth / (parent.clientHeight / 94)));
+  const size = () => Math.max(160, Math.round(parent.clientWidth / (Math.max(1, parent.clientHeight) / 94)));
   class Street extends Phaser.Scene {
     private street!: Phaser.Textures.CanvasTexture;
     private frame!: Phaser.GameObjects.Image;
@@ -71,7 +71,11 @@ export function mountStage(parent: HTMLDivElement, bridge: StageBridge) {
     create() {
       this.street = this.textures.createCanvas("street", size(), 94)!;
       this.frame = this.add.image(0, 0, "street").setOrigin(0);
+      // Phaser may emit a queued DOM key again during the same frame. One press, one action.
+      const handled = new WeakSet<KeyboardEvent>();
       this.input.keyboard?.on("keydown", (ev: KeyboardEvent) => {
+        if (handled.has(ev)) return;
+        handled.add(ev);
         if (
           this.game.isPaused ||
           ev.repeat ||
@@ -92,6 +96,7 @@ export function mountStage(parent: HTMLDivElement, bridge: StageBridge) {
       bridge.advance(delta);
       if (time - this.last < 48) return;
       this.last = time;
+      if (!parent.clientHeight) return;
       const w = size();
       if (this.street.width !== w) {
         this.scale.resize(w, 94);

@@ -28,6 +28,15 @@ function digest(paths) {
   return hash.digest("hex");
 }
 const evidence = [
+  "events.md",
+  "event-list.md",
+  "event-board.md",
+  "event-sim.md",
+  "event-qa.md",
+  "event-bun-check.md",
+  "event-work-check.md",
+  "event-shop-check.md",
+  "event-story-check.md",
   "benchmark.md",
   "steam-100.md",
   "board-100.md",
@@ -107,10 +116,31 @@ function checkBenchmarks() {
   }
   assert.equal(Object.keys(tags).length, 100, "보드게임 태그 수 확인");
 }
+function checkRounds() {
+  for (const [name, start, n] of [
+    ["event-board", 1, 50],
+    ["event-sim", 51, 50],
+    ["event-list", 1, 100],
+  ]) {
+    const rows = readFileSync(root + "/" + name + ".md", "utf8")
+      .split(/\r?\n/)
+      .filter((r) => /^\| \d+ /.test(r));
+    assert.equal(rows.length, n, name + " 사례 누락");
+    rows.forEach((r, i) => {
+      assert.ok(r.startsWith("| " + (start + i) + " |"), name + " 번호");
+      if (name !== "event-list") assert.match(r, /\]\(https:\/\//, name + " 근거 누락");
+    });
+  }
+}
+checkRounds();
 checkBenchmarks();
 checkPlaytime();
 function checkUiReview() {
   for (const [name, games, count] of [
+    ["event-bun-check", 1, 20],
+    ["event-work-check", 2, 10],
+    ["event-shop-check", 2, 10],
+    ["event-story-check", 2, 10],
     ["ui-shop-check", 3, 10],
     ["ui-story-check", 4, 10],
     ["bun-stock-check", 1, 20],
@@ -121,7 +151,7 @@ function checkUiReview() {
     assert.equal(rows.length, games * count, name + " 검수 회차 누락");
     rows.forEach((line, index) => {
       assert.equal(Number(line.match(/^\| (\d+) /)?.[1]), (index % count) + 1, name + " 검수 번호");
-      if (name === "bun-stock-check")
+      if (name === "bun-stock-check" || name.startsWith("event-"))
         assert.match(
           line,
           /\| (?:수정 후 )?통과 \/ (?:수정 후 )?통과 \|$/,
@@ -158,6 +188,7 @@ for (const [group, games] of Object.entries(groups)) {
   const paths = [
     ...common,
     "scripts/qa-" + group + ".mjs",
+    ...(group === "bun" ? ["scripts/qa-stand.mjs"] : []),
     "scripts/pace-" + group + ".mjs",
     ...games.flatMap((k) => ["src/games/" + k, "public/games-art/" + k + ".png"]),
   ];

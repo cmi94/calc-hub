@@ -1,3 +1,5 @@
+import { kitchenEvent } from "./events";
+
 // All cash values in the fictional restaurant are in 천원.
 export const initial = 360;
 export const target = 2400;
@@ -63,6 +65,7 @@ export interface Ticket {
   batch: number;
 }
 interface Receipt {
+  incident?: { id: string; result: string };
   counterSales?: { hits: number; total: number; extra: number };
   packing?: { errors: number; extra: number };
   stamp?: boolean;
@@ -80,6 +83,9 @@ interface Receipt {
   review: string;
 }
 export interface State {
+  aid?: boolean;
+  draft?: Ticket;
+  kitchen?: "news" | "cook";
   seed: number;
   tours?: number;
   medals?: number;
@@ -113,12 +119,16 @@ export function carry(fresh: State, finished: State): State {
 }
 export const sold = (s: State) => s.log.reduce((n, day) => n + day.sold, 0);
 export const tier = (s: State) => (sold(s) >= 76 ? 2 : sold(s) >= 24 ? 1 : 0);
+export const roundEvent = (s: State) => kitchenEvent(s, tier(s));
 export const capacity = (s: State) =>
   14 + 5 * tier(s) + ((s.medals ?? 0) >= 5 ? 2 : 0) + (s.gear.includes(0) ? 8 : 0);
 export const venue = (level: number) => ["시장 포장마차", "골목 치킨집", "역전 직영점"][level];
 export const marketShift = (s: State) => [0, 1, 0, -1, 1, -1][(s.seed + s.log.length) % 6];
 export const unitCost = (s: State, recipe: number) =>
-  recipes[recipe].cost + marketShift(s) - Number(s.gear.includes(2));
+  recipes[recipe].cost +
+  marketShift(s) -
+  Number(s.gear.includes(2)) -
+  Number(recipe === 0 && roundEvent(s)?.effect === "crumb");
 export function kitchenSteps(s: State) {
   return [
     "raw",
@@ -129,7 +139,16 @@ export function kitchenSteps(s: State) {
   ] as const;
 }
 export const loseGuests = (s: State, errors: number, crisp: Crisp) =>
-  Math.min(3, Math.max(0, errors + Number(crisp === "dark") - Number(s.gear.includes(3))));
+  Math.min(
+    3,
+    Math.max(
+      0,
+      errors +
+        Number(crisp === "dark") +
+        Number(errors > 0 && roundEvent(s)?.effect === "relay") -
+        Number(s.gear.includes(3)),
+    ),
+  );
 export const rent = (s: State) => 32 + tier(s) * 12;
 export const maxOrder = (s: State, recipe: number) =>
   Math.max(0, Math.min(capacity(s), Math.floor((s.cash - rent(s)) / unitCost(s, recipe))));
@@ -143,12 +162,111 @@ export function event(s: State) {
   const preferred = Math.min(favorite, level);
   return { name, club, bonus, preferred, message };
 }
+export function environment(s: State) {
+  const day = event(s);
+  return (
+    day.name +
+    " · " +
+    recipes[day.preferred].name +
+    " 인기 · 도매가 " +
+    ["1천 원 하락", "유지", "1천 원 상승"][1 + marketShift(s)]
+  );
+}
+
+// The forecast and the actual queue consult the same offer. The club can
+// change its bid after tasting, but never changes the posted walk-in price.
+export function terms(s: State, recipe: number, price: number) {
+  const effect = roundEvent(s)?.effect;
+  const affordable = price <= priceList(recipe)[1];
+  const sample = s.crisp === "gold";
+  const changed = recipes[recipe].name !== s.log.at(-1)?.recipe;
+  const local =
+    effect === "matinee" && price === priceList(recipe)[0]
+      ? 3
+      : effect === "rain" || (effect === "train" && recipe === 2)
+        ? -3
+        : effect === "spicy" && recipe === 1
+          ? 4
+          : effect === "fair" && affordable && recipe === event(s).preferred
+            ? 2
+            : 0;
+  const group =
+    effect === "rain" ? 3 : effect === "rally" && affordable ? 4 : effect === "train" && recipe !== 2 ? 2 : 0;
+  const bid = effect === "sample" && sample ? 2 : effect === "variety" && changed ? 3 : 0;
+  return { local, group, bid };
+}
+
+function response(s: State, receipt: Receipt) {
+  const card = roundEvent(s);
+  if (!card) return;
+  if (s.aid)
+    return {
+      id: card.id,
+      result: s.handoff?.errors
+        ? "다른 손님에게 건넸다가 은영 씨를 다시 찾았어요."
+        : "은영 씨가 교대 전에 동료들에게 간식을 돌렸어요.",
+    };
+  const t = s.ticket;
+  if (!t) return { id: card.id, result: "옆집을 도운 날이라 오늘 제안은 지나갔어요." };
+  const { local, group, bid } = terms(s, t.recipe, t.price);
+  const club = s.pack?.route === "club";
+  const result = {
+    matinee: local ? "학생 셋이 줄에 합류했어요." : "학생들 용돈으로는 비쌌어요.",
+    rain: club ? "빗속 손님이 단체 포장으로 받아 갔어요." : "빗속 단체 포장 대신 매장 손님부터 챙겼어요.",
+    relay: s.handoff?.errors
+      ? "교대까지 기다리지 못한 손님이 있었어요."
+      : "교대 전에 첫 상자를 정확하게 전했어요.",
+    sample: !bid
+      ? "시식 뒤에도 단체 제안은 그대로였어요."
+      : club
+        ? "바삭한 맛에 총무가 마리당 2천 원 더 냈어요."
+        : "시식으로 오른 단체가 대신 매장 주문을 받았어요.",
+    wrap: club
+      ? s.pack?.errors
+        ? "치킨무 상자를 다시 확인했어요."
+        : "두 방에 치킨무를 나눠 보냈어요."
+      : "매장 판매를 택해 두 방 포장은 쉬었어요.",
+    honey: receipt.counterSales
+      ? "합창단 꿀 소스 주문을 마쳤어요."
+      : "합창단을 따로 받지 않고 상자째 팔았어요.",
+    crumb:
+      t.recipe === 0
+        ? "공동 구매로 " + (t.batch * 1000).toLocaleString("ko-KR") + "원 아꼈어요."
+        : "공동 구매 대신 다른 맛을 골랐어요.",
+    fair: local ? "맛집 지도를 든 두 손님이 더 왔어요." : "지도에 실린 메뉴와 가격을 찾던 분들이 지나갔어요.",
+    rally: !group
+      ? "회비가 모자라 추가 요청은 없었어요."
+      : club
+        ? "가족 모임에 " + receipt.extra + "마리를 보냈어요."
+        : "가족 포장보다 매장 주문을 먼저 받았어요.",
+    spicy: local ? "댄스팀 네 명이 양념을 찾아왔어요." : "댄스팀은 양념을 파는 날 다시 오겠대요.",
+    variety: !bid
+      ? "어제와 같은 메뉴라 제안은 그대로였어요."
+      : club
+        ? "다른 메뉴로 마리당 3천 원을 더 받았어요."
+        : "다른 맛을 찾던 단체 대신 매장 주문을 받았어요.",
+    train: local
+      ? "마늘 향이 부담스러운 승객 셋이 지나갔어요."
+      : club
+        ? "승객을 위해 " + receipt.extra + "마리를 포장했어요."
+        : "승객의 단체 주문 대신 매장을 먼저 챙겼어요.",
+  }[card.effect];
+  return { id: card.id, result };
+}
 export function estimate(s: State, recipe: number, price: number) {
   const day = event(s);
   const response = (18 + recipes[recipe].extra - price) * 1.5;
   return Math.max(
     4,
-    Math.round(9 + day.bonus + 6 * tier(s) + s.fans + response + (recipe === day.preferred ? 3 : -1)),
+    Math.round(
+      9 +
+        day.bonus +
+        6 * tier(s) +
+        s.fans +
+        response +
+        (recipe === day.preferred ? 3 : -1) +
+        terms(s, recipe, price).local,
+    ),
   );
 }
 export function suggest(s: State): Ticket {
@@ -164,28 +282,35 @@ function surprise(s: State, salt: number) {
 export function rush(s: State, t: Ticket) {
   const arrivals = estimate(s, t.recipe, t.price) + Math.floor(surprise(s, 1) * 7) - 3;
   const regulars = Math.max(1, arrivals - (s.handoff?.lost ?? 0));
-  const requested = Math.min(t.batch, 3 + tier(s) * 2 + Math.floor(surprise(s, 2) * 5));
-  const clubPrice = recipes[t.recipe].extra + 13 + Math.floor(surprise(s, 3) * 8);
+  const { group, bid } = terms(s, t.recipe, t.price);
+  const requested = Math.min(t.batch, 3 + tier(s) * 2 + Math.floor(surprise(s, 2) * 5) + group);
+  const clubPrice = recipes[t.recipe].extra + 13 + Math.floor(surprise(s, 3) * 8) + bid;
   return { regulars, requested, clubPrice, delivery: Math.min(6, Math.max(0, t.batch - regulars)) };
 }
 
 export const sides = ["치킨무", "탄산", "소스"];
 export function packingList(s: State, route: "delivery" | "club") {
   const offset = s.seed + s.log.length * 5 + (route === "delivery" ? 1 : 0);
-  return Array.from({ length: 2 + tier(s) }, (_, i) => (offset + i * ((offset % 2) + 1)) % 3);
+  const list = Array.from({ length: 2 + tier(s) }, (_, i) => (offset + i * ((offset % 2) + 1)) % 3);
+  if (route === "club" && roundEvent(s)?.effect === "wrap") list[0] = list[list.length - 1] = 0;
+  return list;
 }
 export const toppings = ["꿀", "매콤", "치즈"];
 export const hats = ["빨간 모자", "초록 모자", "파란 모자"];
 export function guests(s: State) {
   const size = Math.min(2 + tier(s) * 2, s.ticket?.batch ?? 0, s.ticket ? rush(s, s.ticket).regulars : 0);
   const code = s.seed + s.log.length * 7 + (s.ticket?.recipe ?? 0);
+  const honey = roundEvent(s)?.effect === "honey";
   return Array.from({ length: size }, (_, i) => ({
     customer: (code + i * ((code % 2) + 1)) % 3,
-    flavor: (Math.floor(code / 3) + i * (1 + (code % 2)) + (i > 2 ? 1 : 0)) % 3,
+    flavor: honey ? 0 : (Math.floor(code / 3) + i * (1 + (code % 2)) + (i > 2 ? 1 : 0)) % 3,
   }));
 }
 export const packingTip = (quantity: number, errors: number) => quantity * (1 - Math.min(errors, 2));
 export type Action =
+  | { kind: "draft"; ticket: Ticket }
+  | { kind: "load" }
+  | { kind: "cook"; recipe: number; price: number }
   | { kind: "counter" }
   | { kind: "top"; step: number; customer: number; flavor: number }
   | { kind: "pack"; item: number }
@@ -198,7 +323,7 @@ export type Action =
   | { kind: "relief" };
 
 function settle(s: State, receipt: Receipt): State {
-  const log = [...s.log, receipt];
+  const log = [...s.log, { ...receipt, incident: response(s, receipt) }];
   return {
     ...s,
     log,
@@ -209,12 +334,16 @@ function settle(s: State, receipt: Receipt): State {
     handoff: undefined,
     pack: undefined,
     counter: undefined,
-    phase: log.length === nights ? "end" : "receipt",
+    kitchen: undefined,
+    aid: undefined,
+    draft: undefined,
+    phase: "receipt",
   };
 }
 export function advance(s: State, a: Action): State {
   if (s.phase === "receipt") {
-    if (a.kind === "next") return { ...s, phase: "market" };
+    if (a.kind === "next") return { ...s, phase: s.log.length === nights ? "end" : "market" };
+    if (s.log.length === nights) return s;
     if (a.kind !== "upgrade") return s;
     const item = gear[a.i];
     if (!item || s.gear.includes(a.i) || s.cash < item.price + rent(s) + unitCost(s, 0) * 4) return s;
@@ -222,20 +351,8 @@ export function advance(s: State, a: Action): State {
   }
   if (s.phase === "market") {
     if (a.kind === "relief" && maxOrder(s, 0) < 4)
-      return settle(s, {
-        recipe: "주방 일손 돕기",
-        sold: 0,
-        waste: 0,
-        missed: 0,
-        extra: 0,
-        revenue: 150,
-        cost: 0,
-        rent: rent(s),
-        net: 150 - rent(s),
-        fans: 0,
-        review: "오늘은 옆집 주방에서 일했어요. 일당에서 가게 고정비를 빼고 남은 돈을 챙겼어요.",
-      });
-    if (a.kind !== "open") return s;
+      return { ...s, phase: "sale", aid: true, draft: undefined, ticket: { recipe: 0, batch: 4, price: 18 } };
+    if (a.kind !== "open" && a.kind !== "draft") return s;
     const t = a.ticket;
     if (
       !Number.isInteger(t.recipe) ||
@@ -247,9 +364,24 @@ export function advance(s: State, a: Action): State {
       t.batch > maxOrder(s, t.recipe)
     )
       return s;
-    return { ...s, ticket: { ...t }, phase: "sale" };
+    if (a.kind === "draft") return { ...s, draft: { ...t } };
+    return { ...s, ticket: { ...t }, draft: undefined, phase: "sale" };
   }
   if (s.phase !== "sale" || !s.ticket) return s;
+  if (!s.handoff && !s.kitchen) return a.kind === "load" ? { ...s, kitchen: "news" } : s;
+  if (s.kitchen === "news") {
+    if (s.aid) return a.kind === "cook" && a.recipe === 0 && a.price === 18 ? { ...s, kitchen: "cook" } : s;
+    if (
+      a.kind !== "cook" ||
+      !Number.isInteger(a.recipe) ||
+      !recipes[a.recipe] ||
+      recipes[a.recipe].level > tier(s) ||
+      !priceList(a.recipe).includes(a.price) ||
+      maxOrder(s, a.recipe) < s.ticket.batch
+    )
+      return s;
+    return { ...s, kitchen: "cook", ticket: { ...s.ticket, recipe: a.recipe, price: a.price } };
+  }
   if (a.kind === "handoff") {
     if (
       s.handoff ||
@@ -262,6 +394,26 @@ export function advance(s: State, a: Action): State {
       return s;
     const crisp = colorAt(a.position);
     const lost = Math.min(rush(s, s.ticket).regulars - 1, loseGuests(s, a.errors, crisp));
+    if (s.aid) {
+      const revenue = 150 + Number(crisp === "gold") * 4 + Number(!a.errors) * 5;
+      return settle(
+        { ...s, crisp, handoff: { errors: a.errors, lost } },
+        {
+          recipe: "옆집 주방 일손 돕기",
+          sold: 0,
+          waste: 0,
+          missed: 0,
+          extra: 0,
+          revenue,
+          cost: 0,
+          rent: rent(s),
+          net: revenue - rent(s),
+          fans: 0,
+          review:
+            "일당 15만 원에 추가 수당 " + (revenue - 150) + "천 원을 받았어요. 내 가게 판매량은 그대로예요.",
+        },
+      );
+    }
     return { ...s, crisp, handoff: { errors: a.errors, lost } };
   }
   if (!s.handoff || !s.crisp) return s;
@@ -428,16 +580,50 @@ export function isState(s: State): boolean {
         !!e &&
         typeof e.recipe === "string" &&
         typeof e.review === "string" &&
+        (e.incident === undefined ||
+          (!!e.incident && typeof e.incident.id === "string" && typeof e.incident.result === "string")) &&
         [e.sold, e.waste, e.missed, e.extra, e.revenue, e.cost, e.rent, e.net, e.fans].every(
           Number.isSafeInteger,
         ),
     )
   )
     return false;
-  if ((s.phase === "end") !== (s.log.length === nights) || (s.phase === "receipt" && !s.log.length))
+  if (
+    (s.phase === "end" ? s.log.length !== nights : s.phase !== "receipt" && s.log.length === nights) ||
+    (s.phase === "receipt" && !s.log.length)
+  )
     return false;
-  if (s.phase !== "sale") return ["receipt", "market", "end"].includes(s.phase) && s.ticket === null;
+  if (
+    s.draft !== undefined &&
+    (!s.draft || s.phase !== "market" || advance(s, { kind: "draft", ticket: s.draft }) === s)
+  )
+    return false;
+  if (
+    s.kitchen !== undefined &&
+    (s.phase !== "sale" || !["news", "cook"].includes(s.kitchen) || (s.kitchen === "news" && s.handoff))
+  )
+    return false;
+  if (s.phase !== "sale")
+    return ["receipt", "market", "end"].includes(s.phase) && s.ticket === null && s.aid === undefined;
+  const t = s.ticket;
+  if (s.aid)
+    return (
+      s.aid === true &&
+      !s.handoff &&
+      !!t &&
+      t.batch === 4 &&
+      t.recipe === 0 &&
+      t.price === 18 &&
+      maxOrder(s, 0) < 4
+    );
   return (
-    !!s.ticket && advance({ ...s, phase: "market" }, { kind: "open", ticket: s.ticket }).phase === "sale"
+    !!t &&
+    Number.isInteger(t.recipe) &&
+    !!recipes[t.recipe] &&
+    recipes[t.recipe].level <= tier(s) &&
+    priceList(t.recipe).includes(t.price) &&
+    Number.isInteger(t.batch) &&
+    t.batch >= 1 &&
+    t.batch <= maxOrder(s, t.recipe)
   );
 }
