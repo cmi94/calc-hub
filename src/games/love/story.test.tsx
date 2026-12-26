@@ -45,6 +45,23 @@ vi.mock("../PhaserStage", () => ({
 
 describe("영사실의 여름", () => {
   beforeEach(() => localStorage.clear());
+  it("필름띠는 다시 찍을 때 현재 컷만 비우고 대화를 골라야 다음 컷으로 간다", () => {
+    const { container } = render(<Game onStart={vi.fn()} onFinish={vi.fn()} />);
+    const strip = container.querySelector("ol[aria-label='지금까지 찍은 필름']")!;
+    const capture = () => fireEvent.click(container.querySelector("[data-focus]")!);
+    expect(strip.children).toHaveLength(turnCount);
+    expect(strip.children[0]).toHaveAttribute("aria-current", "step");
+    capture();
+    expect(strip.children[0]).toHaveAttribute("data-tone", "1");
+    expect(container.querySelector("[data-script]")).toBeInTheDocument();
+    fireEvent.click(container.querySelector("[data-reshoot]")!);
+    expect(strip.children[0]).not.toHaveAttribute("data-tone");
+    expect(container.querySelector("[data-script]")).toBeNull();
+    capture();
+    fireEvent.click(container.querySelector("[data-choice='0']")!);
+    expect(strip.children[0]).toHaveAttribute("data-tone", "1");
+    expect(strip.children[1]).toHaveAttribute("aria-current", "step");
+  });
   it("소품에 초점을 먼저 맞추고 인화지를 쓸기 전에는 대화할 수 없다", () => {
     const m = cameraRun(7, 1, true);
     const frame = composition(m);

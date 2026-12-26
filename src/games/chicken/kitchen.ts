@@ -305,7 +305,12 @@ export function kitchenScene(scene: Phaser.Scene, s: State, finish: (heat: numbe
       menu.setText("");
       box(155, 231, 170, 19, 0xf4c280, 6);
       box(215, 231, 51, 19, 0x40ce9c);
-      box(154 + heat * 170, 223, 6, 35, 0xffffff, 3);
+      // Bracket the valid interval with shape markers even without colour.
+      for (const edge of [0.35, 0.65]) {
+        disk(155 + 170 * edge, 225, 4, vanilla);
+        disk(155 + 170 * edge, 256, 4, vanilla);
+      }
+      box(152 + heat * 170, 223, 6, 35, 0xffffff, 3);
     } else menu.setText("대기 " + queue + "명 · " + ticket.batch + "마리");
     addon.setVisible(!!ticket.recipe && index < 3);
     sticker.setVisible(level === 2 && step !== "serve");
@@ -340,7 +345,22 @@ export function kitchenScene(scene: Phaser.Scene, s: State, finish: (heat: numbe
         dst = goal[step];
       if (!carry) g.lineStyle(5, 0xffffad).strokeRoundedRect(ox(src) - 66, oy(src) - 54, 132, 108, 16);
       const size = 61 + bounce;
-      g.lineStyle(4, 0x78ffd3).strokeRoundedRect(ox(dst) - size, oy(dst) - 49, size * 2, 98, 16);
+      // Keep the guest's speech bubble above the drop target.
+      const targetTop = step === "serve" ? 86 : oy(dst) - 49;
+      g.lineStyle(4, 0x78ffd3).strokeRoundedRect(
+        ox(dst) - size,
+        targetTop,
+        size * 2,
+        step === "serve" ? 73 : 98,
+        16,
+      );
+      const gx = ox(dst) - size + 10,
+        gy = targetTop + 10;
+      disk(gx, gy, 15, 0x12483c);
+      g.lineStyle(4, vanilla)
+        .lineBetween(gx - 6, gy - 6, gx + 5, gy + 5)
+        .lineBetween(gx - 4, gy + 5, gx + 5, gy + 5)
+        .lineBetween(gx + 5, gy - 4, gx + 5, gy + 5);
       if (carry) {
         disk(x, y + 17, 43, 0x45192a, 0.19);
         if (step === "serve") carton(x, y, true);

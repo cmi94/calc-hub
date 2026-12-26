@@ -1,3 +1,4 @@
+import { watchGuide } from "../guide";
 import * as Phaser from "phaser";
 import { paintStreet, paintGuest } from "./art";
 import { indexOfGuest, need, type Shift } from "./engine";
@@ -71,7 +72,16 @@ export function mountStage(parent: HTMLDivElement, bridge: StageBridge) {
       this.street = this.textures.createCanvas("street", size(), 94)!;
       this.frame = this.add.image(0, 0, "street").setOrigin(0);
       this.input.keyboard?.on("keydown", (ev: KeyboardEvent) => {
-        if (ev.repeat || ev.altKey || ev.ctrlKey || ev.metaKey || ev.target instanceof HTMLInputElement)
+        if (
+          this.game.isPaused ||
+          ev.repeat ||
+          ev.altKey ||
+          ev.ctrlKey ||
+          ev.metaKey ||
+          document.querySelector("[data-cart][open]") ||
+          (ev.target instanceof Element && (!ev.target.isConnected || ev.target.closest("dialog"))) ||
+          ev.target instanceof HTMLInputElement
+        )
           return;
         if (/^[1-4]$/.test(ev.key)) bridge.key(Number(ev.key) - 1);
         if (ev.key === "Escape") bridge.key(-1);
@@ -166,5 +176,9 @@ export function mountStage(parent: HTMLDivElement, bridge: StageBridge) {
     fps: { target: 60 },
     backgroundColor: "#494584",
   });
-  return () => game.destroy(true);
+  const stopGuide = watchGuide(game);
+  return () => {
+    stopGuide();
+    game.destroy(true);
+  };
 }

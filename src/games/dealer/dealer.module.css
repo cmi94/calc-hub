@@ -1,4 +1,12 @@
 .game {
+  scroll-margin-top: 66px;
+
+  --route-base: #172944;
+  --route-ink: #c8d5ec;
+  --route-live: #ffe268;
+  --route-contrast: #15202c;
+  --route-past: #76e9c1;
+  --route-star: #ffe275;
   --lemon: #f9e258;
   --sky: #9ae3fa;
   --muted: #b4c6db;
@@ -506,20 +514,153 @@
     animation: shine 1.2s ease-in-out infinite;
   }
 }
-.driving, .sticker {display:grid;gap:10px;}
-.driving {width:100%;max-width:600px;margin:auto;}
-.driving canvas {touch-action:none;cursor:ew-resize;border-radius:14px;}
-.driving small {color:var(--muted);}
-.prices {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;}
-.prices button {font-size:clamp(12px,3.3cqw,15px); padding:4px 0;}
-.prices button[aria-pressed="true"]{background:#82ebbf;color:#102a35;}
-.line {display:flex;align-items:end;min-height:44px;}
-.line svg {max-width:11%;height:auto;margin-right:-2%;}
-.line span {font-size:13px;color:var(--sky);margin-left:12px;align-self:center;}
-.game[data-phase="sale"] .sky .tools, .game[data-phase="sale"] .sky progress {display:none;}
-.game[data-phase="sale"] .sky {padding-block:10px;}
-.game[data-phase="sale"] .sky h2 {font-size:18px;}
-.game[data-phase="sale"] .sky .office {top:6px;max-height:52px;}
-.quest { display:grid; gap:3px; font-size:13px; border-left:3px solid #f9e258;padding-left:9px; }
-.quest b { color:#f9e258; }
-.quest small {color:var(--muted);}
+.driving,
+.sticker {
+  display: grid;
+  gap: 10px;
+}
+.driving {
+  width: 100%;
+  max-width: 600px;
+  margin: auto;
+}
+.driving canvas {
+  touch-action: none;
+  cursor: ew-resize;
+  border-radius: 14px;
+}
+.driving small {
+  color: var(--muted);
+}
+.prices {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+.prices button {
+  font-size: clamp(12px, 3.3cqw, 15px);
+  padding: 4px 0;
+}
+.prices button[aria-pressed="true"] {
+  background: #82ebbf;
+  color: #102a35;
+}
+.line {
+  display: flex;
+  align-items: end;
+  min-height: 44px;
+}
+.line svg {
+  max-width: 11%;
+  height: auto;
+  margin-right: -2%;
+}
+.line span {
+  font-size: 13px;
+  color: var(--sky);
+  margin-left: 12px;
+  align-self: center;
+}
+.game[data-phase="sale"] .sky .tools,
+.game[data-phase="sale"] .sky progress {
+  display: none;
+}
+.game[data-phase="sale"] .sky {
+  padding-block: 10px;
+}
+.game[data-phase="sale"] .sky h2 {
+  font-size: 18px;
+}
+.game[data-phase="sale"] .sky .office {
+  top: 6px;
+  max-height: 52px;
+}
+
+@media (max-width: 1023px) {
+  .game {
+    scroll-margin-top: 4px;
+  }
+}
+
+.floor {
+  gap: 8px;
+}
+.deck .car[data-popular="true"] {
+  border-color: #e1b85a;
+}
+.car[data-popular="true"] .stand small {
+  color: #ffe372;
+}
+.test {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.test[data-risk="true"] {
+  color: #ffb9a5;
+}
+.costGuide {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.costGuide summary {
+  padding: 10px 0;
+  color: var(--sky);
+  font-weight: 700;
+}
+.prices button {
+  display: grid;
+  place-items: center;
+  gap: 1px;
+  padding: 6px 1px;
+}
+.prices button span {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+}
+.game[data-phase="sale"] .sky h2 {
+  margin: 3px 0;
+}
+.game[data-phase="sale"] .cash strong {
+  font-size: 18px;
+}
+.game[data-phase="sale"] .floor {
+  padding-top: 8px;
+}
+.driving {
+  max-width: min(600px, 68svh);
+}
+@container (min-width:640px) {
+  .sky {
+    padding-block: 16px;
+  }
+  .game[data-phase="sale"] .sky {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 22px;
+  }
+  .game[data-phase="sale"] .office {
+    display: none;
+  }
+  .deck[data-level="0"] .auto {
+    max-height: 135px;
+  }
+  .floor {
+    padding-top: 12px;
+  }
+}
+@container (max-width:380px) {
+  .car p {
+    flex-wrap: wrap;
+  }
+  .floor {
+    gap: 6px;
+  }
+  .sky {
+    padding-block: 12px;
+  }
+}

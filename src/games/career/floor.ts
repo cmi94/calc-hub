@@ -236,7 +236,17 @@ export function officeScene(scene: Phaser.Scene, read: () => { s: Career; choose
       c.save();
       c.setLineDash([4, 11]);
       c.lineDashOffset = -phase * 6;
-      line(x, y + 15, xOf(cell), yOf(cell), "#ad3925", 4);
+      // Movement costs the sum of both axes, including a single tap across rows.
+      const from = s.work.cell;
+      const elbow = (cell % 5) + Math.floor(from / 5) * 5;
+      const corner = bundle.stations.includes(elbow) ? (from % 5) + Math.floor(cell / 5) * 5 : elbow;
+      c.beginPath();
+      c.moveTo(xOf(from), yOf(from) + 10);
+      c.lineTo(xOf(corner), yOf(corner) + 10);
+      c.lineTo(xOf(cell), yOf(cell) + 10);
+      c.lineWidth = 4;
+      c.strokeStyle = "#ad3925";
+      c.stroke();
       c.restore();
     }
     bundle.stations.forEach((n, id) =>

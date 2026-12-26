@@ -58,7 +58,8 @@ try {
     await nodes.nth(idx).tap();
     return false;
   };
-  const newer = (await game.getByText(/틀을 누르거나 가로로/).count()) > 0;
+  const shopping = (await one("[data-stock-open]").count()) > 0;
+  const newer = shopping || (await game.getByText(/틀을 누르거나 가로로/).count()) > 0;
   timer.start();
   for (let day = 1; day <= 12; day++) {
     const mission = await one("[data-mission]").innerText(),
@@ -68,9 +69,11 @@ try {
         " " +
         market.split("붕어빵 판매가")[0] +
         (day === 1
-          ? newer
-            ? "틀을 누르거나 가로로 그어요 · 노랑 뒤집기 → 초록 팔기"
-            : "틀을 눌러 시작 → 노란 틀 뒤집기 → 초록 틀 팔기"
+          ? shopping
+            ? await one("[role=status]").innerText()
+            : newer
+              ? "틀을 누르거나 가로로 그어요 · 노랑 뒤집기 → 초록 팔기"
+              : "틀을 눌러 시작 → 노란 틀 뒤집기 → 초록 틀 팔기"
           : ""),
       2,
     );
@@ -82,8 +85,29 @@ try {
       await tap(one("[data-festival]"));
       if ((await one("[data-market]").getAttribute("data-teams")) < 7) await tap(btn("판매가 내리기"));
     }
+    if (shopping) {
+      const open = one("[data-stock-open]");
+      await timer.read(await open.innerText());
+      await tap(open);
+      const buy = one("[data-stock-buy]:enabled");
+      await buy.waitFor();
+      if (day === 1) {
+        await shot("stock");
+        await timer.read(
+          (await one("[data-cart] p").innerText()) +
+            " " +
+            (await one("[data-cart] footer small").innerText()),
+        );
+      }
+      await timer.read(await buy.innerText(), 2);
+      await tap(buy);
+      await buy.waitFor({ state: "hidden" });
+      if (day === 1) await timer.read(await one("[role=status]").innerText());
+    }
     const cooking = performance.now();
     let swipes = 0,
+      fills = 0,
+      switches = 0,
       help = 0,
       presses = 0,
       wait = 0,
@@ -95,7 +119,12 @@ try {
       failed = 0,
       tapTime = 0;
     const pressed = new Set();
-    await tap(one("[data-pan]"));
+    if (shopping && day > 1) {
+      await timer.move();
+      const row = await game.locator("[data-pan]").evaluateAll((els) => els.map((b) => b.dataset.stage));
+      if (await dragRow(page, row, "empty", true)) swipes++;
+    } else await tap(one("[data-pan]"));
+    if (shopping) await one('[data-pan="0"][data-stage="fill"]').waitFor();
     presses++;
     while (true) {
       assert.ok(performance.now() - cooking < 110000, "service timeout");
@@ -128,12 +157,13 @@ try {
         }
       }
       const count = (stage) => ui.pans.filter((p) => p === stage).length;
-      if (festival && ui.left && ui.menu && !ui.menu.startsWith(ui.say.split(" ")[0])) {
+      if ((shopping || festival) && ui.left && ui.menu && !ui.menu.startsWith(ui.say.split(" ")[0])) {
         const target = game
           .locator("[data-menu]")
           .filter({ hasText: ui.say.split(" ")[0] })
           .first();
         if (await target.count()) {
+          switches++;
           await target.tap();
           await page.waitForTimeout(185);
           continue;
@@ -198,9 +228,10 @@ try {
         }
       }
       const pour = ui.left > ui.pans.length - count("empty");
-      const stage = ["burn", "ready", "flip", ...(pour ? ["empty"] : [])].find((a) => count(a) > 0);
+      const stage = ["burn", "ready", "flip", "fill", ...(pour ? ["empty"] : [])].find((a) => count(a) > 0);
       if (stage && time > tapTime) {
         if (await dragRow(page, ui.pans, stage, newer && stage !== "burn")) swipes++;
+        if (stage === "fill") fills++;
         tapTime = performance.now() + 180;
         presses++;
       } else await page.waitForTimeout(75);
@@ -220,17 +251,22 @@ try {
         complete,
         presses,
         swipes,
+        fills,
+        switches,
         help,
         wait: wait / 1000,
         gifts,
         failed,
       }),
     );
+    if (shopping) assert.ok(fills > 0, "속을 직접 채우지 못함");
     timer.lap(day + "일차 마감");
     if (day === 4 || day === 1) await shot("d" + day);
     if ((!story && day === 4) || ending.includes("막차가 떠난 강변") || day === 12) {
-      timer.end(ending.includes("막차가 떠난 강변") ? "겨울 이야기 완성" : verdict);
+      const finished = ending.includes("막차가 떠난 강변");
+      timer.end(finished ? "겨울 이야기 완성" : verdict);
       await shot("result");
+      if (story) assert.ok(finished, "12일 안에 겨울 이야기 결말에 도달하지 못했습니다");
       break;
     }
     await timer.read(

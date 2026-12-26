@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
+import { Camera, Check, Moon, Star, Sun, ChevronDown, RotateCcw } from "lucide-react";
 import { Film, CastSheet } from "./Film";
 import PhaserStage from "../PhaserStage";
 import { editing, montage, playback, response, recipient } from "./montage";
@@ -20,7 +21,7 @@ import {
   readLove,
   turnCount,
 } from "./story";
-import { useStory, type StoryEvents } from "./useStory";
+import { useStory, revealChoice, type StoryEvents } from "./useStory";
 import s from "./Game.module.css";
 
 export default function Game(events: StoryEvents) {
@@ -48,6 +49,7 @@ export default function Game(events: StoryEvents) {
   } = loveState(save.history);
   const [confirm, setConfirm] = useState(false);
   const [quiet, setQuiet] = useState(false);
+  const script = useRef<HTMLDivElement>(null);
   const [capture, setCapture] = useState<Capture>({ phase: "eyes", candidate: -1, stamp: 0, miss: false });
   const [take, retake] = useState(0);
   const prints = save.prints ?? [];
@@ -105,7 +107,19 @@ export default function Game(events: StoryEvents) {
   return (
     <section ref={frame} data-game="love" className={s.game} aria-label="연애 시뮬레이션 영사실의 여름">
       <div className={s.ribbon}>
-        <h2>영사실의 여름</h2>
+        <h2>
+          {ending
+            ? "영화제 폐막"
+            : days[turn] +
+              " · " +
+              (waiting
+                ? "편집"
+                : capture.phase === "done"
+                  ? "대화"
+                  : capture.phase === "print"
+                    ? "인화"
+                    : "촬영")}
+        </h2>
         <button type="button" data-story-mode aria-pressed={quiet} onClick={() => setQuiet(!quiet)}>
           {quiet ? "점수 보기" : "점수 숨기기"}
         </button>
@@ -116,13 +130,37 @@ export default function Game(events: StoryEvents) {
           {!ending && (
             <div className={s.task}>
               <span>
-                {currentGold >= mission
-                  ? "★ 마지막 한마디 해금"
-                  : "★ 선명한 사진 " + currentGold + "/" + mission}
+                {currentGold >= mission ? "★ 한마디 해금" : "★ 선명 " + currentGold + "/" + mission}
               </span>
-              <span>
-                {save.runs > 0 ? "광각 렌즈 · " : ""}남은 장면 {turnCount - turn}
-              </span>
+              <ol className={s.negatives} aria-label="지금까지 찍은 필름">
+                {days.map((day, i) => {
+                  const active = i === turn;
+                  const stamp = active && capture.phase === "done" ? capture.stamp : prints[i];
+                  const tone = stamp ? stamp % 4 : 0;
+                  const Icon = tone === 3 ? Moon : tone === 2 ? Sun : stamp >= 4 ? Star : Check;
+                  const recorded = i < turn || (active && capture.phase === "done");
+                  return (
+                    <li
+                      key={day}
+                      aria-current={active ? "step" : undefined}
+                      aria-label={
+                        day +
+                        " · " +
+                        (recorded ? (stamp >= 4 ? "선명한 " : "") + tones[tone] : active ? "촬영 중" : "예정")
+                      }
+                      data-tone={recorded ? tone : undefined}
+                    >
+                      {recorded ? (
+                        <Icon size={14} aria-hidden />
+                      ) : active ? (
+                        <Camera size={15} aria-hidden />
+                      ) : (
+                        i + 1
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
             </div>
           )}
           <div className={s.art}>
@@ -160,8 +198,8 @@ export default function Game(events: StoryEvents) {
                 />
               ))}
             <div className={s.stamp} hidden={cutting}>
-              {!ending && <b>{days[turn]}</b>}
               {place}
+              {!ending && save.runs > 0 && " · 광각"}
             </div>
           </div>
           {!ending && (
@@ -181,9 +219,22 @@ export default function Game(events: StoryEvents) {
                     : hint}
               </span>
               {capture.phase === "done" && (
-                <button data-reshoot type="button" onClick={restart}>
-                  다시 찍기
-                </button>
+                <div className={s.tools}>
+                  <button data-reshoot type="button" onClick={restart}>
+                    <RotateCcw size={15} aria-hidden />
+                    다시 찍기
+                  </button>
+                  {!waiting && (
+                    <button
+                      data-script
+                      type="button"
+                      onClick={() => revealChoice(script.current)}
+                    >
+                      {turn === 0 ? "첫 대화 보기" : "대답 고르기"}
+                      <ChevronDown size={16} aria-hidden />
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -245,7 +296,7 @@ export default function Game(events: StoryEvents) {
             )}
           </div>
         </div>
-        <div className={s.script} aria-live="polite">
+        <div ref={script} className={s.script} aria-live="polite">
           {ending ? (
             <div data-ending={ending.id} className={s.ending}>
               <span>

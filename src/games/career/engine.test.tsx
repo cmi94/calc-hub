@@ -11,6 +11,7 @@ import {
   perfect,
   urgent,
   pressJob,
+  deliveryForecast,
   type Career,
 } from "./engine";
 import { useJourney } from "./useJourney";
@@ -33,6 +34,36 @@ function deliver(s: Career, auto = false) {
   }
   return s;
 }
+it("남은 이동 거리로 우수 납품이 불가능해지는 즉시 예고를 바꾼다", () => {
+  let s = career.create(1);
+  expect(deliveryForecast(s)).toMatchObject({ needed: 9, left: 11, canStar: true });
+  for (let i = 0; i < 11; i++) {
+    s = career.advance(s, 100 + (i % 2 ? 7 : 8));
+    expect(deliveryForecast(s).canStar).toBe(i < 2);
+  }
+  expect(deliveryForecast(s)).toMatchObject({ left: 0, canStar: false, bonusPossible: true });
+  expect(perfect(deliver(s))).toBe(false);
+});
+it("지름길 안내는 진의 대리 조달과 인쇄를 겸하는 제본기까지 고려한다", () => {
+  for (let rank = 1; rank <= 4; rank++) {
+    const state = { ...career.create(2), rank };
+    const { stations } = order(state);
+    const direct = deliver(state);
+    const delegated = deliver(state, true);
+    const station = (s: Career) => {
+      while (order(s).target >= 0) {
+        const id = order(s).target;
+        s = career.advance(s, 100 + stations[rank >= 3 && id === 1 ? 6 : id]);
+      }
+      return s;
+    };
+    const forecast = deliveryForecast(state);
+    expect(forecast.needed).toBe(
+      Math.min(direct.work.steps, delegated.work.steps, station(state).work.steps),
+    );
+    expect(forecast.canStar).toBe(true);
+  }
+});
 it.each([1, 3, 5, 7, 9, 11])("별책은 납품 뒤 건너뛰거나 점을 이어 한 번만 받는다 %i", (year) => {
   const start = { ...career.create(1), year };
   expect(pressJob(start)).toBeNull();

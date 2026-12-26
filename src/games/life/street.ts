@@ -8,6 +8,7 @@ import {
   px,
   py,
   doorLetters,
+  signboards,
   type Plan,
   type Tile,
   type StepReport,
@@ -75,6 +76,7 @@ export function streetScene(opt: Setting): StageProps["create"] {
         .text(x, y, label, { fontFamily: "sans-serif", fontStyle: "bold", fontSize: size + "px", color: c })
         .setOrigin(0.5)
         .setDepth(3);
+    const signs = signboards(step, opt.owned);
     for (const [i, d] of p.doors.entries()) {
       const x = px(d.x),
         c = opt.locked[i] ? 0x746f69 : tones[(step + i) % 5],
@@ -130,16 +132,8 @@ export function streetScene(opt: Setting): StageProps["create"] {
       dot(x, 48, 19, ink);
       dot(x, 48, 16, c);
       text(x, 48, doorLetters[i]);
-      if (step === 0 || step === 1 || step === 4) {
-        const words =
-          step === 0
-            ? ["목포", "대전", "서울"]
-            : step === 1
-              ? ["라디오", "지도", "글러브"]
-              : ["수리", "그림", "축제"];
-        square(x - 31, 102, 62, 23, ink);
-        text(x, 113, words[i], "#fff8da", 17);
-      }
+      square(x - 32, 102, 64, 24, ink);
+      text(x, 114, signs[i], "#fff8da", 18);
       if (opt.locked[i]) {
         square(x - 9, 80, 18, 12, ink);
         square(x - 5, 74, 10, 8, ink);
@@ -195,6 +189,7 @@ export function streetScene(opt: Setting): StageProps["create"] {
     }
     if (step === 7 || step === 8)
       for (let x = 0; x < 9; x++) {
+        if (p.doors.some((d) => d.x === x)) continue;
         square(px(x) - 7, 130, 14, 4, 0x996349);
         square(px(x) - 1, 115, 3, 15, ink);
         dot(px(x), 111, 6, 0xffe58b);
@@ -400,7 +395,8 @@ export function streetScene(opt: Setting): StageProps["create"] {
             8,
           );
       }
-      if (hero.gate >= 0) fx.lineStyle(5, 0xffec7b).strokeCircle(px(hero.x), 48, 22 + bob);
+      if (hero.gate >= 0)
+        fx.lineStyle(5, opt.locked[hero.gate] ? 0xff9989 : 0xffec7b).strokeCircle(px(hero.x), 48, 22 + bob);
       if (goal) fx.lineStyle(3, ink, 0.55).strokeEllipse(px(goal.x), py(goal.y), 38, 15);
       for (let j = 0; j < Math.min(4, opt.people); j++) {
         const dx = (j % 2 ? -1 : 1) * (30 + 26 * Math.floor(j / 2));

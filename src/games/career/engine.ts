@@ -390,6 +390,25 @@ export function order(s: Career) {
 export function perfect(s: Career) {
   return s.work.errors === 0 && s.work.steps <= order(s).limit;
 }
+// The star can become unreachable before the meter runs out. Include both shortcuts.
+export function deliveryForecast(s: Career) {
+  const { recipe, stations, limit } = order(s);
+  const remaining = recipe.slice(s.work.step);
+  if (s.rank >= 3 && remaining.includes(1)) remaining.splice(remaining.indexOf(1), 1);
+  const distance = (path: number[]) =>
+    path.reduce(
+      (sum, id, i) => sum + gridDistance(i === 0 ? s.work.cell : stations[path[i - 1]], stations[id]),
+      0,
+    );
+  const viaJin =
+    remaining[0] === 0 && stations[3] !== undefined ? distance([3, ...remaining.slice(1)]) : Infinity;
+  const needed = Math.min(viaJin, distance(remaining));
+  const left = limit - s.work.steps;
+  const rush = urgent(s);
+  const bonusPossible =
+    s.work.errors === 0 && (rush.mode === 1 ? needed < left : rush.success || s.work.step === 0);
+  return { needed, left, canStar: !s.work.errors && needed <= left, bonusPossible };
+}
 export function urgent(s: Career) {
   const kind = (s.year + s.round + s.finishes - 1) % 3;
   const eligible = s.rank > 0 || s.finishes > 0;
@@ -397,7 +416,7 @@ export function urgent(s: Career) {
   const { limit } = order(s);
   const label = ["직접 종이 챙기고 실수 없이", limit - 1 + "칸 안에 배달", "진과 함께 완성"][mode];
   const success = s.work.errors === 0 && [!s.work.helper, s.work.steps < limit, s.work.helper][mode];
-  return { label, success };
+  return { label, success, mode };
 }
 export function fee(s: Career) {
   return (perfect(s) ? 120 : 40) * (s.rank + 1) + (s.work.helper ? 30 : 0) + (urgent(s).success ? 80 : 0);

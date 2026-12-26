@@ -128,6 +128,16 @@
   background: var(--cool);
   border-color: var(--cool);
 }
+.route [data-junction="true"] {
+  border-radius: 2px;
+  width: 12px;
+  height: 12px;
+  top: -1px;
+}
+.route [data-junction="true"][data-state="later"] {
+  background: #ffc458;
+  border-color: #79522a;
+}
 .route [data-state="now"] {
   background: #e95539;
   border-color: var(--warm);
@@ -428,6 +438,53 @@
   }
 }
 .task{padding:7px 4%;display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;font-weight:800;color:#244646;font-size:13px;background:#ffdf93;}
+.task > span, .arrival, .arrival span, .barrier {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.page { scroll-margin-top: 72px; }
+.postmarks {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 4px;
+  margin-top: 12px;
+}
+.postmarks span {
+  display: inline-flex;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  align-items: center;
+  padding: 5px 0;
+  border: 1px dashed #7f9783;
+  border-radius: 6px;
+  color: var(--ink2);
+}
+.postmarks span[aria-current] {
+  background: #ffedb4;
+  color: #704014;
+  border-color: #984627;
+}
+.postmarks span[data-marked="true"] {
+  color: #f4fee5;
+  background: var(--cool);
+  border: 1px solid var(--ink);
+}
+.arrival {
+  width: 100%;
+  justify-content: space-between;
+  background: #ffdd84;
+  color: var(--ink);
+  text-align: left;
+  min-height: 44px;
+  border-radius: 7px;
+  padding: 6px 10px;
+}
+.arrival span + span { font-size: 12px; flex-shrink: 0; gap: 1px; }
+.barrier { color: #ffcfae; }
+.barrier svg { flex-shrink: 0; }
 .nav{padding:10px 4%;font-size:14px;line-height:1.5;word-break:keep-all;background:#19494a;color:#fffbea;font-weight:700;}
 .nav b {display:block;color:#ffda85;font-size:13px;margin-top:5px;}
 .scene [data-stage]{cursor:pointer}

@@ -76,6 +76,33 @@
 .header b {
   color: #ffdc8b;
 }
+.almanac,
+.almanac div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.almanac svg {
+  color: #a0c7be;
+  padding: 2px;
+}
+.almanac svg[data-current="true"] {
+  color: #173d41;
+  background: #ffdc8b;
+  border-radius: 5px;
+  width: 24px;
+  height: 24px;
+  padding: 3px;
+}
+.left canvas {
+  cursor: pointer;
+}
+@media (orientation: landscape) {
+  .left [data-stage] {
+    max-width: calc((100svh - 30px) * 12 / 13);
+    margin-inline: auto;
+  }
+}
 .grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -495,7 +522,12 @@
   border-radius: 8px;
   margin-bottom: 8px;
 }
-.block {
+.root .block {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  gap: 7px;
   background: #f4e3b3;
   color: #71391f;
   padding: 8px;

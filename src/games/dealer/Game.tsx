@@ -1,4 +1,6 @@
 "use client";
+import { ShiftRoute } from "../ShiftRoute";
+import { CarFront, ShoppingBag, Handshake, ReceiptText, UsersRound, CircleAlert } from "lucide-react";
 
 import { BadgeCheck, Wrench, ScanLine, ArrowRight, Flag, Gauge } from "lucide-react";
 import { type PlayEvents, useSeason } from "./useSeason";
@@ -12,7 +14,6 @@ import {
   challenges,
   carry,
   stamps,
-  awarded,
   type Action,
   catalog,
   tools,
@@ -42,6 +43,12 @@ import { serviceScene, instructions } from "./service";
 import Auto from "./Auto";
 import ui from "./dealer.module.css";
 
+const tasks = [
+  ["매입", ShoppingBag],
+  ["시승", CarFront],
+  ["판매", Handshake],
+  ["마감", ReceiptText],
+] as const;
 type Stage = { s: State; act: (action: Action) => void };
 const money = (n: number) => n.toLocaleString("ko-KR") + "만";
 const change = (n: number) => (n > 0 ? "+" : "") + money(n);
@@ -57,7 +64,7 @@ function Market({ s, act }: Stage) {
         {catalog.slice(0, 2 + rank(s)).map((_, i) => {
           const c = lot(s, i);
           return (
-            <article className={ui.car} key={i}>
+            <article className={ui.car} data-popular={i === hot(s)} key={i}>
               <div className={ui.stand}>
                 <small>
                   {c.body} ·{" "}
@@ -72,7 +79,15 @@ function Market({ s, act }: Stage) {
                 정상 시세 <b>{money(c.base)}</b>
               </p>
               <p>
-                {c.seen ? "진단" : "변속기 고장 확률"} <b>{c.seen ? "완료" : c.risk + "%"}</b>
+                {c.seen ? "진단" : "변속기 고장 확률"}
+                <b className={ui.test} data-risk={!c.seen && c.risk >= 30}>
+                  {c.seen ? (
+                    <BadgeCheck aria-hidden size={14} />
+                  ) : c.risk >= 30 ? (
+                    <CircleAlert aria-hidden size={14} />
+                  ) : null}
+                  {c.seen ? "완료" : c.risk + "%"}
+                </b>
               </p>
               {c.seen ? (
                 <div className={ui.found}>
@@ -106,10 +121,14 @@ function Market({ s, act }: Stage) {
           오늘은 경매 대신 정비소 알바 · 일당 55만
         </button>
       )}
-      <p className={ui.hint}>
-        차를 사면 손님과 시운전에 나가요. 민트색 문을 모두 통과해야 값을 정할 수 있어요. 매일 자리세 18만원이
-        나가요. 매입 전에 진단하면 수리비가 보여요. 변속기 수리는 리프트가 없으면 235만이에요.
-      </p>
+      <p className={ui.hint}>차를 사면 바로 시승해요. 고장이 걱정된다면 먼저 진단하세요.</p>
+      <details className={ui.costGuide}>
+        <summary>매입 전 비용 확인</summary>
+        <p>
+          매일 자리세 18만원이 나가요. 리프트가 없을 때 변속기 수리비는 235만원이에요. 다른 부품에도 결함이
+          있을 수 있어요.
+        </p>
+      </details>
     </>
   );
 }
@@ -328,6 +347,10 @@ function Sale({ s, act }: Stage) {
               onClick={() => act({ kind: "price", markup })}
             >
               {markup === 0 ? "시세" : change(markup)}
+              <span data-preview={markup}>
+                <UsersRound aria-hidden size={13} />
+                {lot({ ...s, markup }, car.id).interested}명
+              </span>
             </button>
           ))}
         </div>
@@ -513,7 +536,9 @@ export default function Game(events: PlayEvents) {
               : s.phase === "sale"
                 ? s.mistakes == null
                   ? "손님과 함께 시승 중"
-                  : "가격표를 달아 볼까요?"
+                  : inService(s)
+                    ? "전시 준비 중"
+                    : "가격표를 달아 볼까요?"
                 : "오늘의 거래 내역"}
         </h2>
         <div className={ui.cash}>
@@ -529,12 +554,10 @@ export default function Game(events: PlayEvents) {
             <span key={i}>{tools[i].name}</span>
           ))}
         </div>
-        {!end && (
+        {!end && s.phase !== "sale" && (
           <p>
             {tier === 0
-              ? "하루 한 대씩 팔아 8일 안에 내 전시장 열기 · " +
-                sold(s) +
-                "/2대 팔면 항구 매매상사에서 소풍밴과 배송팀을 만나요."
+              ? "항구 매매상사까지 " + sold(s) + "/2대 · 소풍밴과 배송팀 합류"
               : tier === 1
                 ? sold(s) + "/5대 판매하면 도심 쇼룸으로! 혜성 GT와 수집가 합류"
                 : "8일 차 마감까지 " + money(target) + "원을 모아 전시장을 인수하세요."}
@@ -542,26 +565,16 @@ export default function Game(events: PlayEvents) {
         )}
       </div>
       <fieldset className={ui.floor} disabled={!ready}>
-        <div className={ui.quest} data-stamps={awarded(s)} data-round={1 + (s.tours ?? 0)}>
-          <b>
-            {s.phase === "market" || s.phase === "sale"
-              ? "오늘의 별 · " + challenges[challenge(s)]
-              : s.log.at(-1)?.quest
-                ? (s.log.at(-1)?.stamp ? "★ 성공 · " : "☆ 미달 · ") + s.log.at(-1)?.quest
-                : "오늘은 쉬어 가요"}
-          </b>
-          {s.phase !== "sale" && (
-            <small>
-              {(s.tours ?? 0) + 1}회차 · {days - s.log.length}일 남음 · 이번 판 ★ {stamps(s)}/{days} · 누적{" "}
-              {awarded(s)}개<br />
-              {(s.medals ?? 0) >= 5
-                ? "직접 계약 소개비 +12만 적용 중"
-                : awarded(s) >= 5
-                  ? "다음 판부터 직접 계약 소개비 +12만 해금!"
-                  : "누적 별 5개면 다음 판부터 직접 계약 소개비 +12만"}
-            </small>
-          )}
-        </div>
+        <ShiftRoute
+          tasks={tasks}
+          current={s.phase === "market" ? 0 : s.phase === "sale" ? (s.mistakes == null ? 1 : 2) : 3}
+          round={(s.tours ?? 0) + 1}
+          earned={s.medals ?? 0}
+          days={days}
+          log={s.log}
+          bonus="직접 계약 소개비 +12만"
+          mission={challenges[challenge(s)]}
+        />
         {expanded && (
           <strong className={ui.welcome} role="status">
             {shop} 입점!{" "}

@@ -12,7 +12,7 @@ const course = [
   ["불 조절 실패 뒤 복귀", 360, 1],
   ["저가 대량 주문", 768, 0],
   ["높은 판매가와 다른 선물", 420, 2],
-  ["키보드와 미리 굽기", 1060, 1],
+  ["키보드로 반죽과 속 채우기", 1060, 1],
   ["자동화 후 야시장 도전", 390, 1],
   ["순이익 계산기 왕복", 1280, 0],
   ["느긋한 영업과 재도전", 375, 2],
@@ -41,6 +41,33 @@ try {
   const section = page.locator("[data-game=bun]");
   const button = (name) => section.getByRole("button", { name, exact: true });
   const read = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), key);
+  const shop = async (first = false) => {
+    await section.locator("[data-stock-open]").tap();
+    const buy = section.locator("[data-stock-buy]:enabled");
+    await buy.waitFor();
+    const cart = section.locator("[data-cart]");
+    if (first) {
+      assert.equal(await cart.locator("[data-qty='4']").count(), 2);
+      await button("비우기").tap();
+      assert.ok(await cart.locator("[data-stock-buy]").isDisabled());
+      await button("추천 수량").tap();
+      await button("팥 한 봉 담기").tap();
+      await cart.locator("[data-pack='1'] [data-qty='5']").waitFor();
+      await button("팥 한 봉 빼기").tap();
+      assert.equal(await cart.locator("[data-qty='4']").count(), 2);
+    }
+    assert.equal(await cart.locator("[data-short=true]").count(), 0);
+    assert.ok(await cart.evaluate((el) => el.scrollWidth <= el.clientWidth), "장바구니 가로 넘침");
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      "장보기 가로 넘침",
+    );
+    const invoice = Number((await buy.innerText()).replace(/\D/g, ""));
+    await buy.tap();
+    await buy.waitFor({ state: "hidden" });
+    await section.locator('[data-portion="15"][aria-pressed=true]').waitFor();
+    return invoice;
+  };
   const levels = new Set(),
     pictures = new Set();
   for (const [i, [angle, width, tier]] of course.entries()) {
@@ -73,10 +100,19 @@ try {
     const lvl = before?.level ?? 0;
     levels.add(lvl);
     assert.equal(await section.locator("[data-pan]").count(), 3 + Number(before?.tools.includes(2) || false));
+    const invoice = await shop(i === 0);
+    if (i === 0) assert.deepEqual([visitors, invoice], [4, 3600]);
+    const flour = () => section.locator("[data-batter]").getAttribute("data-batter").then(Number);
+    const stock = await flour();
     const openAt = Date.now();
     if (i === 6) await page.keyboard.press("1");
     else await section.locator('[data-pan="0"]').tap();
     await page.waitForSelector("[data-mode=live]");
+    const batter = section.locator('[data-pan="0"][data-stage="fill"]');
+    await batter.waitFor();
+    assert.equal(await flour(), stock - 50);
+    if (i === 6) await page.keyboard.press("1");
+    else await batter.tap();
     if (i === 1) {
       await button("일시정지").click();
       await page.waitForTimeout(1150);
@@ -94,6 +130,9 @@ try {
         const game = document.querySelector("[data-game=bun]");
         const all = (s) => Array.from(game.querySelectorAll(s));
         let gifts = 0,
+          fills = 1,
+          switches = 0,
+          calls = 0,
           flips = 0,
           loss = 0,
           sales = 0,
@@ -112,12 +151,15 @@ try {
           const guest = Number(talk.dataset.guest),
             left = Number(talk.dataset.left);
           seen.add(guest);
-          if (i === 7) {
+          if (left && all("[data-menu]").length) {
             const order = talk.querySelector("b").textContent.split(" ")[0];
             const flavor = all("[data-menu]").find((b) => b.textContent.startsWith(order));
-            if (flavor && flavor.getAttribute("aria-pressed") === "false") {
+            if (!flavor) throw Error("주문한 맛 없음 " + order);
+            if (flavor.getAttribute("aria-pressed") === "false") {
               flavor.click();
+              switches++;
               await new Promise((r) => setTimeout(r, 40));
+              continue;
             }
           }
           const slots = all("[data-pan]");
@@ -130,11 +172,11 @@ try {
           for (const pan of slots) {
             if (i === 3 && !guest && pan.dataset.pan === "0" && !loss && pan.dataset.stage !== "burn")
               continue;
-            if (
-              pan.dataset.stage === "empty" &&
-              (open-- > 0 || (i === 6 && !left && pan.dataset.pan === "0" && guest < 6))
-            ) {
+            if (pan.dataset.stage === "empty" && open-- > 0) {
               pan.click();
+            } else if (pan.dataset.stage === "fill" && left) {
+              pan.click();
+              fills++;
             } else if (pan.dataset.stage === "burn") {
               pan.click();
               loss++;
@@ -154,10 +196,18 @@ try {
             (i === 5 ? options.find((b) => b !== right) : right).click();
             if (i !== 5) chapters[who]++;
             gifts++;
+          } else if (!left && slots.every((pan) => pan.dataset.stage === "empty")) {
+            const next = all("button:enabled").find((b) =>
+              /다음 손님 바로 부르기|막차 보내고 마감하기/.test(b.textContent),
+            );
+            if (next) {
+              next.click();
+              calls++;
+            }
           }
           await new Promise((r) => setTimeout(r, 22));
         }
-        return { guests: seen.size, gifts, flips, loss, sales, paused, spill };
+        return { guests: seen.size, gifts, fills, switches, flips, loss, sales, calls, paused, spill };
       },
       { i, chapters: before?.memories || [0, 0, 0, 0] },
     );
@@ -165,17 +215,30 @@ try {
     const after = await read();
     assert.equal(data.spill, 0);
     assert.equal(data.guests, visitors);
+    assert.ok(data.calls > 0);
+    assert.ok(data.fills >= data.sales);
     assert.ok(await section.locator("[data-verdict]").isVisible());
     assert.ok(data.sales > 0 && after.total > (before?.total || 0));
     assert.equal(after.day, i + 2);
     assert.equal(await section.locator("[data-ending]").count(), 1);
-    if (i === 0) assert.ok(data.gifts && data.flips && after.memories.some(Boolean));
+    const bill = await section.locator("[data-ending]").innerText();
+    assert.ok(bill.includes("−" + invoice.toLocaleString("ko-KR") + "원"), "장보기 청구액");
+    assert.match(bill, /미개봉 \d+봉 보관/);
+    assert.ok(await section.locator("[data-portion-report]").isVisible());
+    if (i === 0) {
+      assert.ok(data.gifts && data.flips && after.memories.some(Boolean));
+      assert.equal(data.sales, 11);
+      // Four bags for four parties, though the pans delivered eleven pastries.
+      const net = data.sales * 1000 + visitors * 200 - invoice - 300 - visitors * 25;
+      assert.ok(bill.includes("영업 순이익 " + net.toLocaleString("ko-KR") + "원"));
+      assert.equal(after.cash, net + 700);
+    }
     if (i === 3) assert.ok(data.loss);
     if (i === 5) {
       assert.ok(data.gifts);
       assert.equal(after.memories[1], before.memories[1]);
     }
-    if (i === 7) assert.ok(after.star);
+    if (i === 7) assert.ok(after.star && data.switches > 0);
     if (i === 3) {
       assert.equal(before.punches, 3);
       assert.equal(after.badges, 1);
@@ -204,6 +267,7 @@ try {
       lvl + 1 + "단계",
       data.guests + "팀",
       "도매 " + quote + "원 · 가격별 줄 " + cheap + "→" + expensive,
+      "재료 " + invoice + "원",
       receipt,
       "영업 " + took.toFixed(1) + "초",
       JSON.stringify(data),
@@ -218,6 +282,7 @@ try {
   assert.equal(pictures.size, 4);
   assert.equal((await read()).stamp, true);
   assert.deepEqual((await read()).memories, [3, 3, 3, 3]);
+  await shop();
   await section.locator('[data-pan="0"]').tap();
   assert.equal(await section.getAttribute("data-mode"), "live");
   assert.equal(await page.evaluate(() => localStorage.getItem("dgy:replay:v1:bungeoppang")), "-1");
@@ -243,12 +308,59 @@ try {
       : r.abort(),
   );
   await page.goto(new URL("bungeoppang", root).href);
-  for (const phase of ["empty", "flip", "ready"])
-    await page.locator('[data-pan="0"][data-stage=' + phase + "]:enabled").tap();
-  await page.locator('[data-guest="0"][data-left="1"]').waitFor();
-  await page.locator("[data-pause]").tap();
+  // Tapping the pan before buying must open the shop without starting the clock.
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.locator('[data-pan="0"]:enabled').tap();
+  await button("비우기").tap();
+  await button("반죽 한 봉 담기").tap();
+  await button("팥 한 봉 담기").tap();
+  assert.equal(await page.locator("[data-cart] [data-short=true]").count(), 2);
+  await page.locator("[data-stock-buy]:enabled").tap();
+  await page.locator('[data-portion="20"]').tap();
+  for (const phase of ["empty", "fill", "flip", "ready"]) {
+    for (const pan of [0, 1]) {
+      await page.locator('[data-pan="' + pan + '"][data-stage=' + phase + "]:enabled").tap();
+      if (pan === 0 && phase === "ready") {
+        await page.locator('[data-guest="0"][data-left="1"]').waitFor();
+        await button("일시정지").tap();
+        await button("계속").tap();
+      }
+    }
+  }
+  await button("다음 손님 바로 부르기").tap();
+  await page.locator("[data-turn-away]").tap();
+  // One 45 g pack minus two 20 g portions leaves too little to serve another customer.
+  assert.match(await page.locator("[data-ending]").innerText(), /영업 순이익 975원/);
   assert.deepEqual(errors, []);
-  console.log("WebKit 터치로 첫 판매와 정지 통과");
+  console.log("WebKit 터치로 장보기·20g 조리·정지와 재개·팥 품절 마감 통과");
+  await page.close();
+
+  const landscape = await safari.newPage({
+    hasTouch: true,
+    viewport: { width: 680, height: 320 },
+    reducedMotion: "reduce",
+  });
+  landscape.on("pageerror", (err) => errors.push(err.message));
+  await landscape.route("**/*", (r) =>
+    r
+      .request()
+      .url()
+      .startsWith(root.origin + "/")
+      ? r.continue()
+      : r.abort(),
+  );
+  landscape.setDefaultTimeout(5000);
+  await landscape.goto(new URL("bungeoppang", root).href);
+  const pan = (phase) => landscape.locator('[data-pan="0"][data-stage="' + phase + '"]:enabled');
+  await pan("empty").waitFor();
+  await landscape.locator("[data-stock-open]").tap();
+  await landscape.locator("[data-stock-buy]:enabled").tap();
+  await pan("empty").tap();
+  await pan("fill").tap();
+  await pan("front").waitFor();
+  assert.equal(await landscape.locator("[data-pause]").textContent(), "일시정지");
+  assert.deepEqual(errors, []);
+  console.log("WebKit 680×320 가로 화면에서 반죽·속 넣기·앞면 굽기 통과");
 } finally {
   await safari.close();
 }

@@ -14,7 +14,7 @@ import {
   readLife,
 } from "./journey";
 
-import { walker, moveOne, walkPlan, type StepReport } from "./walk";
+import { walker, moveOne, walkPlan, signboards, type StepReport } from "./walk";
 
 vi.mock("./junction", async (importActual) => ({
   ...(await importActual<typeof import("./junction")>()),
@@ -51,6 +51,28 @@ const run = (path: number[]) => path.reduce(arrive, makeJourney(0));
 
 describe("인생 급행열차", () => {
   beforeEach(() => localStorage.clear());
+  it("모든 역의 간판이 선택지 수와 맞고 개업 여부에 따라 달라진다", () => {
+    for (let seed = 0; seed < 3; seed++) {
+      let s = makeJourney(seed);
+      for (let i = 0; i < ages.length; i++) {
+        const labels = signboards(i, s.owned);
+        const { actions } = nextStop(s);
+        expect(labels).toHaveLength(actions.length);
+        expect(new Set(labels).size).toBe(labels.length);
+        s = arrive(s, actions.findIndex((a) => !a.locked));
+      }
+    }
+    expect(signboards(8, false)[2]).toBe("개업");
+    expect(signboards(8, true)[2]).toBe("확장");
+  });
+  it("문 앞에 도착하면 실제 행동만 예고하고 선택 전에는 저장하지 않는다", () => {
+    const { container } = render(<Game onStart={vi.fn()} onFinish={vi.fn()} />);
+    fireEvent.click(container.querySelector("[data-goto='1']")!);
+    expect(container.querySelector("[data-arrival]")).toHaveTextContent("B · 대전 중앙시장");
+    fireEvent.click(container.querySelector("[data-goto='0']")!);
+    expect(container.querySelector("[data-arrival]")).toHaveTextContent("A · 목포 선창");
+    expect(readLife(localStorage.getItem("dagyesan.life.v1")).history).toEqual([]);
+  });
   it("소포·건널목·친구 순서를 지켜야 문이 열린다", () => {
     const m = walker(),
       p = walkPlan(9, 0, 1, 3, 0);

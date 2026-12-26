@@ -1,4 +1,14 @@
 "use client";
+import { ShiftRoute } from "../ShiftRoute";
+import {
+  ShoppingBasket,
+  CookingPot,
+  HandPlatter,
+  ReceiptText,
+  UsersRound,
+  SlidersHorizontal,
+  LockKeyhole,
+} from "lucide-react";
 
 import { useEffect, useRef, useState } from "react";
 import { Minus, Plus, ArrowRight, Store, Bike, ClipboardCheck, Phone, Star } from "lucide-react";
@@ -15,7 +25,6 @@ import {
   challenges,
   carry,
   stamps,
-  awarded,
   type Action,
   type Ticket,
   advance,
@@ -49,6 +58,12 @@ import ui from "./chicken.module.css";
 
 const money = (n: number) => (n * 1000).toLocaleString("ko-KR") + "원";
 const profit = (n: number) => (n > 0 ? "+" : "") + money(n);
+const tasks = [
+  ["준비", ShoppingBasket],
+  ["조리", CookingPot],
+  ["응대", HandPlatter],
+  ["마감", ReceiptText],
+] as const;
 type Stage = { s: State; act: (a: Action) => void };
 
 function Setup({ s, act, t, set }: Stage & { t: Ticket; set: (ticket: Ticket) => void }) {
@@ -94,7 +109,12 @@ function Setup({ s, act, t, set }: Stage & { t: Ticket; set: (ticket: Ticket) =>
                 onClick={() => adjust(i, priceList(i)[priceList(t.recipe).indexOf(t.price)], t.batch)}
               >
                 {["후라이드", "양념", "마늘 바삭"][i]}
-                {recipe.level > tier(s) && <small>{recipe.level === 1 ? 24 : 76}마리 달성 시</small>}
+                {recipe.level > tier(s) && (
+                  <small className={ui.lock}>
+                    <LockKeyhole aria-hidden size={11} />
+                    {recipe.level === 1 ? 24 : 76}마리 달성 시
+                  </small>
+                )}
               </button>
             ))}
           </div>
@@ -113,6 +133,9 @@ function Setup({ s, act, t, set }: Stage & { t: Ticket; set: (ticket: Ticket) =>
               >
                 {["할인", "기본", "고가"][i]}
                 <small>{money(price)}</small>
+                <span data-estimate={price}>
+                  <UsersRound size={13} aria-hidden />약 {estimate(s, t.recipe, price)}명
+                </span>
               </button>
             ))}
           </div>
@@ -138,6 +161,32 @@ function Setup({ s, act, t, set }: Stage & { t: Ticket; set: (ticket: Ticket) =>
               <Plus size={18} />
             </button>
             <button onClick={() => adjust(t.recipe, t.price, max)}>최대</button>
+          </div>
+          <div
+            role="status"
+            className={ui.supply}
+            data-supply={t.batch < predicted - 3 ? "short" : t.batch > predicted + 3 ? "extra" : "within"}
+          >
+            <div>
+              <b>매장 손님 몫</b>
+              <span>
+                {t.batch < predicted - 3
+                  ? "기다릴 손님이 많아요"
+                  : t.batch > predicted + 3
+                    ? "단체 주문도 살펴보세요"
+                    : "예상 방문 범위 안이에요"}
+              </span>
+            </div>
+            <div className={ui.stockBar} aria-hidden>
+              <i style={{ width: (100 * t.batch) / Math.max(max, predicted + 3) + "%" }} />
+              <span
+                style={{
+                  left: (100 * (predicted - 3)) / Math.max(max, predicted + 3) + "%",
+                  width: 600 / Math.max(max, predicted + 3) + "%",
+                }}
+              />
+            </div>
+            <small>준비 {t.batch}마리 · 점선은 예상 방문 범위</small>
           </div>
           <div className={ui.slip}>
             <p>
@@ -229,7 +278,8 @@ function Counter({ s, act }: Stage) {
         <b>
           매장 소스 주문 · {line.step + 1} / {list.length}
         </b>
-        {s.gear.includes(3) && "솔이 첫 주문 담당 · "}{line.combo}연속 성공
+        {s.gear.includes(3) && "솔이 첫 주문 담당 · "}
+        {line.combo}연속 성공
       </div>
       <strong>
         {hats[target.customer]} · {toppings[target.flavor]} 주세요
@@ -291,8 +341,8 @@ function Serve({ s, act }: Stage) {
           }
         />
         <p>
-          노란 테두리 안의 물건을 민트색 칸으로 끌어요. 흰 눈금이 초록 구간에 올 때 집으면 판매한 닭 한 마리당
-          팁 1,000원!
+          물건을 화살표가 가리키는 칸에 놓아요. 흰 눈금이 두 점 사이일 때 집으면 판매한 닭 한 마리당 팁
+          1,000원!
         </p>
         <small>
           스페이스로 집고 방향키로 옮긴 뒤 스페이스로 놓아요. Esc로 돌려놓을 수 있어요. 튀김 색이 짙거나 다른
@@ -331,7 +381,9 @@ function Serve({ s, act }: Stage) {
       </div>
       {guests(s).length >= 2 && (
         <button className={ui.order} data-action="counter" onClick={() => act({ kind: "counter" })}>
-          <b>매장 소스 주문 · {guests(s).length}명{s.gear.includes(3) && " · 솔이 첫 주문 담당"}</b>
+          <b>
+            매장 소스 주문 · {guests(s).length}명{s.gear.includes(3) && " · 솔이 첫 주문 담당"}
+          </b>
           <span>매장 우선 · 한 번 맞히면 2천원, 3연속부터 4천원씩 · 틀리면 −1천원</span>
         </button>
       )}
@@ -481,6 +533,7 @@ export default function Game(events: PlayEvents) {
   } = useSeason("dagyesan.chicken.v1", start, isState, advance, events, carry);
   const [draft, setDraft] = useState<Ticket | null>(null);
   const t = s.ticket ?? draft ?? suggest(s);
+  const setup = useRef<HTMLFieldSetElement>(null);
   const end = s.phase === "end";
   const done = s.phase === "receipt" || end;
   const served = sold(s);
@@ -523,8 +576,21 @@ export default function Game(events: PlayEvents) {
             {draft ? "선택한 메뉴로 시작" : "바로 튀기기"} · {recipes[t.recipe].name} {t.batch}마리{" "}
             <ArrowRight size={17} />
           </button>
-          <p>닭다리를 기름에 끌어 넣고 노릇할 때 상자로 옮겨요.</p>
-          <small>한 마리 {money(t.price)} · 아래에서 메뉴와 가격을 바꿀 수 있어요.</small>
+          <button
+            className={ui.customize}
+            type="button"
+            data-adjust
+            onClick={() => {
+              const field = setup.current;
+              field
+                ?.querySelector<HTMLButtonElement>('[aria-label="오늘의 메뉴"] button[aria-pressed="true"]')
+                ?.focus({ preventScroll: true });
+              field?.scrollIntoView({ block: "start", behavior: "instant" });
+            }}
+          >
+            <SlidersHorizontal size={15} aria-hidden />
+            메뉴·가격·수량 조절 · 한 마리 {money(t.price)}
+          </button>
         </div>
       )}
       {s.phase !== "sale" && (
@@ -548,7 +614,7 @@ export default function Game(events: PlayEvents) {
         </div>
       </div>
       <div className={ui.mission}>
-        <ClipboardCheck size={16} />
+        <ClipboardCheck size={16} aria-hidden />
         {end
           ? won
             ? "2호점 계약 성사!"
@@ -562,27 +628,55 @@ export default function Game(events: PlayEvents) {
               " 출시"
             : "10일 마감까지 " + money(target) + "을 모아 2호점 열기"}
       </div>
-      <fieldset className={ui.floor} disabled={!ready}>
-        <div className={ui.quest} data-stamps={awarded(s)} data-round={1 + (s.tours ?? 0)}>
-          <b>
-            {s.phase === "market" || s.phase === "sale"
-              ? "오늘의 별 · " + challenges[challenge(s)]
-              : s.log.at(-1)?.quest
-                ? (s.log.at(-1)?.stamp ? "★ 성공 · " : "☆ 미달 · ") + s.log.at(-1)?.quest
-                : "오늘은 쉬어 가요"}
-          </b>
-          {s.phase !== "sale" && (
-            <small>
-              {(s.tours ?? 0) + 1}회차 · {nights - s.log.length}일 남음 · 이번 판 ★ {stamps(s)}/{nights} ·
-              누적 {awarded(s)}개<br />
-              {(s.medals ?? 0) >= 5
-                ? "추가 솥으로 하루 +2마리 적용 중"
-                : awarded(s) >= 5
-                  ? "다음 판부터 추가 솥으로 하루 +2마리 해금!"
-                  : "누적 별 5개면 다음 판부터 추가 솥으로 하루 +2마리"}
-            </small>
-          )}
+      {!end && (
+        <progress
+          className={ui.expansion}
+          aria-label={level === 2 ? "2호점 개업 자금" : "다음 매장까지 누적 판매"}
+          max={level === 0 ? 24 : level === 1 ? 76 : target}
+          value={level === 2 ? Math.min(target, s.cash) : served}
+        />
+      )}
+      {s.phase === "market" && maxOrder(s, 0) >= 4 && (
+        <div className={ui.map}>
+          <h3>달밤 치킨 · 가게의 발자취</h3>
+          <ol>
+            {["시장 포장마차", "골목 치킨집", "역전 직영점", "2호점 계약"].map((name, i) => (
+              <li key={name} aria-current={level === i ? "step" : undefined} data-open={i <= level}>
+                <span>
+                  {i <= level ? <Store size={17} aria-hidden /> : <LockKeyhole size={15} aria-hidden />}
+                </span>
+                <div>
+                  <b>
+                    {name}
+                    {i === level ? " · 영업 중" : ""}
+                  </b>
+                  <small>
+                    {
+                      [
+                        "시장 후라이드",
+                        "누적 24마리 · 매콤 양념",
+                        "누적 76마리 · 마늘 바삭",
+                        "직영점 영업 후 열흘째 " + money(target),
+                      ][i]
+                    }
+                  </small>
+                </div>
+              </li>
+            ))}
+          </ol>
         </div>
+      )}
+      <fieldset ref={setup} className={ui.floor} disabled={!ready}>
+        <ShiftRoute
+          tasks={tasks}
+          current={s.phase === "market" ? 0 : s.phase === "sale" ? (!s.handoff ? 1 : 2) : 3}
+          round={(s.tours ?? 0) + 1}
+          earned={s.medals ?? 0}
+          days={nights}
+          log={s.log}
+          bonus="추가 솥으로 하루 +2마리"
+          mission={challenges[challenge(s)]}
+        />
         {s.phase === "market" ? (
           <Setup s={s} act={dispatch} t={t} set={setDraft} />
         ) : s.phase === "sale" ? (

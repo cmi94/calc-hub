@@ -2,6 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  Check,
+  ChevronRight,
+  Clock3,
+  FileText,
+  PaintBucket,
+  Printer,
+  PackageCheck,
+  Book,
+  Stamp,
+} from "lucide-react";
+import {
   career,
   jobs,
   keepsakes,
@@ -18,6 +29,8 @@ import {
   urgent,
   designs,
   pressJob,
+  gridDistance,
+  deliveryForecast,
 } from "./engine";
 import PhaserStage from "../PhaserStage";
 import { officeScene } from "./floor";
@@ -27,6 +40,7 @@ import css from "./career.module.css";
 
 const talents = ["개발마다 실력 +1", "협업마다 신뢰 +1", "휴식마다 체력 +2"];
 const labels = ["개발", "협업", "휴식", "특별"];
+const tools = [FileText, Printer, PackageCheck, FileText, PaintBucket, PaintBucket, Book, Stamp];
 const cash = (n: number) => n.toLocaleString("ko-KR") + "만 원";
 const change = (field: string, n: number) => (n ? field + (n > 0 ? " +" : " ") + n : "");
 
@@ -87,8 +101,10 @@ export default function Game(events: GameEvents) {
   const desk = useRef<HTMLDivElement>(null);
   const decisions = useRef<HTMLDivElement>(null);
   const ticket = order(s);
+  const forecast = deliveryForecast(s);
   const jobCard = pressJob(s);
   const delivered = ticket.target < 0;
+  const distance = (id: number) => gridDistance(s.work.cell, ticket.stations[id]);
   const assist =
     ticket.target === 0 && ticket.stations.length >= 4 ? 3 : ticket.target === 1 && s.rank >= 3 ? 6 : -1;
   useEffect(() => {
@@ -105,7 +121,7 @@ export default function Game(events: GameEvents) {
         <b>
           모눈문구 <span>12년 안에 사장 되기</span>
         </b>
-        <span>{done ? "최종 평가" : s.year + 1 + "년 차 · " + (years - s.year) + "번의 결정 남음"}</span>
+        <span>{done ? "최종 평가" : s.year + 1 + "년 차 · " + job.title}</span>
       </div>
       {book.imported !== undefined && book.choices.length === book.imported && (
         <p role="status" className={css.note}>
@@ -127,23 +143,41 @@ export default function Game(events: GameEvents) {
               data-step={s.work.step}
             >
               <b>
-                {ticket.title} · {delivered ? "납품 완료" : stationNames[ticket.target] + " 칸으로 이동"}
+                {ticket.title} ·{" "}
+                {delivered
+                  ? "납품 완료"
+                  : stationNames[ticket.target] + "까지 " + distance(ticket.target) + "칸"}
               </b>
-              <div>
-                {ticket.recipe.map((id, i) => (
-                  <span data-current={i === s.work.step} key={id}>
-                    {i < s.work.step ? "✓ " : ""}
-                    {stationNames[id]}
-                  </span>
-                ))}
-              </div>
-              <p>
+              <ol className={css.workflow} aria-label="주문서 작업 순서">
+                {ticket.recipe.map((id, i) => {
+                  const checked = i < s.work.step;
+                  const Icon = checked ? Check : tools[id];
+                  return (
+                    <li
+                      key={id}
+                      data-complete={checked}
+                      aria-current={i === s.work.step ? "step" : undefined}
+                    >
+                      {i > 0 && <ChevronRight className={css.arrow} size={12} aria-hidden />}
+                      <Icon size={15} strokeWidth={2.5} aria-hidden />
+                      <span>
+                        {stationNames[id]}
+                        {checked && <span className="sr-only"> 완료</span>}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+              <p role="status" data-error={!delivered && !!s.work.errors && s.work.note.includes("먼저")}>
                 {delivered
                   ? (perfect(s) ? "우수 납품 ★ +6점" : "기본 납품") +
                     (urgent(s).success ? " · 추가 주문 성공 +4점" : " · 추가 주문 미달") +
                     " · 수당 합계 " +
                     cash(fee(s))
-                  : s.work.note || "파란 옷이 나예요. 노란 칸부터 눌러요."}
+                  : s.work.note ||
+                    (s.year
+                      ? "한 번에 노란 작업대까지 갈 수 있어요."
+                      : "파란 옷이 나예요. 노란 작업대를 눌러요.")}
               </p>
             </div>
           ) : null}
@@ -186,22 +220,36 @@ export default function Game(events: GameEvents) {
                 </button>
               ) : (
                 <>
-                  <b>
-                    {perfect(s) ? "★ 목표" : "☆ 기본 납품"} {s.work.steps}/{ticket.limit}칸 ·{" "}
-                    {perfect(s)
-                      ? "성공 시 " + 120 * (s.rank + 1) + "만"
-                      : (s.work.errors ? "순서 실수" : "거리 초과") + " · " + 40 * (s.rank + 1) + "만"}
-                  </b>
+                  <div className={css.budget}>
+                    <b>
+                      {forecast.canStar
+                        ? "★ " + forecast.left + "칸 안에 납품하면 " + 120 * (s.rank + 1) + "만"
+                        : "☆ " +
+                          (s.work.errors ? "순서 실수" : forecast.left < 0 ? "거리 초과" : "거리 부족") +
+                          " · 기본 " +
+                          40 * (s.rank + 1) +
+                          "만"}
+                    </b>
+                    <span>
+                      {forecast.canStar
+                        ? "최단 " + forecast.needed + "칸"
+                        : "이동 " + s.work.steps + "/" + ticket.limit + "칸"}
+                    </span>
+                  </div>
                   <p>
                     {assist === 3
-                      ? "초록 칸 진에게 가도 돼요. 종이 조달 +30만"
+                      ? "진까지 " + distance(3) + "칸 · 대신 종이를 챙겨요 +30만"
                       : assist === 6
-                        ? "초록 칸으로 직행하면 봉 기사가 인쇄와 제본을 한 번에!"
-                        : "가로·세로 한 칸씩 계산해요. 누르기, 끌기, 방향키로 이동해요."}
+                        ? "제본까지 " + distance(6) + "칸 · 봉 기사가 인쇄도 해 줘요!"
+                        : s.year === 0 && "가로와 세로 거리 합산 · 누르기, 끌기, 방향키"}
                   </p>
                   <p>
                     추가 주문 · {urgent(s).label} ·{" "}
-                    {s.work.errors ? "순서 실수로 놓쳤어요" : "무실수 시 +80만"}
+                    {forecast.bonusPossible
+                      ? "달성 시 +80만"
+                      : s.work.errors
+                        ? "순서 실수로 놓쳤어요"
+                        : "조건 미달"}
                   </p>
                 </>
               )}
@@ -228,9 +276,14 @@ export default function Game(events: GameEvents) {
           )}
           <p className={css.goal}>
             {next
-              ? next.title + " 승진 · 실력 " + next.skill + "과 신뢰 " + next.trust + " 필요"
+              ? next.title + " 승진 · 실력 " + next.skill + " · 신뢰 " + next.trust + " 필요"
               : "최종 직급 달성 · 모눈문구 대표이사"}
           </p>
+          {next && !done && (
+            <span className={css.years}>
+              <Clock3 size={14} aria-hidden /> 앞으로 {years - s.year}번 결정
+            </span>
+          )}
           {next && (
             <p className={css.next}>
               {s.finishes && s.rank === 0 ? "진에게 종이 조달 가능" : routes[s.rank]} · {destination.name}에서{" "}

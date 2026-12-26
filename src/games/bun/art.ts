@@ -440,7 +440,12 @@ export function paintGuest(
   p(red[1], 10 - k, 17, 2, 3);
   c.restore();
 }
-export function pastry(el: HTMLCanvasElement, stage: "empty" | "cooking" | "ready" | "burn") {
+export function pastry(
+  el: HTMLCanvasElement,
+  stage: "empty" | "cooking" | "ready" | "burn",
+  menu = 0,
+  grams = 0,
+) {
   const c = el.getContext("2d")!;
   c.clearRect(0, 0, 58, 34);
   const [dark, rim, side, base, sun, spark] = {
@@ -559,6 +564,36 @@ export function pastry(el: HTMLCanvasElement, stage: "empty" | "cooking" | "read
   box(50, 11, 3, 2, base);
   box(48, 20, 3, 2, base);
   box(50, 22, 3, 2, rim);
+  if (stage === "cooking") {
+    // The open mould shows a spoonful before the player turns the fish.
+    const [edge, filling, glint] = [
+      ["#5c1b37", "#a43a50", "#f59383"],
+      ["#b87428", "#ffca41", "#fffad3"],
+      ["#68335e", "#c778ab", "#fada7f"],
+      ["#bc5b16", "#ff922e", "#fff696"],
+      ["#94351d", "#f4562e", "#ffda70"],
+    ][menu];
+    const radius = grams === 20 ? 13 : grams === 15 ? 10 : 7;
+    box(18, 10, 22, 14, base);
+    box(21, 8, 15, 18, base);
+    if (grams) {
+      box(29 - radius, 13, radius * 2, 8, edge);
+      box(32 - radius, 11, radius * 2 - 6, 12, edge);
+      box(30 - radius, 14, radius * 2 - 2, 6, filling);
+      box(33 - radius, 12, radius * 2 - 8, 9, filling);
+      for (let i = 0; i < grams / 5; i++) {
+        box(32 - radius + i * 5, 14 + (i % 2) * 3, 3, 2, glint);
+        box(33 - radius + i * 5, 16 + (i % 2) * 3, 2, 1, menu === 4 ? "#507a3a" : edge);
+      }
+    } else {
+      box(20, 13, 17, 8, side);
+      box(22, 11, 13, 12, side);
+      box(22, 14, 13, 6, sun);
+      box(24, 13, 9, 8, sun);
+      box(27, 13, 3, 8, rim);
+      box(24, 16, 9, 2, rim);
+    }
+  }
   if (stage === "burn") {
     box(10, 13, 2, 2, dark);
     box(14, 13, 2, 2, dark);

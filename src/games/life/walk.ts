@@ -11,6 +11,24 @@ export type StepReport = {
   y: number;
 };
 export const doorLetters = ["A", "B", "C", "D", "E"];
+// Short signboard names stay attached to the same choices even when the doors rotate.
+export function signboards(step: number, owned: boolean) {
+  return [
+    ["목포", "대전", "서울"],
+    ["라디오", "지도", "글러브"],
+    ["알바", "친구", "보물"],
+    ["일감", "산책", "기술"],
+    ["수리", "그림", "축제"],
+    ["작업", "조사", "계약"],
+    ["본업", "귀향", "개업"],
+    ["경험", "답사", "행사"],
+    ["기록", "모임", owned ? "확장" : "개업"],
+    ["강좌", "휴식", "멘토"],
+    ["여행", "가게", "수업"],
+    ["편지", "첫차", "작품", "잔치", "열쇠"],
+    ["일", "인연", "풍경"],
+  ][step];
+}
 export function walkPlan(
   step: number,
   seed: number,

@@ -4,6 +4,16 @@ import { useEffect, useRef, useState } from "react";
 
 export type StoryEvents = { onStart: () => void; onFinish: (score: number) => void };
 
+// Keep the scene text visible if it fits. On short screens prioritize the chosen action.
+export function revealChoice(panel: HTMLElement | null) {
+  const choice = panel?.querySelector<HTMLButtonElement>("[data-choice]:enabled");
+  if (!panel || !choice) return;
+  choice.focus({ preventScroll: true });
+  const context = choice.getBoundingClientRect().bottom - panel.getBoundingClientRect().top;
+  if (context + 86 <= window.innerHeight) panel.scrollIntoView({ block: "start" });
+  else choice.scrollIntoView({ block: "center" });
+}
+
 // The two story games keep only a decision log, seed and unlocked endings.
 // Hydrating after mount keeps the static export deterministic.
 export function useStory<T extends { history: number[] }>(

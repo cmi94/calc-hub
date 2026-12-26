@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Armchair, Flower2, Leaf, Snowflake, Sun, Wrench } from "lucide-react";
 import PhaserStage from "../PhaserStage";
 import { roomScene } from "./room";
 import { useJourney, type GameEvents } from "../career/useJourney";
@@ -30,6 +31,7 @@ import css from "./home.module.css";
 
 const signed = (n: number) => (n > 0 ? "+" : "") + money(n);
 const shortage = (n: number) => money(n) + " 부족";
+const seasons = [Flower2, Sun, Leaf, Snowflake];
 
 export default function Game(events: GameEvents) {
   const { state: s, book, ready, temporary, choose, restart, done } = useJourney(home, events);
@@ -57,7 +59,12 @@ export default function Game(events: GameEvents) {
   const quest =
     board.leak >= 0
       ? "누수 · 파란 칸 수리"
-      : furniture[board.wish] + " · " + board.clue + (board.clue.endsWith("든") ? " 놓기" : "에 놓기");
+      : furniture[board.wish] + " → " + board.clue.replace("문 가까이 ", "");
+  function returnToRoom() {
+    const canvas = screen.current?.querySelector("canvas");
+    canvas?.scrollIntoView({ block: "center" });
+    canvas?.focus({ preventScroll: true });
+  }
   function replay(same: boolean) {
     displayGarden(false);
     select(0);
@@ -96,7 +103,16 @@ export default function Game(events: GameEvents) {
     <section ref={screen} data-game="home" className={css.root} aria-label="달맞이동 내 집 마련">
       <div className={css.header}>
         <h3>{place}</h3>
-        <b>{done ? "결산" : season(s.q) + " · " + (quarters - s.q) + "계절 남음"}</b>
+        <div className={css.almanac}>
+          <b>{done ? "결산" : season(s.q)}</b>
+          {!done && (
+            <div aria-label={quarters - s.q + "계절 남음"} role="img">
+              {seasons.map((Icon, index) => (
+                <Icon key={index} size={18} aria-hidden data-current={index === s.q % 4} />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
       {book.imported !== undefined && book.choices.length === book.imported && (
         <p role="status" className={css.note}>
@@ -127,12 +143,12 @@ export default function Game(events: GameEvents) {
                         ? "공구 → 수리 칸"
                         : "공구를 수리 칸으로 끌고 가구를 놓아요."
                       : s.q
-                        ? "부탁한 가구를 ✦에 놓으면 별과 90만!"
-                        : "물건을 끌거나 물건과 빈칸을 차례로 눌러요. 부탁한 가구를 ✦에 놓으면 별과 90만!"}
+                        ? "✦끼리 맞추면 별과 90만"
+                        : "✦ 가구 → ✦ 칸 · 끌거나 차례로 눌러요 +90만"}
                 </p>
                 {!s.placed && board.leak < 0 && (
                   <p>
-                    +40만 ·{" "}
+                    추가 +40만 ·{" "}
                     {board.combo === 0
                       ? "맨 왼쪽 또는 오른쪽 칸"
                       : board.combo === 1
@@ -146,7 +162,13 @@ export default function Game(events: GameEvents) {
               id="home"
               width={480}
               height={520}
-              label={quest + " · 숫자 1~3으로 물건을 고르고 방향키로 이동한 뒤 Enter로 놓으세요."}
+              label={
+                showGarden && project
+                  ? project.name + " · 수로를 눌러 돌리거나 숫자 1~9로 물길을 이어요."
+                  : s.placed || done
+                    ? "내 방 · 배치 완료"
+                    : quest + " · 숫자 1~3으로 물건을 고르고 방향키로 이동한 뒤 Enter로 놓으세요."
+              }
               create={(scene) => roomScene(scene, () => live.current)}
             />
             {!done && (
@@ -163,7 +185,7 @@ export default function Game(events: GameEvents) {
                       data-garden
                       onClick={() => {
                         displayGarden(!showGarden);
-                        screen.current?.querySelector("canvas")?.scrollIntoView({ block: "center" });
+                        returnToRoom();
                       }}
                     >
                       {showGarden
@@ -182,7 +204,7 @@ export default function Game(events: GameEvents) {
                     배치 끝 · 활동 하나로 이번 계절 마치기 ↓
                   </button>
                 ) : (
-                  <span>다른 종류와 맞닿는 면마다 +20만 · 1~3 선택, 방향키, Enter</span>
+                  <span>다른 가구와 맞닿을 때마다 +20만 · 1~3 선택, 방향키, Enter</span>
                 )}
               </div>
             )}
@@ -362,7 +384,12 @@ export default function Game(events: GameEvents) {
               </div>
               <h4>이번 분기엔 뭘 할까?</h4>
               <p className={css.hint}>생활비와 주거비를 뺀 후의 현금 변화와 활동 후 여유예요.</p>
-              {!s.placed && <p className={css.block}>먼저 방에 물건을 놓아야 이번 계절을 보낼 수 있어요.</p>}
+              {!s.placed && (
+                <button type="button" className={css.block} onClick={returnToRoom}>
+                  {board.leak >= 0 ? <Wrench size={18} aria-hidden /> : <Armchair size={18} aria-hidden />}
+                  {board.leak >= 0 ? "방으로 돌아가 수리하기 ↑" : "가구를 놓고 활동 고르기 ↑"}
+                </button>
+              )}
               <div className={css.actions} ref={activities}>
                 {decisions(s).map((a) => (
                   <button

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { watchGuide } from "./guide";
 import type Phaser from "phaser";
 
 export type StageProps = {
@@ -36,6 +37,7 @@ export default function PhaserStage({ id, width, height, label, create }: StageP
     let disposed = false;
     let game: Phaser.Game | undefined;
     let observer: ResizeObserver | undefined;
+    let stopGuide: (() => void) | undefined;
     setState("loading");
     const problem = (err: unknown) => {
       if (!disposed) {
@@ -54,6 +56,7 @@ export default function PhaserStage({ id, width, height, label, create }: StageP
             if (disposed) return;
             try {
               this.runFrame = build.current(this, P);
+              stopGuide = watchGuide(this.game);
               setState("ready");
             } catch (err) {
               problem(err);
@@ -97,6 +100,7 @@ export default function PhaserStage({ id, width, height, label, create }: StageP
     return () => {
       disposed = true;
       observer?.disconnect();
+      stopGuide?.();
       canvas.removeEventListener("pointerdown", focus, true);
       game?.destroy(true);
       canvas.remove();

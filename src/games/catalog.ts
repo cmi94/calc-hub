@@ -66,3 +66,5 @@ export const games = [
 export type Entry = (typeof games)[number];
 export type Slug = Entry["slug"];
 export type PlayEvents = { onStart: () => void; onFinish: (score: number) => void };
+
+export const recentKey = "dgy:recent-game:v1";

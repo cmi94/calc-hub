@@ -29,6 +29,7 @@ export function roomScene(
     flash = -3000;
   let message = "",
     until = 0;
+  let forecasts: ReturnType<typeof positionCost>[] = [];
   function hint(t: string) {
     message = t;
     until = now + 1300;
@@ -39,6 +40,7 @@ export function roomScene(
     const plan = blueprint(s);
     if (plan.tray[i] === undefined) return;
     selected = plan.tray[i];
+    forecasts = plan.leak < 0 ? s.room.map((_, cell) => positionCost(s, selected, cell)) : [];
     hover = plan.leak >= 0 ? plan.leak : plan.goal[0];
   }
   function drop(cell: number) {
@@ -125,7 +127,9 @@ export function roomScene(
     if (selected < 0) select(0);
     const moved =
       hover + ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 } as Record<string, number>)[e.key];
-    if (moved >= 0 && moved < 16) hover = moved;
+    const wrapsRow =
+      (e.key === "ArrowLeft" || e.key === "ArrowRight") && Math.floor(moved / 4) !== Math.floor(hover / 4);
+    if (moved >= 0 && moved < 16 && !wrapsRow) hover = moved;
   });
   function drawPiece(item: number, x: number, y: number, size = 1) {
     c.save();
@@ -251,6 +255,8 @@ export function roomScene(
       dot(cat + 6 * d, 47, 2, ink);
     }
     box(cat - 6, 51, 12, 6, "#fff5de", 3);
+    // Distinguish the requested article from the optional location bonus.
+    const preview = !s.placed && selected >= 0 && plan.leak < 0;
     for (let i = 0; i < 16; i++) {
       const x = xOf(i),
         y = yOf(i),
@@ -282,7 +288,9 @@ export function roomScene(
           s.room[i],
           x,
           y + 4,
-          last === i && now - flash < 320 ? 1 + Math.sin(((now - flash) * Math.PI) / 320) * 0.12 : 1,
+          !reduced && last === i && now - flash < 320
+            ? 1 + Math.sin(((now - flash) * Math.PI) / 320) * 0.12
+            : 1,
         );
       else if (!s.placed && plan.leak === i) {
         box(x - 53, y - 37, 106, 74, "#97c9d8", 10, 3, "#2b5478");
@@ -292,7 +300,12 @@ export function roomScene(
         line(x - 5, y - 27, x - 5, y - 17, "#b2c8d6", 8);
         dot(x - 5, y - 10 + ((phase * 15) % 20), 5, "#1d6eb4");
         text("수리", x, y + 21, "#143e57", 21);
-      } else if (!s.placed && plan.leak < 0 && plan.goal.includes(i)) {
+      } else if (
+        !s.placed &&
+        plan.leak < 0 &&
+        plan.goal.includes(i) &&
+        (selected < 0 || selected === plan.wish)
+      ) {
         c.save();
         c.setLineDash([9, 6]);
         box(x - 53, y - 36, 106, 72, "#fbffe674", 10, 3, "#427963");
@@ -303,6 +316,10 @@ export function roomScene(
         const valid = s.room[i] < 0 && (plan.leak < 0 || plan.leak === i);
         box(x - 55, y - 38, 110, 76, valid ? "#ccffec99" : "#ffd5c898", 9, 4, valid ? "#20594e" : "#b03e26");
         if (!drag) drawPiece(selected, x, y + 2, 0.9);
+      }
+      if (preview && s.room[i] < 0 && forecasts[i]?.pair) {
+        box(x + 6, y - 39, 49, 24, "#743616", 6);
+        text("+40", x + 30, y - 26, "#fff6bf", 17);
       }
     }
     box(0, 416, 480, 104, "#174747");
@@ -322,16 +339,29 @@ export function roomScene(
         box(x - w / 2 + 5, 423, w - 10, 90, id === selected ? "#ffe38f" : "#fff6db", 11, 2, ink);
         drawPiece(id, x, 458, 0.9);
         text(i + 1 + " " + furniture[id], x, 498, ink, 20);
+        if (id === plan.wish && plan.leak < 0) {
+          const badge = x - w / 2 + 26;
+          dot(badge, 444, 16, "#215b4b");
+          text("✦", badge, 444, "#fffabd", 21);
+        }
       });
     }
     if (!reduced && last !== -1) spark(xOf(last), yOf(last), (time - flash) / 450);
     if (drag && selected >= 0) {
       drawPiece(selected, Math.min(432, Math.max(48, dx)), dy - 44);
-      if (hover >= 0 && s.room[hover] < 0 && plan.leak < 0) {
-        const bonus = positionCost(s, selected, hover).tip;
-        box(146, 8, 188, 47, ink, 11);
-        text("사례금 +" + bonus + "만", 240, 32, "#ffdd96", 22);
-      }
+    }
+    if (preview && hover >= 0 && s.room[hover] < 0 && forecasts[hover]) {
+      const { match, neighbors, tip } = forecasts[hover];
+      box(37, 8, 406, 47, ink, 11);
+      text(
+        [match ? "✦ 맞춤 배치" : "자유 배치", "인접 " + neighbors + "면", "예상 +" + tip + "만"].join(
+          "  ·  ",
+        ),
+        240,
+        32,
+        "#ffdd96",
+        20,
+      );
     }
     if (message && time < until) {
       box(32, 9, 416, 47, ink, 9);

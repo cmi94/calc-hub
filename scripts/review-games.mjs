@@ -32,6 +32,12 @@ const evidence = [
   "steam-100.md",
   "board-100.md",
   "board-tags.json",
+  "ui.md",
+  "ui-qa.md",
+  "ui-steam.md",
+  "ui-board.md",
+  "ui-shop-check.md",
+  "ui-story-check.md",
   "qa.md",
   "playtime.md",
   "playtime.json",
@@ -85,14 +91,63 @@ function checkBenchmarks() {
     });
     assert.equal(ids.length, 100, filename + " 사례 수 확인");
     assert.equal(new Set(ids).size, 100, filename + " 중복 작품");
+    const ui = "ui-" + filename.replace("-100", "");
+    const uiIds = readFileSync(root + "/" + ui, "utf8")
+      .split(/\r?\n/)
+      .filter((r) => /^\| \d+ \|/.test(r))
+      .map((r) => {
+        const cells = r
+          .split("|")
+          .slice(1, -1)
+          .map((cell) => cell.trim());
+        assert.ok(cells.length >= 7 && cells.every(Boolean), ui + " 근거 또는 적용 제안 누락");
+        return r.match(pattern)?.[1];
+      });
+    assert.deepEqual(uiIds, ids, ui + " 원본 작품 목록과 순서 확인");
   }
   assert.equal(Object.keys(tags).length, 100, "보드게임 태그 수 확인");
 }
 checkBenchmarks();
 checkPlaytime();
+function checkUiReview() {
+  for (const [name, games, count] of [
+    ["ui-shop-check", 3, 10],
+    ["ui-story-check", 4, 10],
+    ["bun-stock-check", 1, 20],
+  ]) {
+    const rows = readFileSync(root + "/" + name + ".md", "utf8")
+      .split(/\r?\n/)
+      .filter((line) => /^\| \d+ /.test(line));
+    assert.equal(rows.length, games * count, name + " 검수 회차 누락");
+    rows.forEach((line, index) => {
+      assert.equal(Number(line.match(/^\| (\d+) /)?.[1]), (index % count) + 1, name + " 검수 번호");
+      if (name === "bun-stock-check")
+        assert.match(
+          line,
+          /\| (?:수정 후 )?통과 \/ (?:수정 후 )?통과 \|$/,
+          "조작·문구 검수 보류 " + (index + 1),
+        );
+    });
+  }
+  const runs = JSON.parse(readFileSync(root + "/bun-playtime.json", "utf8"));
+  for (const [key, speed] of [
+    ["standard", 1],
+    ["brisk", 1.8],
+  ]) {
+    const { result, laps, days } = runs[key];
+    assert.equal(result.ending, "겨울 이야기 완성");
+    assert.equal(result.speed, speed);
+    assert.ok(
+      laps.length >= 4 && days.length >= 4 && days.every((row, i) => row.day === i + 1 && row.fills > 0),
+    );
+    assert.ok(Math.abs(laps.reduce((sum, lap) => sum + lap.seconds, 0) - result.seconds) < 0.06);
+  }
+}
+checkUiReview();
 const common = [
   "src/app/games",
   "scripts/qa-arcade.mjs",
+  "scripts/qa-library.mjs",
   "scripts/pace.mjs",
   ...readdirSync("src/games")
     .filter((s) => !names.includes(s))
@@ -112,7 +167,14 @@ for (const [group, games] of Object.entries(groups)) {
       ...evidence,
       root + "/" + group + ".md",
       root + "/" + group + "-text.md",
-      ...(group === "bun" ? [root + "/bun-sources.md"] : []),
+      ...(group === "bun"
+        ? [
+            root + "/bun-sources.md",
+            root + "/bun-market.md",
+            root + "/bun-stock-check.md",
+            root + "/bun-playtime.json",
+          ]
+        : []),
     ]),
   };
 }
@@ -129,9 +191,10 @@ if (process.argv.includes("--show")) {
     );
     for (const key of pair) {
       const item = review.results[key];
+      const rounds = key === "bun" ? 20 : 10;
       assert.ok(
-        item?.playPassed === 10 &&
-          item.textPassed === 10 &&
+        item?.playPassed >= rounds &&
+          item.textPassed >= rounds &&
           item.references >= 10 &&
           item.independent &&
           item.openIssues === 0,

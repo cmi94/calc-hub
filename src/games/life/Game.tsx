@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { useStory, type StoryEvents } from "../love/useStory";
+import { useRef, useState } from "react";
+import { Check, Mail, LockKeyhole, ChevronDown } from "lucide-react";
+import { useStory, revealChoice, type StoryEvents } from "../love/useStory";
 import {
   ages,
   chooseLife,
@@ -66,6 +67,8 @@ export default function Game(events: StoryEvents) {
   const [trip, report] = useState(walker);
   const letters = (save.mail ?? []).filter((v) => v % 2 === 1).length;
   const album = chapters(save.mail ?? []);
+  const chapter = step < 3 ? 0 : step < 8 ? 1 : 2;
+  const page = useRef<HTMLDivElement>(null);
   const [platform, setPlatform] = useState(0);
   const signal = junctionAt(step) && platform === 0;
   const deliveries = save.sidings?.filter((x) => x === 2).length ?? 0;
@@ -79,10 +82,7 @@ export default function Game(events: StoryEvents) {
   );
   if (platform === 1) plan.rails = false;
   const mission = 3 + (Math.max(0, save.runs - Number(!!end)) % 3);
-  const hint =
-    trip.gate >= 0 && station.actions[trip.gate]?.locked
-      ? "이 문은 잠겨 있어요. 아래에 적힌 조건을 확인하고 다른 문을 찾아요."
-      : streetHint(plan, trip);
+  const selected = station.actions[trip.gate];
   const letterGoal = letters + Number(trip.letter) >= mission;
   const again = (alternate: boolean) => {
     setConfirm(false);
@@ -108,10 +108,11 @@ export default function Game(events: StoryEvents) {
               <div className={s.task}>
                 <span>
                   {ages[step]}세 · {station.place}
+                  {signal && " · 환승"}
                 </span>
                 <span>
-                  {letterGoal ? "답장 도착" : "편지 " + (letters + Number(trip.letter)) + "/" + mission} ·
-                  남은 역 {ages.length - step}
+                  <Mail size={15} aria-hidden />
+                  {letterGoal ? "답장 도착" : "편지 " + (letters + Number(trip.letter)) + "/" + mission}
                 </span>
               </div>
               {ready &&
@@ -159,8 +160,30 @@ export default function Game(events: StoryEvents) {
                     강변은 지름길{step >= 8 ? "과 신호 우선권" : ""} · 장터는 {freight[junctionNumber(step)]}{" "}
                     배달 후 {quiet ? "여윳돈을 받아요." : "여윳돈 +2."}
                   </span>
+                ) : selected ? (
+                  selected.locked ? (
+                    <span className={s.barrier}>
+                      <LockKeyhole size={16} aria-hidden />
+                      {doorLetters[trip.gate]} · {selected.name} 잠김 ·{" "}
+                      {quiet ? storyHint(selected.locked) : selected.locked}
+                    </span>
+                  ) : (
+                    <button
+                      data-arrival
+                      className={s.arrival}
+                      type="button"
+                      onClick={() => revealChoice(page.current)}
+                    >
+                      <span>
+                        {doorLetters[trip.gate]} · {selected.name}
+                      </span>
+                      <span>
+                        자세히 <ChevronDown size={15} aria-hidden />
+                      </span>
+                    </button>
+                  )
                 ) : (
-                  hint
+                  streetHint(plan, trip)
                 )}
                 {!!platform && (
                   <b>{platform === 1 ? "급행 · 지름길 개방" : "화물 · 역을 떠날 때 배달비 지급"}</b>
@@ -173,7 +196,12 @@ export default function Game(events: StoryEvents) {
 
           <div className={s.route} aria-label="지나온 나이">
             {ages.map((age, i) => (
-              <span key={age} data-state={i < step ? "past" : i === step ? "now" : "later"}>
+              <span
+                key={age}
+                aria-current={i === step ? "step" : undefined}
+                data-junction={junctionAt(i)}
+                data-state={i < step ? "past" : i === step ? "now" : "later"}
+              >
                 {(i === step || i === 0 || i === 12) && <small>{age}세</small>}
               </span>
             ))}
@@ -225,7 +253,7 @@ export default function Game(events: StoryEvents) {
             </div>
           )}
         </div>
-        <div className={s.page} aria-live="polite">
+        <div ref={page} className={s.page} aria-live="polite">
           {end ? (
             <div data-ending={end.id} className={s.ending}>
               <small>
@@ -283,10 +311,27 @@ export default function Game(events: StoryEvents) {
               </h3>
               <p key={step}>{station.event}</p>
               <div className={s.goal}>{quiet ? storyGoals[step] : station.goal}</div>
+              <div className={s.postmarks} aria-label="시절별 편지">
+                {["학창 시절", "일하던 시절", "느린 여행길"].map((name, i) => {
+                  const marked = album[i] || (i === chapter && trip.letter);
+                  return (
+                    <span key={name} data-marked={marked} aria-current={i === chapter ? "step" : undefined}>
+                      {marked ? (
+                        <Check size={14} aria-label="수집" />
+                      ) : (
+                        <Mail size={14} aria-label="미수집" />
+                      )}
+                      {name}
+                    </span>
+                  );
+                })}
+              </div>
               <p className={s.routeHelp}>
-                {!album[step < 3 ? 0 : step < 8 ? 1 : 2]
-                  ? "이 시절의 첫 편지를 찾아요. 세 시절 모두 모으면 특별한 종착역 장면이 열려요."
-                  : "문 앞에 서면 아래에서 그 문자의 행동을 고를 수 있어요."}
+                {album.some((v, i) => !v && i < chapter)
+                  ? "지난 시절의 소인은 다음 여행에 다시 모을 수 있어요."
+                  : !album[chapter] && !trip.letter
+                    ? "세 시절의 분홍 편지를 모으면 특별한 종착역 장면이 열려요."
+                    : "원하는 문으로 가서 아래에서 같은 글자를 눌러요."}
               </p>
               <div className={s.choices}>
                 {station.actions.map((a, i) => (
@@ -327,9 +372,9 @@ export default function Game(events: StoryEvents) {
           내 차표첩 · 결말 {save.album.length}/{destinations.length} · {save.runs}회 완주
         </summary>
         <p>
-          방향키 또는 길을 눌러 걸어요. 80세까지 걸으며 편지 {mission}장을 모으면 답장이 옵니다. 23세에는
-          소포를 줍고, 38세부터는 깃발 옆 친구에게 전해요. 52세부터는 기차가 지나갈 때까지 기다려요. 한 번
-          완주하면 다음 여행에 지름길이 열립니다.
+          방향키 또는 길을 눌러 걸어요. 네모난 역에서는 열차를 갈아타요. 80세까지 걸으며 편지 {mission}장을
+          모으면 답장이 옵니다. 23세에는 소포를 줍고, 38세부터는 깃발 옆 친구에게 전해요. 52세부터는 기차가
+          지나갈 때까지 기다려요. 한 번 완주하면 다음 여행에 지름길이 열립니다.
         </p>
         <p>
           소인 모으기 ·{" "}

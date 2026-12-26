@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { games } from "@/games/catalog";
+import GuideButton from "@/games/GuideButton";
+import { ChevronLeft } from "lucide-react";
 import Player from "@/games/Player";
 import css from "@/games/arcade.module.css";
 
@@ -27,9 +29,12 @@ export default async function GamePage(props: Props) {
   return (
     <main className={css.page}>
       <div className={css.crumb}>
-        <Link href="/games">← 게임</Link>
+        <Link href="/games">
+          <ChevronLeft size={17} aria-hidden />
+          게임장
+        </Link>
         <h1>{g.title}</h1>
-        <span>{g.genre}</span>
+        <GuideButton game={g} />
       </div>
       <Player slug={g.slug} />
       <div className={css.return}>

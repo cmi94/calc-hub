@@ -25,13 +25,38 @@
   transition: transform 0.18s;
 }
 .feature {
-  background: #202042 url("/games-art/bun.png") center right/auto 100% no-repeat;
+  display: grid;
+  grid-template-columns: 45% 55%;
+  background: #202042;
   color: #fff5db;
+}
+.featureArt {
+  grid-area: 1 / 2;
+  position: relative;
+}
+.featureArt img,
+.poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   image-rendering: pixelated;
 }
-.feature > div {
-  background: linear-gradient(90deg, #202042 12%, #202042ee 34%, transparent 73%);
-  padding: clamp(24px, 5vw, 54px);
+.featureArt img {
+  position: absolute;
+  inset: 0;
+}
+.featureArt::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #202042, transparent 24%);
+}
+.featureText {
+  grid-area: 1 / 1;
+  padding: clamp(20px, 4vw, 46px) 12px clamp(24px, 4vw, 46px) clamp(20px, 4vw, 46px);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .feature small {
   font-size: 14px;
@@ -41,13 +66,15 @@
 .feature h2 {
   font-weight: 1000;
   line-height: 1.2;
-  font-size: clamp(34px, 5vw, 57px);
+  font-size: clamp(26px, 3.6vw, 46px);
+  text-wrap: balance;
+  word-break: keep-all;
   margin: 4px 0 10px;
   letter-spacing: -0.06em;
 }
 .feature p {
   line-height: 1.55;
-  max-width: min(360px, 54%);
+  max-width: 360px;
   font-size: 16px;
   color: #e3dff6;
 }
@@ -62,7 +89,7 @@
 }
 .list {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(258px, 1fr));
   gap: 18px;
   margin-top: 20px;
 }
@@ -73,16 +100,18 @@
 }
 .poster {
   aspect-ratio: 2.04;
-  background-position: center;
-  background-size: cover;
-  image-rendering: pixelated;
-  padding: 12px;
-  display: flex;
-  align-items: flex-end;
+  overflow: hidden;
 }
-.poster span {
+.metadata {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 12px;
+}
+.metadata > span:first-child {
   display: inline-block;
-  background: #211d38df;
+  background: #312c4c;
   color: white;
   padding: 3px 9px;
   border-radius: 6px;
@@ -91,6 +120,8 @@
 }
 .desc {
   padding: 16px 18px 20px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .desc h2 {
   font-size: 19px;
@@ -116,7 +147,7 @@
   font-size: 14px;
 }
 .crumb {
-  padding: 14px 0;
+  padding: 6px 0;
   justify-content: space-between;
 }
 .crumb h1 {
@@ -125,7 +156,6 @@
   letter-spacing: -0.035em;
   text-align: center;
 }
-.crumb span,
 .return span {
   font-size: 12px;
   color: var(--ds-muted-2);
@@ -183,8 +213,26 @@
   .page {
     padding-inline: 8px;
   }
-  .feature {
-    background-position: 74% center;
+  .feature p {
+    font-size: 14px;
+  }
+}
+@media (min-width: 591px) {
+  .list a:only-child {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 42% 1fr;
+  }
+  .list a:only-child .poster {
+    aspect-ratio: auto;
+    position: relative;
+  }
+  .list a:only-child img {
+    position: absolute;
+    inset: 0;
+  }
+  .list a:only-child .desc {
+    padding: clamp(20px, 3vw, 38px);
   }
 }
 @media (max-width: 590px) {
@@ -192,12 +240,21 @@
     padding-top: 16px;
   }
   .feature {
-    background-position: right top;
-    background-size: auto 180px;
+    display: block;
   }
-  .feature > div {
-    background: linear-gradient(transparent 114px, #202042 181px);
-    padding: 167px 20px 20px;
+  .featureArt img,
+  .poster img {
+    position: static;
+    height: auto;
+  }
+  .featureArt::after {
+    background: linear-gradient(transparent 82%, #202042);
+  }
+  .featureText {
+    padding: 12px 18px 21px;
+  }
+  .feature h2 {
+    font-size: 29px;
   }
   .feature p {
     max-width: none;
@@ -210,27 +267,261 @@
     grid-template-columns: 1fr;
   }
   .list a {
-    display: grid;
-    grid-template-columns: 35% 1fr;
-    align-items: stretch;
     border-radius: 14px;
   }
   .poster {
     aspect-ratio: auto;
-    min-height: 116px;
-    padding: 6px;
   }
   .desc {
-    padding: 12px;
+    padding: 14px 16px 16px;
   }
   .desc h2 {
-    font-size: 16px;
+    font-size: 18px;
   }
   .desc p {
     font-size: 13px;
   }
   .crumb {
-    padding: 10px 5px;
+    padding: 2px 0;
     gap: 5px;
+  }
+}
+
+/* Leave the game board free of site-wide sticky controls. The lobby retains them. */
+@media (max-width: 1023px) {
+  :global(body):has(.page) > :is(header, nav) {
+    display: none;
+  }
+  .page {
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+}
+.crumb a,
+.guideTrigger {
+  color: var(--ds-ink-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  min-width: 68px;
+  font-weight: 750;
+  font-size: 13px;
+  cursor: pointer;
+}
+.crumb a {
+  justify-content: start;
+}
+.guideTrigger {
+  justify-content: end;
+}
+.crumb:has(+ [data-game="bun"]) {
+  max-width: 720px;
+  margin: auto;
+}
+:global(html):has(.guide[open]) {
+  overflow: hidden;
+}
+.guide {
+  color: var(--ds-ink);
+  background: var(--ds-bg-card);
+  box-shadow: 0 18px 64px #12092455;
+  margin: auto;
+  padding: 0;
+  border: none;
+  border-radius: 22px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  width: min(398px, calc(100vw - 30px));
+  max-height: calc(100dvh - 40px);
+}
+.guide::backdrop {
+  background: #0d1024aa;
+}
+.guideArt {
+  height: clamp(80px, 18dvh, 144px);
+  background: center/cover;
+  image-rendering: pixelated;
+  display: flex;
+  justify-content: end;
+  align-items: start;
+  padding: 8px;
+}
+.guideArt button {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  width: 44px;
+  background: #11152de0;
+  color: white;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.guideText {
+  padding: 20px;
+  letter-spacing: -0.025em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.guideText h2 {
+  font-size: 19px;
+  line-height: 1.35;
+  font-weight: 850;
+  text-wrap: balance;
+}
+.guideText ol {
+  display: grid;
+  gap: 12px;
+  margin: 18px 0;
+}
+.guideText li,
+.guideText p {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.55;
+}
+.guideText b {
+  background: #ffce64;
+  color: #302336;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.guideText p {
+  color: var(--ds-ink-soft);
+  font-size: 12px;
+  font-weight: 650;
+}
+.guideText p svg {
+  flex: none;
+}
+.guideText button {
+  cursor: pointer;
+  border-radius: 12px;
+  background: #292543;
+  color: #fff5d1;
+  padding: 14px 8px;
+  width: 100%;
+  margin-top: 17px;
+  font-weight: 800;
+}
+
+.browse,
+.filters,
+.feature small,
+.length,
+.desc h2,
+.browse h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.browse {
+  justify-content: space-between;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+.browse h1 {
+  margin: 0;
+  gap: 0.17em;
+  line-height: 1.3;
+}
+.browse h1 svg {
+  width: 1em;
+  height: 1em;
+  margin-right: 0.07em;
+  color: var(--ds-orange);
+}
+.filters {
+  gap: 3px;
+}
+.filters button {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  color: var(--ds-ink-soft);
+  font-weight: 750;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.filters button[aria-pressed="true"] {
+  background: var(--ds-ink);
+  color: var(--ds-bg);
+}
+.feature small {
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.feature .length {
+  color: #fff7e0;
+  margin-left: 8px;
+}
+.feature b {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+.desc h2 {
+  justify-content: space-between;
+  line-height: 1.38;
+}
+.desc h2 svg {
+  flex: none;
+}
+.length {
+  font-size: 12px;
+  gap: 5px;
+  font-weight: 720;
+  color: var(--ds-ink-soft);
+}
+.timeNote {
+  font-size: 12px;
+  color: var(--ds-muted-2);
+  line-height: 1.5;
+  margin-top: 20px;
+  word-break: keep-all;
+}
+.hub :focus-visible,
+.page :is(.guideTrigger, .guide button, .crumb a):focus-visible {
+  outline: 3px solid #418be5;
+  outline-offset: 2px;
+}
+@media (max-width: 710px) {
+  .browse {
+    margin-bottom: 12px;
+  }
+  .filters {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .filters button {
+    flex: 1;
+    padding: 0 6px;
+    font-size: 13px;
+  }
+  .desc p {
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .metadata {
+    margin-top: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hub a:hover {
+    transform: none;
+  }
+  .page *,
+  .hub * {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
   }
 }

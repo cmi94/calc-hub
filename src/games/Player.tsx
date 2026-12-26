@@ -1,7 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { Component, useCallback, useRef, type ReactNode } from "react";
-import type { PlayEvents, Slug } from "./catalog";
+import { recentKey, type PlayEvents, type Slug } from "./catalog";
 const loading = () => (
   <p role="status" className="py-14 text-center">
     게임을 불러오는 중…
@@ -45,6 +45,9 @@ function Session({ slug }: { slug: Slug }) {
   const onStart = useCallback(() => {
     if (active.current) return;
     active.current = true;
+    try {
+      localStorage.setItem(recentKey, slug);
+    } catch {}
     track("game_start", slug);
     let last = fallback.current;
     try {

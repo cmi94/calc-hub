@@ -439,22 +439,62 @@
   font-size: 16px;
   color: #ffdb7e;
 }
-.ticket div {
+.workflow {
   display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  margin: 5px 0;
+  gap: 10px;
+  margin: 6px 0;
+  max-width: 100%;
 }
-.ticket div span {
-  padding: 2px 6px;
+.workflow li {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  line-height: 1.25;
+  gap: 2px 4px;
+  padding: 5px 0;
   background: #41455c;
   border-radius: 5px;
   font-weight: 750;
   font-size: 13px;
 }
-.ticket div [data-current="true"] {
+.workflow li[data-complete="true"] {
+  color: #aeefd0;
+  background: #1c5047;
+}
+.workflow li[aria-current] {
   color: #392117;
   background: #ffcf67;
+}
+.workflow .arrow {
+  position: absolute;
+  left: -11px;
+  color: #d6cdc2;
+}
+.ticket p[data-error="true"] {
+  color: #ffbead;
+}
+.budget,
+.years {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 13px;
+}
+.budget {
+  justify-content: space-between;
+  font-weight: 750;
+}
+.years {
+  color: #5c4732;
+  margin-block: 4px;
+}
+.route p:empty {
+  display: none;
 }
 .ticket p,
 .route p {
@@ -483,9 +523,6 @@
 @container (max-width:644px) {
   .desk {
     padding: 6px;
-  }
-  .letter:not([open]) {
-    display: none;
   }
   .folder {
     padding: 10px;
