@@ -45,15 +45,19 @@ export const upgrades = [
   { name: "보온 덮개", price: 3300, info: "틀 1.5초 · 매대 온기 10초 연장", level: 1 },
   { name: "네 번째 틀", price: 4800, info: "한 번에 4마리 굽기", level: 2 },
   { name: "자동 뒤집개", price: 6200, info: "앞면이 익으면 자동으로 뒤집기", level: 3 },
+  { name: "온열 매대", price: 9000, info: "식은 빵도 데워서 마감까지 따뜻하게", level: 1 },
 ];
 export type Shop = {
+  debt?: number;
+  district?: number;
+  worked?: number;
   level: number;
   day: number;
   tier?: number;
   fame?: number;
   away?: number;
   deck?: number[];
-  receipt?: { income: number; sold: number; teams: number };
+  receipt?: { income: number; sold: number; teams: number; personal?: number; network?: number };
   badges?: number;
   punches?: number;
   pantry?: number[];
@@ -70,7 +74,9 @@ export type Shop = {
 export const initial = (): Shop => ({
   level: 0,
   day: 1,
-  cash: 0,
+  cash: openingCash,
+  debt: principal,
+  district: 0,
   tools: [],
   best: 0,
   total: 0,
@@ -85,8 +91,17 @@ export function validShop(s: Shop) {
     !!s &&
     [s.day, s.level, s.best, s.total, s.cash].every(ok) &&
     s.day > 0 &&
+    (s.debt === undefined || (ok(s.debt) && s.debt <= principal)) &&
+    (s.district === undefined ||
+      (ok(s.district) && s.district <= districts.length && (!s.district || s.level === 3))) &&
+    (s.worked === undefined || (ok(s.worked) && s.worked <= s.day)) &&
     (!s.receipt ||
-      (s.day > 1 && Number.isSafeInteger(s.receipt.income) && ok(s.receipt.teams) && ok(s.receipt.sold))) &&
+      (s.day > 1 &&
+        Number.isSafeInteger(s.receipt.income) &&
+        ok(s.receipt.teams) &&
+        ok(s.receipt.sold) &&
+        (s.receipt.personal === undefined || ok(s.receipt.personal)) &&
+        (s.receipt.network === undefined || ok(s.receipt.network)))) &&
     (s.due === undefined || ok(s.due)) &&
     (s.pantry === undefined ||
       (Array.isArray(s.pantry) &&
@@ -112,7 +127,7 @@ export function validShop(s: Shop) {
     (!s.stamp || s.level === 3) &&
     typeof s.stamp === "boolean" &&
     Array.isArray(s.tools) &&
-    s.tools.every((n) => ok(n) && n < 4 && upgrades[n].level <= s.level) &&
+    s.tools.every((n) => ok(n) && n < upgrades.length && upgrades[n].level <= s.level) &&
     Array.isArray(s.regulars) &&
     s.regulars.length === 4 &&
     s.regulars.every(ok) &&
@@ -121,13 +136,16 @@ export function validShop(s: Shop) {
     s.memories.every((n) => ok(n) && n <= 3)
   );
 }
-export function buy(shop: Shop, index: number): Shop {
+export function buy(shop: Shop, index: number, invoice = 0): Shop {
+  const spend = spendingLimit(shop, invoice);
   if (index === -1) {
     const price = stops[shop.level].goal;
-    return !price || price > shop.cash ? shop : { ...shop, level: shop.level + 1, cash: shop.cash - price };
+    return !price || !shop.total || price > spend
+      ? shop
+      : { ...shop, level: shop.level + 1, cash: shop.cash - price };
   }
   const item = upgrades[index];
-  return !item || item.price > shop.cash || shop.level < item.level || shop.tools.includes(index)
+  return !item || item.price > spend || shop.level < item.level || shop.tools.includes(index)
     ? shop
     : { ...shop, cash: shop.cash - item.price, tools: [...shop.tools, index] };
 }
@@ -481,8 +499,127 @@ const basePacks = [
 ];
 export const standardCart = (s: Pick<Shift, "shop" | "stock">) =>
   s.stock.map((g, i) => Math.max(0, (basePacks[s.shop.level][i] ?? 0) - Math.floor(g / pack(i))));
+export const principal = 1_000_000_000;
+export const openingCash = 5000;
+export const districts = [
+  { name: "골목 협동조합", shops: 3, cost: 8000, sales: 50 },
+  { name: "역세권 가맹점", shops: 15, cost: 24000, sales: 100 },
+  { name: "수도권 가맹점", shops: 80, cost: 60000, sales: 200 },
+  { name: "전국 가맹점", shops: 300, cost: 100000, sales: 350 },
+] as const;
+export function outstanding(p: Shop) {
+  return p.debt ?? principal;
+}
+export function partners(p: Shop) {
+  return districts[(p.district ?? 0) - 1]?.shops ?? 0;
+}
+export function nextDistrict(p: Shop) {
+  return districts[p.district ?? 0];
+}
+export function availableCash(p: Shop, invoice = 0) {
+  return Math.max(0, p.cash - (p.due ?? 0) - invoice);
+}
+export function minimumCart(s: Shift) {
+  const cart = s.stock.map(() => 0);
+  if (s.stock[0] < 50) cart[0] = 1;
+  if (!s.stock.slice(1).some((g) => g >= 10)) {
+    let best = 1;
+    for (let i = 2; i <= menuCount(s.shop.level); i++) if (packPrice(s, i) < packPrice(s, best)) best = i;
+    cart[best] = 1;
+  }
+  return cart;
+}
+export function spendingLimit(p: Shop, invoice = 0) {
+  const prep = prepareDay(p);
+  return availableCash(p, Math.max(invoice, quoteCart(prep, minimumCart(prep))));
+}
+export function expandNetwork(p: Shop, invoice = 0) {
+  const next = nextDistrict(p);
+  if (
+    !next ||
+    !outstanding(p) ||
+    p.level !== 3 ||
+    p.total < next.sales ||
+    next.cost > spendingLimit(p, invoice)
+  )
+    return p;
+  return { ...p, district: (p.district ?? 0) + 1, cash: p.cash - next.cost };
+}
+export function repay(p: Shop, amount: number, invoice = 0) {
+  if (
+    !p.total ||
+    !Number.isSafeInteger(amount) ||
+    amount <= 0 ||
+    amount > outstanding(p) ||
+    amount > spendingLimit(p, invoice)
+  )
+    return p;
+  return { ...p, cash: p.cash - amount, debt: outstanding(p) - amount };
+}
+export function morningWork(p: Shop) {
+  const prep = prepareDay(p);
+  const shortage = quoteCart(prep, minimumCart(prep)) - availableCash(p);
+  if (shortage <= 0 || p.receipt || p.worked === p.day) return p;
+  // Only earn enough for a minimum batch and settle outstanding operating fees.
+  return { ...p, cash: p.cash + shortage + Math.max(0, (p.due ?? 0) - p.cash), worked: p.day };
+}
+export function payments(s: Shift) {
+  const left = outstanding(s.shop);
+  const profit = Math.max(0, net(s));
+  const fromCounter = Math.min(
+    left,
+    Math.floor(profit / 10),
+    Math.max(0, s.shop.cash + profit - (s.shop.due ?? 0)),
+  );
+  // One monthly settlement per played shift. The chain never adds to pocket cash.
+  const perShop = 15 * Math.max(0, Math.min(profit, s.gross - s.cost - fee(s), 20_000));
+  const fromPartners = Math.min(left - fromCounter, partners(s.shop) * perShop);
+  return { fromCounter, fromPartners, perShop, remaining: left - fromCounter - fromPartners };
+}
+export function affordableCart(s: Shift, budget = availableCash(s.shop)) {
+  const target = standardCart(s);
+  if (quoteCart(s, target) <= budget) return target;
+  const cart = minimumCart(s);
+  if (quoteCart(s, cart) > budget) return cart.map(() => 0);
+  // Keep batter and fillings balanced as the price of each bag changes.
+  while (true) {
+    const flour = s.stock[0] + cart[0] * pack(0);
+    const fillings = sum(cart.slice(1).map((n, i) => s.stock[i + 1] + n * pack(i + 1)));
+    const first = flour * 15 <= fillings * 50 ? 0 : 1;
+    const candidates = cart
+      .map((_, i) => i)
+      .filter((i) => cart[i] < target[i] && (first === 0 ? i === 0 : i > 0));
+    candidates.sort((a, b) => cart[a] - cart[b] || packPrice(s, a) - packPrice(s, b));
+    const i = candidates.find((i) => quoteCart(s, cart) + packPrice(s, i) <= budget);
+    if (i === undefined) return cart;
+    cart[i]++;
+  }
+}
+export function backToPrep(s: Shift) {
+  if (!s.preparing || s.closed || s.opened) return false;
+  s.preparing = false;
+  s.hold = false;
+  s.until = 0;
+  return true;
+}
+// Keep cooked and half-finished fish, including age and the amount of each open bag.
+export function topUp(s: Shift, cart: number[]) {
+  if (!s.made || s.opened || s.closed || s.preparing || !s.ordered || !cart.some(Boolean)) return;
+  const next = { ...s, ordered: false };
+  if (!purchase(next, cart)) return;
+  next.selected = s.selected;
+  return next;
+}
+
 export function purchase(s: Shift, cart: number[]) {
-  if (s.ordered || s.closed || s.elapsed > 0 || !Array.isArray(cart) || cart.length !== s.stock.length)
+  if (
+    s.ordered ||
+    s.closed ||
+    s.opened ||
+    s.elapsed > 0 ||
+    !Array.isArray(cart) ||
+    cart.length !== s.stock.length
+  )
     return false;
   const stock = s.stock.map((g, i) => g + cart[i] * pack(i));
   if (
@@ -495,15 +632,29 @@ export function purchase(s: Shift, cart: number[]) {
     )
   )
     return false;
-  if (stock[0] < 50 || !stock.slice(1).some((g) => g >= 10)) return false;
+  const priceDue = quoteCart(s, cart);
+  if (priceDue > availableCash(s.shop, s.invoice)) return false;
+  if (!s.made && (stock[0] < 50 || !stock.slice(1).some((g) => g >= 10))) return false;
   if (!s.orders.length) s.selected = stock.findIndex((g, i) => i > 0 && g >= 10) - 1;
-  s.invoice = quoteCart(s, cart);
+  s.invoice += priceDue;
   s.stock = stock;
   s.ordered = true;
   return true;
 }
 // Replanning before opening should never silently cancel an order or an accepted job.
 export function replan(s: Shift, shop: Shop, tier: number) {
+  if (s.made && !s.opened && !s.orders.length) {
+    const next = {
+      ...s,
+      shop: { ...shop, deck: undefined, receipt: undefined },
+      tier,
+      slot: s.slot.slice(),
+      tray: s.tray.slice(),
+    };
+    if (shop.tools.includes(2) && next.slot.length < 4) next.slot.push(null);
+    while (next.tray.length < traySize(next)) next.tray.push(null);
+    return next;
+  }
   const plan = s.orders.length
     ? shift({ ...shop, deck: s.shop.deck }, tier, s.festival)
     : prepareDay(shop, tier, s.festival);
@@ -663,11 +814,12 @@ export function tick(s: Shift, delta: number, skipWait = false) {
 export type Pastry = { menu: number; grams: number; baked: number; early: boolean };
 export const traySize = (s: Shift) => 10 + s.shop.level * 2 + (changes(s).slots ?? 0);
 export const warmMs = (s: Shift) =>
-  1000 * (12 + (s.shop.tools.includes(1) ? 10 : 0) + (changes(s).heat ?? 0));
+  s.shop.tools.includes(4)
+    ? Infinity
+    : 1000 * (12 + (s.shop.tools.includes(1) ? 10 : 0) + (changes(s).heat ?? 0));
 export const warmth = (s: Shift, b: Pastry) => Math.max(0, 1 - (s.clock - b.baked) / warmMs(s));
 export function beginPrep(s: Shift) {
-  if (s.preparing || s.closed || !s.ordered || s.elapsed !== 0 || s.clock !== 0 || s.made || s.opened)
-    return false;
+  if (s.preparing || s.closed || !s.ordered || s.elapsed !== 0 || s.opened) return false;
   s.preparing = true;
   s.hold = true;
   return true;
@@ -1116,7 +1268,8 @@ export function challenge(s: Shift) {
 export function settle(s: Shift): Shop {
   if (!s.closed) throw new Error("아직 마감 전입니다.");
   const p = s.shop;
-  const balance = p.cash + net(s) + challenge(s).prize - (p.due ?? 0);
+  const pay = payments(s);
+  const balance = p.cash - pay.fromCounter + net(s) + challenge(s).prize - (p.due ?? 0);
   const mission = challenge(s);
   const regulars = p.regulars.slice();
   s.orders.forEach((o, i) => {
@@ -1128,6 +1281,7 @@ export function settle(s: Shift): Shop {
   });
   return {
     ...p,
+    debt: pay.remaining,
     memories,
     deck: nextDeck(s),
     tier: s.tier,
@@ -1162,9 +1316,10 @@ export function settle(s: Shift): Shop {
     stamp: p.stamp || (p.level === 3 && s.perfect >= 5),
   };
 }
-export function goal(shop: Shop) {
+export function goal(shop: Shop, invoice = 0) {
   const next = stops[shop.level + 1],
-    left = stops[shop.level].goal - shop.cash;
+    left = stops[shop.level].goal - spendingLimit(shop, invoice);
+  if (!shop.total) return "첫 손님에게 붕어빵 팔기";
   if (!next) {
     if (!shop.stamp) return "하루 5팀 완판으로 단골 명점 되기";
     if (!shop.star) return "별빛 야시장 · 7팀 이상 전원 완판 · 할인·폐기 없이";

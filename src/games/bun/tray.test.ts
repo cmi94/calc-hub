@@ -40,7 +40,7 @@ import {
 import { blockedTask, current, events, taskResult, taskWarning, nextDeck } from "./events";
 
 function stocked(event?: number, level = 0) {
-  const s = shift({ ...initial(), level, deck: event === undefined ? undefined : [event] }, 1);
+  const s = shift({ ...initial(),cash:1000000, level, deck: event === undefined ? undefined : [event] }, 1);
   expect(purchase(s, standardCart(s))).toBe(true);
   return s;
 }
@@ -229,7 +229,7 @@ describe("다음 영업의 사건", () => {
     miss.pledged = true;
     tick(miss, duration(miss));
     expect(taskResult(miss)?.amount).toBe(-400);
-    expect(settle(miss).due).toBe(miss.invoice + fee(miss) + 400);
+    expect(settle(miss).cash).toBe(miss.shop.cash-miss.invoice-fee(miss)-400);
   });
   it("보온 덮개와 차가운 바람이 겹쳐도 지속 시간은 두 효과를 반영한다", () => {
     const s = stocked(6, 1);
@@ -367,7 +367,7 @@ describe("개점 전에는 주문도 손님도 없다", () => {
   it.each([0, 1, 2, 3])(
     "가게 %i단계에서 가격과 평판이 바뀌어도 기본 발주는 재고와 규모만 따른다",
     (level) => {
-      const shop = { ...initial(), level, pantry: [150, 45, 0, 0, 0, 0] };
+      const shop = { ...initial(),cash:100000, level, pantry: [150, 45, 0, 0, 0, 0] };
       const cart = standardCart(prepareDay(shop));
       prices.forEach((_, tier) => {
         const s = prepareDay({ ...shop, fame: tier, day: 1 + tier }, tier);

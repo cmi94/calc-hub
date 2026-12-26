@@ -28,6 +28,10 @@ function digest(paths) {
   return hash.digest("hex");
 }
 const evidence = [
+  "capital.md",
+  "capital-qa.md",
+  "capital-play-check.md",
+  "capital-touch-check.md",
   "rush.md",
   "rush-qa.md",
   "rush-play-check.md",
@@ -146,6 +150,8 @@ checkBenchmarks();
 checkPlaytime();
 function checkUiReview() {
   for (const [name, games, count, start = 1] of [
+    ["capital-play-check", 1, 10],
+    ["capital-touch-check", 1, 10, 11],
     ["rush-play-check", 1, 10],
     ["rush-touch-check", 1, 10, 11],
     ["bun-opening-check", 1, 20],
@@ -169,6 +175,7 @@ function checkUiReview() {
         name === "bun-stock-check" ||
         name === "bun-opening-check" ||
         name.startsWith("event-") ||
+        name.startsWith("capital-") ||
         name.startsWith("rush-") ||
         name.startsWith("reset-")
       )

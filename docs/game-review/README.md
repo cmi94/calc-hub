@@ -1,6 +1,10 @@
 # 다계산 게임 출시 검수
 
-이번 막차 붕어빵은 [시간에 따른 방문과 손님에게 포장하기](rush.md)를 적용했다. [영업과 성장 검수 1~10회](rush-play-check.md), [터치와 포장 검수 11~20회](rush-touch-check.md), [브라우저 기록](rush-qa.md)을 함께 본다.
+이번 막차 붕어빵은 [5천 원으로 다시 시작해 10억 원 갚기](capital.md)를 적용했다. [장사와 자금 검수 1~10회](capital-play-check.md), [미리 굽기와 장비 검수 11~20회](capital-touch-check.md), [브라우저 실행 기록](capital-qa.md)을 함께 본다.
+
+## 앞선 판의 영업시간과 매대
+
+막차 붕어빵은 [시간에 따른 방문과 손님에게 포장하기](rush.md)를 적용했다. [영업과 성장 검수 1~10회](rush-play-check.md), [터치와 포장 검수 11~20회](rush-touch-check.md), [브라우저 기록](rush-qa.md)을 함께 본다.
 
 ## 앞선 판의 준비와 초기화
 

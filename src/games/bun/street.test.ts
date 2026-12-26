@@ -37,7 +37,7 @@ function rng(seed: number) {
   };
 }
 function open(random = () => 0, tier = 0, day = 1, level = 0) {
-  const s = prepareDay({ ...initial(), day, level }, tier);
+  const s = prepareDay({ ...initial(),cash:100000, day, level }, tier);
   expect(purchase(s, standardCart(s))).toBe(true);
   expect(startServing(s, random)).toBe(true);
   return s;

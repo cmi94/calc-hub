@@ -1,0 +1,116 @@
+.strip,
+.book {
+  color: #3b2532;
+  background: #fff0c8;
+  background-image: linear-gradient(90deg, #a457391a 1px, transparent 1px);
+  background-size: 5px;
+  border: 2px solid #44243a;
+  box-shadow: 0 3px #4b222e;
+  font-size: 13px;
+  line-height: 1.48;
+  text-align: left;
+  word-break: keep-all;
+}
+button.strip {
+  width: 100%;
+  padding: 8px 11px;
+  margin: 3px 0 9px;
+}
+.strip span,
+.book header,
+.book section div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.strip b {
+  margin-left: auto;
+  color: #922e24;
+  font-size: 14px;
+}
+.strip small,
+.book small {
+  display: block;
+  font-size: 12px;
+  font-weight: 650;
+  color: #753b2e;
+  line-height: 1.5;
+}
+.strip small {
+  margin-top: 4px;
+  border-top: 1px dashed #a6754a;
+  padding-top: 4px;
+}
+.book {
+  padding: 14px;
+  border-radius: 9px;
+  max-width: 480px;
+  margin: auto;
+}
+.book header {
+  font-weight: 800;
+  color: #8b412c;
+}
+.book h2,
+.book h3 {
+  font-size: 18px;
+  font-weight: 900;
+  margin: 12px 0 4px;
+}
+.book h2 {
+  font-size: 22px;
+}
+.book p {
+  margin-bottom: 8px;
+}
+.book section {
+  background: #fffbec;
+  border: 1px solid #dfa672;
+  border-radius: 5px;
+  padding: 10px;
+}
+.book .balance {
+  border-top: 1px dashed #daa16c;
+  font-weight: 800;
+  font-size: 16px;
+  color: #952d29;
+  margin-top: 6px;
+  padding-top: 6px;
+}
+.book progress {
+  height: 10px;
+  width: 100%;
+  accent-color: #197364;
+}
+.book button {
+  color: #fff5d2;
+  background: #17534f;
+  border: 2px solid #312231;
+  font-size: 13px;
+  margin-block: 5px;
+}
+.book button:disabled {
+  background: #e3cca7;
+  color: #392222;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.actions button {
+  flex: 1 1 100px;
+}
+.book details {
+  margin: 8px 0;
+}
+.book summary {
+  font-weight: bold;
+  cursor: pointer;
+}
+.book p[role="status"] {
+  color: #17534f;
+  font-weight: 800;
+}

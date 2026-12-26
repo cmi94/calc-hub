@@ -45,7 +45,7 @@ import {
 } from "./engine";
 
 function stockedShift(shop: Shop, tier: number, festival = false) {
-  const s = shift(shop, tier, festival);
+  const s = shift({...shop,cash:100000}, tier, festival);
   expect(purchase(s, standardCart(s))).toBe(true);
   return s;
 }
@@ -78,7 +78,7 @@ describe("막차 붕어빵", () => {
     tick(day, duration(day));
     const next = settle(day);
     expect(next.memories).toEqual([1, 0, 0, 0]);
-    expect(next.cash).toBe(975);
+    expect(next.cash).toBe(5000+975-97);
     expect(next.regulars[0]).toBe(1);
     expect(tap(day, 0)).toBeUndefined();
   });
@@ -93,12 +93,12 @@ describe("막차 붕어빵", () => {
     expect(net(s)).toBe(-1200);
     expect(() => settle(s)).toThrow();
     tick(s, duration(s));
-    expect(settle(s)).toMatchObject({ cash: 0, due: 1200, day: 2, total: 0 });
+    expect(settle(s)).toMatchObject({ cash: 3800, due: 0, day: 2, total: 0 });
   });
   it("틀과 설비는 단계와 잔액을 확인하고 중복 결제를 막는다", () => {
     let p = initial();
     expect(buy(p, -1)).toBe(p);
-    p = { ...p, cash: 50000 };
+    p = { ...p, cash: 50000,total:5 };
     expect(buy(p, 1)).toBe(p);
     for (let i = 0; i < 4; i++) {
       const before = p;
@@ -214,7 +214,7 @@ describe("도매시장과 겨울장", () => {
     expect(settle(s).tier).toBe(4);
   });
   it("4일 중 3일 성공한 뒤 다음 대회로 넘어가고 가게와 해금이 남는다", () => {
-    let p: Shop = { ...initial(), level: 3, tools: [0, 2, 3] };
+    let p: Shop = { ...initial(), cash:100000,level: 3, tools: [0, 2, 3] };
     for (let day = 1; day <= 4; day++) {
       const s = shift(p, 0);
       // Buy extra for the festival rather than relying on a guaranteed sell-out.
@@ -430,7 +430,7 @@ describe("영업 전 발주와 납품", () => {
   });
 
   it("이미 보관한 봉지를 포함해 최대치까지만 입고하고 중복 발주를 거부한다", () => {
-    const s = shift({ ...initial(), pantry: [150, 45, 0, 0, 0, 0] }, 1);
+    const s = shift({ ...initial(),cash:10000, pantry: [150, 45, 0, 0, 0, 0] }, 1);
     expect(purchase(s, [1, maxPacks, 0, 0, 0, 0])).toBe(false);
     const cart = [1, maxPacks - 1, 0, 0, 0, 0];
     expect(purchase(s, cart)).toBe(true);
@@ -691,7 +691,7 @@ describe("속을 적게 담은 다음 날의 손님", () => {
   });
 
   it("평판이 최고인 본점에서 다 팔아도 10g만 담으면 다음 날 손님이 세 팀 줄어든다", () => {
-    const shop = { ...initial(), level: 3, fame: 4, tools: [2, 3] };
+    const shop = { ...initial(), cash:100000,level: 3, fame: 4, tools: [2, 3] };
     for (const alwaysThin of [false, true]) {
       const s = shift(shop, 0);
       expect(purchase(s, [14, 7, 5, 4, 2, 2])).toBe(true);
@@ -848,7 +848,7 @@ describe("품절, 마감과 다음 날 장부", () => {
     expect(s.closed).toBe(true);
     expect(turnAway(s)).toBe(false);
     expect(s.shortages).toBe(s.orders.length);
-    expect(settle(s)).toMatchObject({ cash: 0, due: 1200, total: 0 });
+    expect(settle(s)).toMatchObject({ cash: 3800, due: 0, total: 0 });
   });
 
   it("남은 반죽과 속에서 각각 뜯지 않은 봉지만 보관하고 미사용 재료도 매입일에 결제한다", () => {
@@ -863,13 +863,13 @@ describe("품절, 마감과 다음 날 장부", () => {
     expect(net(s)).toBe(-2100);
     tick(s, duration(s));
     const shop = settle(s);
-    expect(shop).toMatchObject({ pantry: [150, 45, 0, 0, 0, 0], cash: 0, due: 2100 });
+    expect(shop).toMatchObject({ pantry: [150, 45, 0, 0, 0, 0], cash: 2900, due: 0 });
     expect(validShop(shop)).toBe(true);
     expect(s.shop.pantry).toBeUndefined();
   });
 
   it("비싸진 날에도 어제 산 봉지만 쓰면 추가 매입 없이 외상을 갚고 차액만 남긴다", () => {
-    const s = shift({ ...initial(), day: 2, due: 2100, pantry: [150, 45, 0, 0, 0, 0] }, 4);
+    const s = shift({ ...initial(), day: 2,cash:0, due: 2100, pantry: [150, 45, 0, 0, 0, 0] }, 4);
     expect(s.supply.costs[0]).toBe(600);
     expect(standardCart(s)).toEqual([3, 3, 0, 0, 0, 0]);
     expect(purchase(s, [0, 0, 0, 0, 0, 0])).toBe(true);
@@ -887,7 +887,7 @@ describe("품절, 마감과 다음 날 장부", () => {
     expect(s).toMatchObject({ invoice: 0, gross: 3200, tips: 200 });
     expect(net(s)).toBe(3075);
     tick(s, duration(s));
-    expect(settle(s)).toMatchObject({ day: 3, due: 0, cash: 975, pantry: [0, 0, 0, 0, 0, 0] });
+    expect(settle(s)).toMatchObject({ day: 3, due: 0, cash: 975-307, pantry: [0, 0, 0, 0, 0, 0] });
   });
 
   it("외상과 재고가 없던 예전 저장은 읽고 개봉분, 초과 수량, 잠긴 맛과 잘못된 외상은 거른다", () => {

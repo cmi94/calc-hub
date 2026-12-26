@@ -38,21 +38,29 @@ for (const [engine, width, height] of [
         /줄 선|지나갈 손님|예상 손님|첫 주문은|팀 대기|마리 주세요/,
       );
     }
-    const buy = async () => {
+    const buy = async (expectedCost) => {
       await beforeOpening();
+      const cash = Number(await L("[data-counter-status]").getAttribute("data-cash"));
       await L("[data-stock-open]").tap();
       await beforeOpening();
+      assert.equal(await L("[data-cart]").getAttribute("data-available"), String(cash));
       await B("비우기").tap();
       await B("반죽 한 봉 담기").tap();
       await B("팥 한 봉 담기").tap();
       await L('[data-capacity="3"]').waitFor();
+      const cost = Number(await L("[data-stock-buy]").getAttribute("data-invoice"));
+      assert.equal(cost, expectedCost);
+      assert.equal(await L("[data-balance]").getAttribute("data-balance"), String(cash - cost));
       await L("[data-stock-buy]").tap();
       await beforeOpening();
+      assert.equal(await L("[data-counter-status]").getAttribute("data-available"), String(cash - cost));
+      assert.equal(await L("[data-counter-status]").getAttribute("data-cash"), String(cash));
     };
     await p.goto(url);
     await L("[data-environment]").waitFor();
+    await L('[data-counter-status][data-cash="5000"][data-available="5000"]').waitFor();
     assert.equal(await L("[data-round-event],[data-pan],[data-ending]").count(), 0);
-    await buy();
+    await buy(900);
     await L("[data-bake-ahead]").tap();
     await L("[data-turn=prep][data-round='1']").waitFor();
     assert.equal(await L("[data-round-event],[data-keep]").count(), 0);
@@ -139,6 +147,11 @@ for (const [engine, width, height] of [
     const net = await L("[data-ending] strong").innerText();
     const read = () => p.evaluate(() => JSON.parse(localStorage.getItem("dgy:night-bus:v1")));
     const after = await read();
+    assert.match(net, /3,650원/);
+    assert.equal(after.cash, 5000 + 3650 - 365, "한 번 차감한 900원 매입비와 365원 상환");
+    assert.equal(after.debt, 1_000_000_000 - 365);
+    assert.equal(await L("[data-ending] [data-personal]").getAttribute("data-personal"), "365");
+    assert.equal(await L("[data-ending] [data-debt]").getAttribute("data-debt"), String(after.debt));
     await shot("receipt");
     await p.reload();
     await L("[data-turn=close]").waitFor();
@@ -146,6 +159,7 @@ for (const [engine, width, height] of [
     await L("[data-confirm-close]").tap();
     await L("[data-turn=prep][data-round='2']").waitFor();
     assert.equal((await read()).cash, after.cash);
+    assert.equal((await read()).debt, after.debt);
     assert.equal((await read()).receipt, undefined);
     const environment = await L("[data-environment]").innerText();
     assert.match(environment, /팥 트럭/);
@@ -153,7 +167,7 @@ for (const [engine, width, height] of [
     await L("[data-turn=prep][data-round='2']").waitFor();
     assert.equal(await L("[data-environment]").innerText(), environment);
     assert.equal(await L("[data-round-event]").count(), 0);
-    await buy();
+    await buy(1800);
     await L("[data-begin-day]").tap();
     await L("[data-pan='0']").tap();
     await L("[data-round-event]").waitFor();
@@ -165,6 +179,7 @@ for (const [engine, width, height] of [
       width + "×" + height,
       "미리 굽기 · 빈 골목과 시간 정지 · 손님에게 2마리 포장 · 매대 버튼으로 1마리 전달 · 품절 마감 · 약속 성공 ·",
       net,
+      "· 상환 365원 · 마감 보유 " + after.cash + "원",
       "· 마감 복원 · GM 시장 전환 · 두 번째 사건",
     );
   } finally {

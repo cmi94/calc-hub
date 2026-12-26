@@ -45,11 +45,11 @@ export function focusRunningBoard() {
 type Guide = { goal: string; steps: [string, string, string]; keys: string };
 export const guides: Record<Slug, Guide> = {
   bungeoppang: {
-    goal: "나흘 중 사흘, 도장을 받아 겨울장 우승하기",
+    goal: "5천 원으로 다시 시작해 빚 10억 원 갚기",
     steps: [
       "시세를 보고 장을 봐요. 영업은 17시부터 22시까지예요. 날씨와 가격에 따라 손님이 몰리거나 뜸해져요.",
       "운영 중 사건이 뜨면 추가 일감을 고를 수 있어요. 반죽을 붓고 맛과 양을 골라 속을 넣어요. 노랑은 뒤집기, 초록은 매대에 놓기예요.",
-      "손님을 누르면 매대에서 주문한 맛만 골라 포장해요. 마감을 확정하고 새 시세를 본 뒤 가게를 넓혀요.",
+      "손님을 누르면 매대에서 주문한 맛만 골라 포장해요. 마감 때 순익의 10%로 빚을 갚아요. 본점을 열고 상환 장부에서 가맹점을 늘리세요.",
     ],
     keys: "숫자로 해당 틀 조작 · Esc로 일시정지",
   },

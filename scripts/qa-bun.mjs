@@ -5,9 +5,14 @@ import assert from "node:assert/strict";
 const root = new URL(process.env.GAMES_BASE_URL || "http://127.0.0.1:4173/games/");
 assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(root.hostname));
 const key = "dgy:night-bus:v1";
+const capital = 5000;
+const principal = 1_000_000_000;
+// Keep enough working cash to buy supplies after investing. A business
+// with the first day's takings alone cannot afford a busy second shift.
+const reserves = [12600, 9000, 17000, 13000, 13000, 21000, 13000, 15000, 15000, 15000];
 const course = [
   ["첫 주문과 단골의 부탁", 320, 1],
-  ["일시 정지 후 재개", 375, 1],
+  ["일시 정지 후 재개", 375, 2],
   ["단골 세 명 모으기", 900, 1],
   ["불 조절 실패 뒤 복귀", 360, 1],
   ["저가 대량 주문", 768, 0],
@@ -43,7 +48,7 @@ async function beforeOpening(game) {
 // The game samples the street during service. Give each test opening a
 // repeatable random stream, captured by startServing during this click only.
 // Do not patch the shop, schedule future orders or inspect upcoming customers.
-const seeds = [53, 3, 2, 2, 6, 5, 7, 27, 6, 5];
+const seeds = [53, 4, 7, 34, 6, 2, 7, 27, 6, 5];
 async function repeatableStreet(page, seed) {
   await page.evaluate((start) => {
     const capture = (event) => {
@@ -86,28 +91,56 @@ try {
   const section = page.locator("[data-game=bun]");
   const button = (name) => section.getByRole("button", { name, exact: true });
   const read = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), key);
+  const balance = section.locator("[data-counter-status]");
+  const money = async (locator, name) => {
+    const raw = await locator.getAttribute("data-" + name);
+    assert.match(raw, /^\d+$/, name + " 금액 누락");
+    return Number(raw);
+  };
   const shop = async (first = false) => {
     const previous = await read();
+    const budget = previous?.cash ?? capital;
     const level = previous?.level ?? 0;
     const target = defaults[level];
     const tier = Number(await section.locator("[data-sign]").getAttribute("data-sign"));
     await beforeOpening(section);
+    assert.equal(await money(balance, "cash"), budget);
+    assert.equal(await money(balance, "available"), budget);
+    if (first) {
+      await button("가게 키우기").click();
+      assert.ok(await section.locator("[data-expand]").isDisabled(), "첫 판매 전 이전 차단");
+      await button("가게로 돌아가기").click();
+    }
     await section.locator("[data-stock-open]").tap();
     const buy = section.locator("[data-stock-buy]:enabled");
     await buy.waitFor();
     const cart = section.locator("[data-cart]");
     await beforeOpening(section);
+    assert.equal(await money(cart, "available"), budget);
     const servings = () =>
       cart.locator("[data-servings]").evaluateAll((list) => list.map((el) => Number(el.dataset.servings)));
     const carried = target.map((_, i) => (previous?.pantry?.[i] ?? 0) / (i ? 45 : 150));
-    assert.deepEqual(
-      await cart.locator("[data-qty]").evaluateAll((list) => list.map((el) => Number(el.dataset.qty))),
-      target.map((n, i) => Math.max(0, n - carried[i])),
-      "기본 발주는 가게 규모와 미개봉 재고만 반영",
+    const prices = await cart.locator("[data-pack]").evaluateAll((packs) =>
+      packs.map((p) =>
+        Number(
+          p
+            .querySelector("small")
+            .textContent.match(/([\d,]+)원/)[1]
+            .replaceAll(",", ""),
+        ),
+      ),
     );
+    const quantities = () =>
+      cart.locator("[data-qty]").evaluateAll((list) => list.map((el) => Number(el.dataset.qty)));
+    const value = (units) => units.reduce((cost, n, i) => cost + n * prices[i], 0);
+    const standard = target.map((n, i) => Math.max(0, n - carried[i]));
+    const actual = await quantities();
+    assert.ok(value(actual) <= budget, "장보기 기본 수량은 예산 안에서만");
+    if (value(standard) <= budget)
+      assert.deepEqual(actual, standard, "예산이 충분하면 규모와 미개봉 재고에 맞춰 보충");
     assert.deepEqual(
       await servings(),
-      target.map((n, i) => Math.max(n, carried[i]) * 3),
+      actual.map((n, i) => (n + carried[i]) * 3),
     );
     assert.equal(await cart.locator("[data-short]").count(), 0);
     assert.doesNotMatch(await cart.innerText(), /주문했어요|\d+\s*\/\s*\d+마리분|추천 수량/);
@@ -124,24 +157,48 @@ try {
       assert.equal(await cart.locator("[data-qty='4']").count(), 2);
     }
     // Stock for a busy low-price day from experience, without consulting future orders.
+    const topUp = async (index, n) => {
+      const add = button(["반죽", "팥", "슈크림", "고구마"][index] + " 한 봉 담기");
+      for (let count = 0; count < n; count++) {
+        if ((await money(buy, "invoice")) + prices[index] > budget || (await add.isDisabled())) break;
+        await add.tap();
+      }
+    };
     if (level >= 1) {
-      const topUp = async (name, n) => {
-        for (let i = 0; i < n; i++) await button(name + " 한 봉 담기").tap();
-      };
-      await topUp("반죽", tier === 0 || level === 2 ? 2 : 1);
-      if (level === 1 || tier === 0) await topUp("팥", 1);
-      await topUp("슈크림", tier === 0 ? 2 : 1);
-      if (level >= 2) await topUp("고구마", 1);
+      await topUp(0, tier === 0 || level === 2 ? 2 : 1);
+      if (level === 1 || tier === 0) await topUp(1, 1);
+      await topUp(2, tier === 0 ? 2 : 1);
+      if (level >= 2) await topUp(3, 1);
+    } else if (!first) {
+      for (let pair = 0; pair < 3; pair++) {
+        if ((await money(buy, "invoice")) + prices[0] + prices[1] > budget) break;
+        await topUp(0, 1);
+        await topUp(1, 1);
+      }
     }
     assert.ok(await cart.evaluate((el) => el.scrollWidth <= el.clientWidth), "장바구니 가로 넘침");
     assert.ok(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       "장보기 가로 넘침",
     );
-    const invoice = Number((await buy.innerText()).replace(/\D/g, ""));
+    const invoice = await money(buy, "invoice");
+    assert.equal(invoice, value(await quantities()), "봉지별 도매가 합계");
+    assert.equal(await money(cart.locator("[data-balance]"), "balance"), budget - invoice);
+    assert.ok(invoice <= budget);
     await buy.tap();
     await buy.waitFor({ state: "hidden" });
     await section.locator("[data-begin-day]:enabled").waitFor();
+    assert.equal(await money(balance, "cash"), budget, "재료비는 지갑에서 미리 빼지 않음");
+    assert.equal(await money(balance, "available"), budget - invoice, "재료비 예약");
+    if (first) {
+      await button("가게 키우기").click();
+      assert.ok(
+        await section.locator('[data-upgrade="0"]').isDisabled(),
+        "이미 확보한 재료비로 장비를 살 수 없음",
+      );
+      await button("가게로 돌아가기").click();
+      assert.equal(await money(balance, "available"), budget - invoice);
+    }
     await beforeOpening(section);
     return invoice;
   };
@@ -394,6 +451,18 @@ try {
     assert.ok(await section.locator("[data-verdict]").isVisible());
     assert.equal(after.day, i + 2);
     const bill = await section.locator("[data-ending]").innerText();
+    const receipt = await section.locator("[data-ending] strong").innerText();
+    const income = Number(receipt.match(/(-?[\d,]+)원/)[1].replaceAll(",", ""));
+    const prize = Number(bill.match(/겨울장 상금\s*\+?([\d,]+)원/)?.[1].replaceAll(",", "") ?? 0);
+    const opening = before?.cash ?? capital;
+    const debt = before?.debt ?? principal;
+    const repaid = Math.min(debt, Math.floor(Math.max(0, income) / 10));
+    const closing = opening + income + prize - repaid - (before?.due ?? 0);
+    assert.equal(after.debt, debt - repaid, "순익에서 10%만 자동 상환");
+    assert.equal(await money(section.locator("[data-ending] [data-personal]"), "personal"), repaid);
+    assert.equal(await money(section.locator("[data-ending] [data-debt]"), "debt"), after.debt);
+    assert.equal(after.cash, Math.max(0, closing), "재료비가 이미 반영된 순익에 상금을 더하고 상환액을 차감");
+    assert.equal(after.due ?? 0, Math.max(0, -closing));
     assert.ok(bill.includes("−" + invoice.toLocaleString("ko-KR") + "원"), "장보기 청구액");
     assert.match(bill, /미개봉 \d+봉 보관/);
     assert.ok(await section.locator("[data-portion-report]").isVisible());
@@ -404,14 +473,13 @@ try {
       assert.ok(data.gifts && data.flips && after.memories.some(Boolean));
       assert.ok(data.idle && data.bags < data.sales);
       assert.ok(data.sales <= 12 && data.calls >= 3 && data.bundled >= 2);
-      const income = Number((await section.locator("[data-ending] strong").innerText()).replace(/\D/g, ""));
       // A shorter wait between goodbyes can change the number of arrivals,
       // even with the same stream. Check the actual hot sales, bags and tips.
       assert.equal(
         income,
         data.sales * 1000 + data.bundled * 50 + data.calls * 200 - data.bags * 25 - 300 - invoice,
       );
-      assert.equal(after.cash, income + 700);
+      assert.equal(prize, 700);
     }
     if (i === 3) assert.ok(data.loss);
     if (i === 5) {
@@ -424,21 +492,28 @@ try {
       assert.equal(after.badges, 1);
     }
     if (before?.tools.includes(3)) assert.equal(data.flips, 0);
-    const receipt = await section.locator("[data-ending] strong").innerText();
     await section.locator("[data-turn=close]").waitFor();
     assert.equal(await section.locator("[data-stock-open],[data-pan],[data-round-event]").count(), 0);
     await section.locator("[data-confirm-close]").click();
     await section.locator("[data-environment]").waitFor();
     await button("가게 키우기").click();
-    for (const part of [
-      "[data-expand]",
-      '[data-upgrade="0"]',
-      '[data-upgrade="2"]',
-      '[data-upgrade="3"]',
-      '[data-upgrade="1"]',
+    // Spend two shifts at each location before moving again. Reserve
+    // supplies first, buying tools only from the surplus after every move.
+    for (const [part, price] of [
+      ["[data-expand]", [4000, 12500, 24000][lvl]],
+      ['[data-upgrade="0"]', 2200],
+      ['[data-upgrade="2"]', 4800],
+      ['[data-upgrade="3"]', 6200],
+      ['[data-upgrade="1"]', 3300],
     ]) {
+      if (!price || (part === "[data-expand]" && i + 1 < 2 * (lvl + 1))) continue;
+      const cash = (await read()).cash;
+      if (cash - price < reserves[i]) continue;
       const opt = section.locator(part + ":enabled");
-      if (await opt.count()) await opt.click();
+      if (await opt.count()) {
+        await opt.click();
+        assert.equal((await read()).cash, cash - price, "이전·장비 구매 금액");
+      }
     }
     const upgraded = await read();
     for (const tool of upgraded.tools) pictures.add(tool);
@@ -453,6 +528,7 @@ try {
       "도매 " + quote + "원 · 난수 시드 " + seeds[i],
       "재료 " + invoice + "원",
       receipt,
+      "상환 " + repaid + "원 · 마감 보유 " + after.cash + "원",
       "게임 60초 · 자동 조작 " + took.toFixed(1) + "초",
       JSON.stringify(data),
       "→",

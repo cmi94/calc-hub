@@ -1693,3 +1693,63 @@
     height: 26px;
   }
 }
+
+.wallet {
+  display: block;
+  font-size: 14px;
+  font-weight: 900;
+  color: #ffdc80;
+  background: #422835;
+  padding: 7px;
+  border-radius: 6px;
+  margin-bottom: 6px;
+}
+.game button.work {
+  display: block;
+  width: 100%;
+  background: #ffdc80;
+  color: #442132;
+  margin: 6px 0;
+}
+.work small {
+  display: block;
+}
+.kept {
+  font-size: 12px;
+  color: #ffedbd;
+  padding: 6px;
+}
+.game .shelf[data-heated="true"] {
+  background: #732b23;
+  border-color: #ed953c;
+  box-shadow:
+    inset 0 -4px #cc501a,
+    0 1px 9px #ffa93880;
+}
+.shelf[data-heated="true"] .shelfHead span {
+  color: #fff2af;
+  font-weight: 900;
+}
+.game .shelf[data-heated="true"] .rack [data-fill] {
+  box-shadow: inset 0 0 10px #ffae32aa;
+}
+.payout {
+  padding: 9px;
+  background: #f8dfa4;
+  color: #793422;
+  border-radius: 6px;
+  margin-block: 8px;
+  font-size: 14px;
+}
+.payout p {
+  margin-bottom: 3px;
+}
+@container (max-width:365px) {
+  .game .shelfHead button {
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+  .shelfHead {
+    font-size: 11px;
+  }
+}

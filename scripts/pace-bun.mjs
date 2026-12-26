@@ -38,7 +38,12 @@ try {
     await target.tap();
   };
   const shot = (tag) =>
-    page.screenshot({ path: join(tmpdir(), "dgy-pace-" + root.port + "-bun-" + tag + ".png") });
+    page.screenshot({
+      path: join(
+        tmpdir(),
+        "dgy-pace-" + root.port + "-bun-" + (firstDayOnly ? "single-" : "") + tag + ".png",
+      ),
+    });
   await page.goto(new URL("bungeoppang", root).href);
   await one("[data-stock-open]").waitFor();
   await shot("start");
@@ -131,10 +136,238 @@ try {
     return "drag";
   };
 
+  const amount = (text) => {
+    const match = text.match(/([−-]?[\d,]+)원/);
+    assert.ok(match, "금액 누락 " + text);
+    return Number(match[1].replaceAll(",", "").replace("−", "-"));
+  };
+  const readBudget = async () => {
+    const status = one("[data-counter-status]");
+    await status.waitFor();
+    const result = await status.evaluate((el) => ({
+      cash: Number(el.dataset.cash),
+      available: Number(el.dataset.available),
+    }));
+    for (const n of Object.values(result)) assert.ok(Number.isSafeInteger(n) && n >= 0, "재료비 잔액 오류");
+    return result;
+  };
+  const readCart = async () => {
+    const cart = one("[data-cart][open]");
+    await cart.waitFor();
+    await hiddenOrders();
+    const rows = await cart.locator("[data-pack]").evaluateAll((packs) =>
+      packs.map((b) => ({
+        label: b.querySelector("b").innerText,
+        text: b.querySelector("small").innerText,
+        qty: Number(b.querySelector("[data-qty]").dataset.qty),
+        portions: Number(b.querySelector("[data-servings]").dataset.servings),
+      })),
+    );
+    const invoice = Number(await one("[data-stock-buy]").getAttribute("data-invoice"));
+    const budget = Number(await cart.getAttribute("data-available"));
+    const prices = rows.map((r) => amount(r.text));
+    assert.equal(
+      invoice,
+      rows.reduce((v, r, i) => v + prices[i] * r.qty, 0),
+      "보관 재료를 포함해 중복 결제함",
+    );
+    return { budget, invoice, prices, rows };
+  };
+  // Only use labels, supply quantities and prices exposed to the player.
+  // Grow in the morning, after allowing for supplies at today's wholesale prices.
+  let heated = false;
+  const grow = async (day, available, reserve) => {
+    if (day === 1 || available <= reserve) return;
+    await tap(btn("가게 키우기"));
+    await timer.read((await one("h2").innerText()) + " " + (await one("strong").innerText()), 3);
+    const bought = [];
+    for (const key of ["expand", 0, 2, 3, 4, 1]) {
+      const target = one((key === "expand" ? "[data-expand]" : '[data-upgrade="' + key + '"]') + ":enabled");
+      if (!(await target.count())) continue;
+      const cost = amount(await target.innerText());
+      // The heated display is optional. Leave a little extra for the next location's fillings.
+      const buffer = key === "expand" ? 1500 : key === 4 ? 3000 : 0;
+      if (available - cost < reserve + buffer) continue;
+      await timer.read(
+        await target.evaluate((n) => (n.hasAttribute("data-upgrade") ? n.parentNode.innerText : n.innerText)),
+        2,
+      );
+      await tap(target);
+      available -= cost;
+      bought.push(key);
+      if (key === 4) heated = true;
+      if (key === "expand") reserve += buffer;
+    }
+    await tap(btn("가게로 돌아가기"));
+    assert.equal((await readBudget()).available, available, "투자 후 남은 재료비 불일치");
+    console.log("SHOP", day, JSON.stringify({ reserve, bought, available }));
+  };
+  const supply = async (day, lastCustomers, festival) => {
+    if (await one("[data-work]:enabled").isVisible()) {
+      await timer.read(await one("[data-work]").innerText(), 2);
+      await tap(one("[data-work]"));
+    }
+    const start = await readBudget();
+    if (day === 1) assert.deepEqual(start, { cash: 5000, available: 5000 }, "시작 자금 확인");
+    const price = Number(await one("[data-market]").getAttribute("data-cost"));
+    const goal = Math.max(15, Math.min(39, 3 * (lastCustomers + 1)));
+    await grow(day, start.available, Math.max(350, price) * goal + 500);
+    const wallet = await readBudget();
+    await timer.read(await one("[data-stock-open]").innerText());
+    await tap(one("[data-stock-open]"));
+    const draft = await readCart();
+    assert.equal(draft.budget, wallet.available, "장보기 가능액 불일치");
+    if (day === 1) {
+      await shot("stock");
+      await timer.read(
+        (await one("[data-cart] p").innerText()) + " " + (await one("[data-cart] footer small").innerText()),
+      );
+    }
+    // The shop's starter basket accounts for sealed bags. Extend it with matching batter and fillings
+    // only while both fit. During a festival, spread the safety stock over the unlocked flavors.
+    const { prices, rows } = draft;
+    let spare = draft.budget - draft.invoice;
+    assert.ok(spare >= 0, "기본 장바구니가 보유액을 초과함");
+    const stock = rows.map((r) => r.portions);
+    // On opening day, make the trial batch first and buy the last pair of bags afterwards.
+    const target = day === 1 ? stock[0] : Math.min(48, Math.max(goal, stock[0] + (festival ? 6 : 3)));
+    while (
+      Math.min(
+        stock[0],
+        stock.slice(1).reduce((a, b) => a + b, 0),
+      ) < target
+    ) {
+      const total = stock.slice(1).reduce((a, b) => a + b, 0);
+      const flour = stock[0] <= total ? prices[0] : 0;
+      const flavors = stock
+        .map((_, i) => i)
+        .slice(1)
+        .filter((i) => stock[i] < 48 && prices[i] + flour <= spare)
+        .sort((a, b) => stock[a] - stock[b] || prices[a] - prices[b]);
+      const filling = total <= stock[0] ? flavors[0] : null;
+      if (flour > spare || filling === undefined) break;
+      const toAdd = [...(flour ? [0] : []), ...(filling ? [filling] : [])];
+      for (const i of toAdd) {
+        await tap(btn(rows[i].label + " 한 봉 담기"));
+        spare -= prices[i];
+        stock[i] += 3;
+      }
+    }
+    const final = await readCart();
+    assert.deepEqual(
+      final.rows.map((r) => r.portions),
+      stock,
+      "보관 재료와 주문 수량의 합계 오류",
+    );
+    assert.equal(final.invoice, draft.budget - spare, "실제 장바구니 합계 불일치");
+    const buy = one("[data-stock-buy]:enabled");
+    await timer.read(await buy.innerText(), 2);
+    await tap(buy);
+    await buy.waitFor({ state: "hidden" });
+    await hiddenOrders();
+    const ready = await readBudget();
+    assert.deepEqual(ready, { cash: wallet.cash, available: spare }, "장보기 예약액과 지갑 불일치");
+    console.log(
+      "STOCK",
+      day,
+      JSON.stringify({ cash: wallet.cash, budget: draft.budget, invoice: final.invoice, spare, stock }),
+    );
+    return { ...ready, invoice: final.invoice, stock };
+  };
+  const bakeAhead = async (day, purchase) => {
+    await timer.read(await one("[data-bake-ahead]").innerText(), 2);
+    await tap(one("[data-bake-ahead]"));
+    await page.locator("[data-game=bun][data-preparing=true]").waitFor();
+    await hiddenOrders();
+    const trays = one("[data-tray]");
+    assert.equal(await trays.getAttribute("data-heated"), String(heated), "온열 매대 설치 상태 불일치");
+    const { stock } = purchase;
+    const batch = Math.min(stock[0], stock.length === 2 ? 2 : heated ? 3 : 1);
+    const fill = stock.slice(1).indexOf(Math.max(...stock.slice(1)));
+    const menu = one('[data-menu="' + fill + '"]');
+    if ((await menu.getAttribute("aria-pressed")) !== "true") await tap(menu);
+    const since = performance.now();
+    let taps = 0,
+      swipes = 0;
+    while (Number(await trays.getAttribute("data-count")) < batch) {
+      assert.ok(performance.now() - since < 15000, "미리 굽기 진행 불가");
+      const ui = await counter();
+      if (ui.paused) {
+        await attempt(one("[data-pause]"));
+        continue;
+      }
+      assert.equal(ui.guest, null, "개점 전 손님 등장");
+      assert.ok(!ui.pans.some((p) => p.phase === "burn"), "개점 전 빵을 태웠어요");
+      const filled =
+        ui.pans.filter((p) => p.phase !== "empty").length + Number(await trays.getAttribute("data-count"));
+      const stage =
+        ["ready", "flip", "fill"].find((s) => ui.pans.some((p) => p.phase === s)) ||
+        (filled < batch ? "empty" : null);
+      if (stage) {
+        const result = await touchPans(ui.pans, stage, stage === "empty" ? batch - filled : batch);
+        if (result) taps++;
+        if (result === "drag") swipes++;
+      } else await page.waitForTimeout(70);
+    }
+    assert.equal(await one("[data-round-event]").count(), 0, "영업 전 사건 공개");
+    const back = one("[data-prep-back]");
+    await tap(back);
+    await one("[data-stock-open]").waitFor();
+    const reserved = await readBudget();
+    assert.equal(reserved.available, purchase.available, "준비로 복귀하자 예약액이 달라짐");
+    await hiddenOrders();
+    // After baking, checkout must only charge new bags. Keep a small reserve of the most depleted filling.
+    let extra = 0;
+    if (day === 1 || (stock.length > 2 && purchase.available > 0)) {
+      await tap(one("[data-stock-open]"));
+      const top = await readCart();
+      assert.equal(top.budget, purchase.available, "미리 구운 뒤 구매 한도에서 기존 재료비가 빠지지 않음");
+      assert.equal(top.invoice, 0, "추가 구매가 이전 결제액까지 청구함");
+      assert.equal(top.rows[0].portions, stock[0] - batch, "사용한 반죽 복원됨");
+      assert.equal(top.rows[1 + fill].portions, stock[1 + fill] - batch, "사용한 속 복원됨");
+      const low = top.rows
+        .map((row, i) => ({ i, ...row }))
+        .slice(1)
+        .sort((a, b) => a.portions - b.portions)[0];
+      const add =
+        day === 1 && top.prices[0] + top.prices[low.i] <= top.budget
+          ? [0, low.i]
+          : low.portions < 6 && top.prices[low.i] <= top.budget
+            ? [low.i]
+            : [];
+      if (add.length) {
+        for (const i of add) {
+          await tap(btn(top.rows[i].label + " 한 봉 담기"));
+          extra += top.prices[i];
+        }
+        assert.equal((await readCart()).invoice, extra, "추가 청구액 오류");
+        await timer.read(await one("[data-stock-buy]").innerText(), 2);
+        await tap(one("[data-stock-buy]:enabled"));
+      } else await tap(btn("장보기 닫기"));
+      await one("[data-cart][open]").waitFor({ state: "hidden" });
+      const paid = await readBudget();
+      assert.deepEqual(
+        paid,
+        { cash: purchase.cash, available: purchase.available - extra },
+        "추가 장보기 후 총액 오류",
+      );
+    }
+    console.log(
+      "PREP",
+      day,
+      JSON.stringify({ batch, taps, swipes, extra, remaining: purchase.available - extra }),
+    );
+    return { batch, extra };
+  };
+
   let lastCustomers = 0;
+  let debt = 1_000_000_000;
   timer.start();
   for (let day = 1; day <= 12; day++) {
     await hiddenOrders();
+    const ledger = one("[data-ledger-open]");
+    assert.equal(Number(await ledger.getAttribute("data-debt")), debt, "개점 전 상환 장부 불일치");
+    if (day === 1) await timer.read(await ledger.innerText());
     const mission = await one("[data-mission]").innerText();
     const market = await one("[data-market]").innerText();
     await timer.read(
@@ -153,37 +386,8 @@ try {
       await tap(one("[data-festival]"));
       if (lastCustomers < 7 && (await btn("판매가 내리기").isEnabled())) await tap(btn("판매가 내리기"));
     }
-    const cheap = await btn("판매가 내리기").isDisabled();
-    await timer.read(await one("[data-stock-open]").innerText());
-    await tap(one("[data-stock-open]"));
-    const buy = one("[data-stock-buy]:enabled");
-    await buy.waitFor();
-    await hiddenOrders();
-    if (day === 1) {
-      await shot("stock");
-      await timer.read(
-        (await one("[data-cart] p").innerText()) + " " + (await one("[data-cart] footer small").innerText()),
-      );
-    }
-    // Stock a reserve based on the stand size and yesterday's traffic.
-    const topUp = async (name) => {
-      const add = btn(name + " 한 봉 담기");
-      if ((await add.isVisible()) && (await add.isEnabled())) await tap(add);
-    };
-    const larger = await btn("고구마 한 봉 담기").isVisible();
-    if (!larger || cheap || lastCustomers >= 7) {
-      await topUp("반죽");
-      if (!larger) await topUp("팥");
-      await topUp("슈크림");
-      if (await btn("치즈 한 봉 담기").isVisible()) await topUp("고구마");
-    }
-    if (story && festival) {
-      for (const name of ["반죽", "고구마", "치즈", "피자"]) await topUp(name);
-    }
-    await timer.read(await buy.innerText(), 2);
-    await tap(buy);
-    await buy.waitFor({ state: "hidden" });
-    await hiddenOrders();
+    const stock = await supply(day, lastCustomers, festival);
+    const pre = await bakeAhead(day, stock);
     if (day === 1) await timer.read(await one("[data-begin-day]").innerText());
     await tap(one("[data-begin-day]"));
     const cooking = performance.now();
@@ -192,13 +396,9 @@ try {
     assert.equal(first?.guest, null, "첫 손님이 개점과 동시에 등장함");
     assert.ok(first.seconds >= 58 && first.seconds <= 60, "60초 영업 확인");
     console.log("OPEN", day, first.seconds);
-    // A first-time player tries filling the display. Later story runs avoid cold stock by awaiting a flavor.
-    // Without a pan tap, the game master still interrupts before the first guest arrives.
+    assert.equal(Number(await one("[data-tray]").getAttribute("data-count")), pre.batch, "미리 구운 빵 누락");
+    // The first batch is already on display. Wait for the incident, then bake to incoming orders.
     const incident = one("dialog[open] [data-round-event]");
-    const startedBaking =
-      (!story || (await game.locator("[data-menu]").count()) <= 1) &&
-      !(await incident.isVisible()) &&
-      (await attempt(one('[data-pan][data-stage="empty"]:enabled')));
     await incident.waitFor();
     const eventAt = performance.now();
     await timer.read(await incident.innerText(), 2);
@@ -208,7 +408,7 @@ try {
     const visitors = new Set(),
       served = new Set();
     let swipes = 0,
-      presses = Number(startedBaking),
+      presses = 0,
       fills = 0,
       switches = 0,
       help = 0,
@@ -386,9 +586,29 @@ try {
         trayReport,
       }),
     );
-    if (startedBaking || guests) assert.ok(fills > 0 && shelfMoves > 0, "직접 속을 채워 매대에 옮기지 못함");
+    if (fills > 0 && guests > 1) assert.ok(shelfMoves > 0, "직접 속을 채운 빵을 매대에 옮기지 못함");
     if (day === 1) assert.ok(guests > 0 && packs > 0, "첫날 손님 포장 누락");
     if (day === 4 || day === 1) await shot("d" + day);
+    // Do not subtract the reservation twice. Net income already includes purchased bags.
+    const profit = amount(await one("[data-ending] strong").innerText());
+    const prize = ending.includes("겨울장 상금") ? amount(ending.split("겨울장 상금")[1]) : 0;
+    const cost = stock.invoice;
+    assert.equal(Math.abs(amount(ending.split("오늘 산 재료")[1])), cost + pre.extra, "영수증 재료비 불일치");
+    const paid = Math.min(debt, Math.max(0, Math.floor(profit / 10)));
+    const balance = stock.available + cost + profit + prize - paid;
+    debt -= paid;
+    assert.equal(
+      Number(await one("[data-ending] [data-personal]").getAttribute("data-personal")),
+      paid,
+      "마감 상환액과 이익의 10% 불일치",
+    );
+    assert.equal(
+      Number(await one("[data-ending] [data-debt]").getAttribute("data-debt")),
+      debt,
+      "마감 후 빚 불일치",
+    );
+    const expected = { debt, paid, profit, prize, cost: cost + pre.extra, balance };
+    console.log("RECEIPT", day, JSON.stringify(expected));
     const finished = ending.includes("막차가 떠난 강변");
     const stop = firstDayOnly || (!story && day === 4) || finished || day === 12;
     if (stop) await shot("result");
@@ -397,39 +617,20 @@ try {
         " " +
         (await one("[data-ending] strong").innerText()) +
         " " +
+        (await one("[data-ending] [data-debt]").innerText()) +
+        " " +
         (ending.split("♥ ")[1]?.split("\n")[0] || ""),
       stop ? 1 : 2,
     );
     await tap(one("[data-confirm-close]"));
     await one("[data-turn=prep]").waitFor();
+    assert.equal(Number(await ledger.getAttribute("data-debt")), debt, "순이익 10% 상환액 불일치");
+    assert.equal((await readBudget()).cash, Math.max(0, balance), "이월 보유금과 영수증 불일치");
     timer.lap(day + "일차 마감");
     if (stop) {
       timer.end(finished ? "겨울 이야기 완성" : verdict);
       if (story) assert.ok(finished, "12일 안에 겨울 이야기 결말에 도달하지 못했습니다");
       break;
-    }
-    if (day < 6 || (story && !festival)) {
-      await tap(btn("가게 키우기"));
-      await timer.read((await one("h2").innerText()) + " " + (await one("strong").innerText()), 3);
-      for (const selector of [
-        "[data-expand]",
-        '[data-upgrade="0"]',
-        '[data-upgrade="2"]',
-        '[data-upgrade="3"]',
-        '[data-upgrade="1"]',
-      ]) {
-        const target = one(selector + ":enabled");
-        if (await target.count()) {
-          await timer.read(
-            await target.evaluate((n) =>
-              n.parentNode.className.includes("upgrade") ? n.parentNode.innerText : n.innerText,
-            ),
-            2,
-          );
-          await tap(target);
-        }
-      }
-      await tap(btn("가게로 돌아가기"));
     }
   }
   assert.deepEqual(errors, []);
