@@ -9,8 +9,8 @@ describe('coupleAnniversary', () => {
     });
     const hundredDay = result.anniversaries.find((a) => a.label === '100일');
     expect(hundredDay).toBeDefined();
-    // 2023-01-01 + 99일 = 2023-04-09
-    expect(hundredDay!.date).toBe('2023-04-09');
+    // 2023-01-01 + 99일 = 2023-04-10
+    expect(hundredDay!.date).toBe('2023-04-10');
     expect(hundredDay!.daysFromStart).toBe(100);
   });
 
@@ -21,8 +21,8 @@ describe('coupleAnniversary', () => {
     });
     const oneYear = result.anniversaries.find((a) => a.label === '1주년');
     expect(oneYear).toBeDefined();
-    // 2023-01-01 + 365일 = 2023-12-31
-    expect(oneYear!.date).toBe('2023-12-31');
+    // 2023-01-01 + 365일 = 2024-01-01
+    expect(oneYear!.date).toBe('2024-01-01');
     expect(oneYear!.daysFromStart).toBe(366);
   });
 
@@ -64,3 +64,10 @@ describe('coupleAnniversary', () => {
     expect(result.anniversaries).toHaveLength(15);
   });
 });
+
+it("윤년이 끼어도 주년은 같은 달의 같은 날이고 당일은 지난 날이 아니다",()=>{
+ const r=calculateCoupleAnniversary({startDate:"2023-03-01",referenceDate:"2024-03-01"});
+ expect(r.anniversaries.find(a=>a.label==="1주년")).toMatchObject({date:"2024-03-01",daysUntil:0,isPast:false,daysFromStart:367});
+ expect(r.currentYears).toBe(1);
+ expect(calculateCoupleAnniversary({startDate:"2024-02-29",referenceDate:"2025-02-28"}).anniversaries.find(a=>a.label==="1주년")?.date).toBe("2025-02-28");
+})

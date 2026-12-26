@@ -7,10 +7,10 @@ describe("calculateElectricityBill", () => {
     expect(result.tier).toBe(1);
     expect(result.basicCharge).toBe(910);
     expect(result.usageCharge).toBe(12_000); // 100 * 120
-    expect(result.subtotal).toBe(12_910);
-    expect(result.vat).toBe(1_291);
-    expect(result.powerFundLevy).toBe(477); // 12910 * 0.037 = 477.67
-    expect(result.totalBill).toBe(14_678); // 12910 + 1291 + 477
+    expect(result.subtotal).toBe(14_310);
+    expect(result.vat).toBe(1_431);
+    expect(result.powerFundLevy).toBe(380);
+    expect(result.totalBill).toBe(16_120);
   });
 
   it("TC-21-2: 300kWh → 2구간", () => {
@@ -46,4 +46,17 @@ describe("calculateElectricityBill", () => {
     expect(result.avgUnitPrice).toBeGreaterThan(0);
     expect(result.avgUnitPrice).toBe(Math.round(result.totalBill / 200));
   });
+});
+
+it("하계 누진 경계와 동하계 초과 요금을 분리한다",()=>{
+  const bill=(monthlyKwh:number,month:number)=>calculateElectricityBill({monthlyKwh,month});
+  expect(bill(300,7)).toMatchObject({tier:1,usageCharge:36000,climateCharge:2700,fuelAdjustment:1500});
+  expect(bill(301,8).tier).toBe(2);
+  expect(bill(450,8).tier).toBe(2);
+  expect(bill(451,8).tier).toBe(3);
+  expect(bill(1001,1).usageCharge-bill(1000,1).usageCharge).toBe(736);
+  expect(bill(1001,3).usageCharge-bill(1000,3).usageCharge).toBe(307);
+  expect(bill(1001,7).tier4).toBe(1);
+  expect(bill(300,12).totalBill%10).toBe(0);
+  expect(()=>bill(-1,2)).toThrow(RangeError);
 });

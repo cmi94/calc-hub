@@ -27,7 +27,7 @@ describe("calculateCapitalGainsTax", () => {
       isAdjustedArea: false,
     });
     expect(result.isExempt).toBe(false);
-    expect(result.taxRate).toBe(0.70);
+    expect(result.taxRate).toBe(0.7);
   });
 
   it("TC-17-3: 양도차익 계산", () => {
@@ -55,7 +55,7 @@ describe("calculateCapitalGainsTax", () => {
       isAdjustedArea: false,
     });
     // 고가주택 처리 — longTermDeductionRate = 5*0.04 + 5*0.04 = 0.40
-    expect(result.longTermDeductionRate).toBe(0.40);
+    expect(result.longTermDeductionRate).toBe(0.4);
     expect(result.isExempt).toBe(false);
     expect(result.warning).toContain("12억 초과");
   });
@@ -85,5 +85,32 @@ describe("calculateCapitalGainsTax", () => {
     });
     expect(result.capitalGain).toBe(0);
     expect(result.totalTax).toBe(0);
+  });
+
+  const apt = {
+    transferPrice: 2_000_000_000,
+    acquisitionPrice: 1_000_000_000,
+    necessaryExpenses: 0,
+    holdingYears: 15,
+    residenceYears: 0,
+    houseCount: "two",
+    isAdjustedArea: true,
+  } as const;
+  it("중과는 기본 누진세에 20·30%p 가산, 장기공제 배제", () => {
+    expect(calculateCapitalGainsTax(apt).calculatedTax).toBe(582_510_000);
+    expect(calculateCapitalGainsTax({ ...apt, houseCount: "three" }).calculatedTax).toBe(682_260_000);
+    expect(calculateCapitalGainsTax({ ...apt, surchargeExempt: true }).longTermDeductionRate).toBe(0.3);
+  });
+  it("1년 이상 2년 미만 보유 중과와 60% 단기세율을 비교한다", () => {
+    expect(calculateCapitalGainsTax({ ...apt, holdingYears: 1 }).calculatedTax).toBe(598_500_000);
+    expect(calculateCapitalGainsTax({ ...apt, holdingYears: 1, houseCount: "three" }).calculatedTax).toBe(
+      682_260_000,
+    );
+  });
+  it("고가 주택 1채는 초과 비율에 보유·거주 합산 공제", () => {
+    const r = calculateCapitalGainsTax({ ...apt, houseCount: "one", residenceYears: 2 });
+    expect(r.capitalGain).toBe(400_000_000);
+    expect(r.longTermDeductionRate).toBe(0.48);
+    expect(r.taxableIncome).toBe(205_500_000);
   });
 });

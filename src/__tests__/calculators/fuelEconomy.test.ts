@@ -51,3 +51,9 @@ describe("calculateFuelEconomy", () => {
     expect(result.annualFuelCost).toBeUndefined();
   });
 });
+
+it("월 단위 반올림 전 금액으로 연간 비용을 계산하고 0 L를 거절한다",()=>{
+  const input={distance:3,fuelUsed:1,fuelPrice:1000,monthlyDistance:1};
+  expect(calculateFuelEconomy(input).annualFuelCost).toBe(4000);
+  expect(()=>calculateFuelEconomy({...input,fuelUsed:0})).toThrow(RangeError);
+});

@@ -1,4 +1,5 @@
 "use client";
+import { pastDate, seoulDate } from "@/lib/utils/civilDate";
 
 import { useState } from "react";
 import { calculatePastLife, type PastLifeResult, type PastLifeInput } from "@/lib/calculators/pastLife";
@@ -13,8 +14,8 @@ export default function PastLifeCalculator() {
   const [error, setError] = useState("");
 
   function handleCalculate() {
-    if (!birthDate) {
-      setError("생년월일을 입력해주세요.");
+    if (!pastDate(birthDate)) {
+      setError("오늘까지 실제로 있는 생년월일을 입력해 주세요.");
       return;
     }
     setError("");
@@ -36,7 +37,7 @@ export default function PastLifeCalculator() {
           <DateInput
             value={birthDate}
             onChange={(v) => { setBirthDate(v); setResult(null); setError(""); }}
-            max={new Date().toISOString().split("T")[0]}
+            max={seoulDate()}
             focusColor="purple"
           />
         </div>
@@ -60,7 +61,7 @@ export default function PastLifeCalculator() {
           </div>
         </div>
 
-        {error && <p className="text-red-500 text-sm">{error}</p>}
+        {error && <p role="alert" className="text-red-500 text-sm">{error}</p>}
 
         <button
           onClick={handleCalculate}

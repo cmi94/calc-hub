@@ -1,110 +1,92 @@
 "use client";
 
 import { useState } from "react";
-import { calculateAreaConverter } from "@/lib/calculators/areaConverter";
-
+import { calculateAreaConverter, type AreaConverterInput } from "@/lib/calculators/areaConverter";
+const units = [
+  ["sqm", "제곱미터", "㎡"],
+  ["pyeong", "평", "평"],
+  ["sqft", "제곱피트", "ft²"],
+] as const;
 export default function AreaConverterCalculator() {
-  const [pyeongInput, setPyeongInput] = useState("");
-  const [sqmInput, setSqmInput] = useState("");
-  const [sqft, setSqft] = useState<number | null>(null);
-
-  function handlePyeongChange(val: string) {
-    setPyeongInput(val);
-    const num = parseFloat(val);
-    if (!isNaN(num) && num >= 0) {
-      const result = calculateAreaConverter({ value: num, unit: "pyeong" });
-      setSqmInput(String(result.sqm));
-      setSqft(result.sqft);
-    } else {
-      setSqmInput("");
-      setSqft(null);
-    }
-  }
-
-  function handleSqmChange(val: string) {
-    setSqmInput(val);
-    const num = parseFloat(val);
-    if (!isNaN(num) && num >= 0) {
-      const result = calculateAreaConverter({ value: num, unit: "sqm" });
-      setPyeongInput(String(result.pyeong));
-      setSqft(result.sqft);
-    } else {
-      setPyeongInput("");
-      setSqft(null);
-    }
-  }
-
-  const pyeongNum = parseFloat(pyeongInput);
-  const sqmNum = parseFloat(sqmInput);
-
+  const [unit, setUnit] = useState<AreaConverterInput["unit"]>("sqm");
+  const [raw, setRaw] = useState("");
+  const value = Number(raw);
+  const invalid = raw !== "" && (!Number.isFinite(value) || value < 0 || value > Number.MAX_SAFE_INTEGER);
+  const result = raw !== "" && !invalid ? calculateAreaConverter({ unit, value }) : null;
   return (
-    <div className="w-full max-w-lg mx-auto space-y-6">
-      <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
-        <p className="text-sm text-gray-500">어느 쪽에 입력해도 자동으로 환산됩니다.</p>
-
-        <div className="grid grid-cols-2 gap-4 items-center">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">평 (坪)</label>
-            <input
-              type="number"
-              value={pyeongInput}
-              onChange={(e) => handlePyeongChange(e.target.value)}
-              placeholder="예: 32"
-              step="0.01"
-              className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">㎡ (제곱미터)</label>
-            <input
-              type="number"
-              value={sqmInput}
-              onChange={(e) => handleSqmChange(e.target.value)}
-              placeholder="예: 105.78"
-              step="0.01"
-              className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-        </div>
-
-        {/* 실시간 환산 결과 */}
-        {!isNaN(pyeongNum) && !isNaN(sqmNum) && pyeongInput && sqmInput && (
-          <div className="bg-blue-50 rounded-xl p-4 space-y-3">
-            <div className="flex justify-between text-sm">
-              <span className="text-blue-700 font-medium">평</span>
-              <span className="font-bold text-blue-900">{pyeongNum.toLocaleString("ko-KR")} 평</span>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-blue-700 font-medium">㎡ (제곱미터)</span>
-              <span className="font-bold text-blue-900">{sqmNum.toLocaleString("ko-KR")} ㎡</span>
-            </div>
-            {sqft !== null && (
-              <div className="flex justify-between text-sm border-t border-blue-200 pt-3">
-                <span className="text-blue-700 font-medium">sqft (제곱피트)</span>
-                <span className="font-bold text-blue-900">{sqft.toLocaleString("ko-KR")} ft²</span>
-              </div>
-            )}
-          </div>
-        )}
+    <div className="space-y-6 max-w-lg mx-auto text-sm text-gray-700">
+      <p>칸 하나에 면적을 입력하면 다른 두 단위로 바로 바꿔요. 결과는 소수점 둘째 자리까지 반올림합니다.</p>
+      <div className="grid gap-3">
+        {units.map(([id, name, label]) => (
+          <label key={id} className="block font-medium">
+            {name}
+            <span className="relative block mt-1">
+              <input
+                type="number"
+                inputMode="decimal"
+                step="any"
+                min="0"
+                aria-label={name}
+                value={unit === id ? raw : (result?.[id] ?? "")}
+                onChange={(e) => {
+                  setUnit(id);
+                  setRaw(e.target.value);
+                }}
+                className="w-full rounded-lg border border-gray-300 p-3 pr-14 text-right text-lg"
+              />
+              <span className="absolute right-4 top-4">{label}</span>
+            </span>
+          </label>
+        ))}
       </div>
-
-      {/* 참고 환산표 */}
-      <div className="bg-white rounded-2xl border border-gray-200 p-6">
-        <h3 className="text-sm font-semibold text-gray-700 mb-3">자주 쓰는 평수 환산표</h3>
-        <div className="space-y-1.5 text-sm">
-          {[10, 20, 25, 30, 33, 40, 50, 60, 85].map((p) => {
-            const r = calculateAreaConverter({ value: p, unit: "pyeong" });
-            return (
-              <div key={p} className="flex justify-between py-1 border-b border-gray-50">
-                <span className="text-gray-700">{p}평</span>
-                <span className="text-gray-500">{r.sqm} ㎡</span>
-              </div>
-            );
-          })}
-        </div>
+      {invalid && (
+        <p role="alert" className="text-red-700">
+          0 이상의 면적을 입력하세요.
+        </p>
+      )}
+      <div role="status" className="rounded-xl p-4 text-blue-800 bg-blue-50 font-semibold break-words">
+        {result
+          ? units.map(([id, , label]) => result[id].toLocaleString("ko-KR") + " " + label).join(" ≈ ")
+          : "자주 찾는 면적을 아래에서 골라 보세요."}
       </div>
-
-      <p className="text-xs text-gray-400 text-center">1평 = 3.30579 ㎡ 기준</p>
+      <div className="flex flex-wrap gap-2">
+        {[59, 74, 84, 102, 114].map((n) => (
+          <button
+            type="button"
+            key={n}
+            onClick={() => {
+              setUnit("sqm");
+              setRaw(String(n));
+            }}
+            className="border p-3 rounded-lg hover:bg-blue-50"
+          >
+            {n}㎡
+          </button>
+        ))}
+        <button type="button" className="underline p-3" onClick={() => setRaw("")}>
+          지우기
+        </button>
+      </div>
+      <p>
+        1㎡는 0.3025평입니다. 아파트 전용면적과 공용면적을 포함한 공급면적은 다르니 같은 종류끼리 비교하세요.
+      </p>
+      <h2 className="font-bold text-lg">자주 찾는 평수</h2>
+      <div>
+        {[10, 20, 25, 30, 33, 40, 50, 60, 85].map((n) => (
+          <button
+            key={n}
+            type="button"
+            onClick={() => {
+              setUnit("pyeong");
+              setRaw(String(n));
+            }}
+            className="w-full border-b flex justify-between py-3 hover:bg-blue-50"
+          >
+            <span>{n}평</span>
+            <b>{calculateAreaConverter({ unit: "pyeong", value: n }).sqm} ㎡</b>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

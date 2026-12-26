@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { generateLotto, getBallColor, type LottoResult } from "@/lib/calculators/lotto";
+import { generateLotto, getBallColor, getBallTextColor, type LottoResult } from "@/lib/calculators/lotto";
 
 function Ball({ number }: { number: number }) {
   return (
     <span
       className="w-9 h-9 rounded-full flex items-center justify-center text-white font-bold text-sm shadow-sm"
-      style={{ backgroundColor: getBallColor(number) }}
+      style={{ backgroundColor: getBallColor(number),color:getBallTextColor(number) }}
     >
       {number}
     </span>
@@ -24,8 +24,7 @@ export default function LottoCalculator() {
   function parseNumbers(raw: string): number[] {
     return raw
       .split(/[,\s]+/)
-      .map((s) => Number(s.trim()))
-      .filter((n) => !isNaN(n) && n >= 1 && n <= 45);
+      .filter(Boolean).map(s=>/^\d+$/.test(s)?Number(s):NaN);
   }
 
   function handleGenerate() {
@@ -35,6 +34,9 @@ export default function LottoCalculator() {
     const fixedUnique = [...new Set(fixed)];
     const excludeUnique = [...new Set(exclude)];
 
+    setResult(null);
+    if([...fixedUnique,...excludeUnique].some(n=>!Number.isInteger(n)||n<1||n>45)){setError("1부터 45까지의 정수를 쉼표나 공백으로 구분해 주세요.");return;}
+    if(excludeUnique.length>39){setError("최소 6개가 남아야 해요. 제외 번호를 39개 이하로 줄여 주세요.");return;}
     if (fixedUnique.length > 5) {
       setError("고정 번호는 최대 5개까지 설정할 수 있습니다.");
       return;
@@ -60,7 +62,7 @@ export default function LottoCalculator() {
             {[1,2,3,4,5,6,7,8,9,10].map((n) => (
               <button
                 key={n}
-                onClick={() => setSetCount(n)}
+                aria-pressed={setCount===n} onClick={() => {setSetCount(n);setResult(null);}}
                 className={`w-9 h-9 rounded-lg border text-sm font-medium transition-colors ${
                   setCount === n
                     ? "bg-blue-600 border-blue-600 text-white"
@@ -81,7 +83,7 @@ export default function LottoCalculator() {
           <input
             type="text"
             value={fixedInput}
-            onChange={(e) => setFixedInput(e.target.value)}
+            onChange={(e) => {setFixedInput(e.target.value);setError("");setResult(null)}}
             placeholder="예: 7, 14, 21"
             className="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
@@ -95,13 +97,13 @@ export default function LottoCalculator() {
           <input
             type="text"
             value={excludeInput}
-            onChange={(e) => setExcludeInput(e.target.value)}
+            onChange={(e) => {setExcludeInput(e.target.value);setError("");setResult(null)}}
             placeholder="예: 1, 2, 3"
             className="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
 
-        {error && <p className="text-red-500 text-sm">{error}</p>}
+        {error && <p role="alert" className="text-red-500 text-sm">{error}</p>}
 
         <button
           onClick={handleGenerate}

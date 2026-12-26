@@ -17,13 +17,13 @@ describe("addMonths", () => {
 });
 
 describe("calculateMilitaryDischarge", () => {
-  it("TC-27-1: 육군 2025-01-01 입대 → 전역일 2026-07-01", () => {
+  it("TC-27-1: 육군 2025-01-01 입대 → 전역일 2026-06-30", () => {
     const result = calculateMilitaryDischarge({
       enlistmentDate: "2025-01-01",
       branchKey: "army",
       today: "2026-04-23",
     });
-    expect(result.dischargeDate).toBe("2026-07-01");
+    expect(result.dischargeDate).toBe("2026-06-30");
     expect(result.branchLabel).toBe("육군·해병대");
   });
 
@@ -66,10 +66,19 @@ describe("calculateMilitaryDischarge", () => {
       branchKey: "airforce",
       today: "2026-04-23",
     });
-    expect(result.dischargeDate).toBe("2026-10-01");
+    expect(result.dischargeDate).toBe("2026-09-30");
   });
 
   it("TC-27-6: 전문연구요원 36개월", () => {
     expect(SERVICE_PERIODS.research.months).toBe(36);
   });
+});
+
+it("말일이 짧은 달, 입영 첫날, 산업기능요원 구분", () => {
+  const first=calculateMilitaryDischarge({enlistmentDate:"2025-08-31",today:"2025-08-31",branchKey:"army"});
+  expect(first.dischargeDate).toBe("2027-02-28");
+  expect(first.daysServed).toBe(1);
+  expect(first.daysRemaining).toBe(first.serviceDays-1);
+  expect(SERVICE_PERIODS.industrialActive.months).toBe(34);
+  expect(SERVICE_PERIODS.industrial.months).toBe(23);
 });

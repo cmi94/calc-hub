@@ -1,3 +1,4 @@
+import CalcTools from "@/components/calculator/CalcTools";
 import type { Metadata } from "next";
 import TarotCalculator from "@/components/calculators/TarotCalculator";
 
@@ -13,7 +14,7 @@ export default function TarotDailyPage() {
       <div className="max-w-lg mx-auto">
         <h1 className="text-2xl font-bold text-gray-900 mb-2 text-center">오늘의 타로</h1>
         <p className="text-sm text-gray-500 text-center mb-8">타로 카드가 전하는 오늘의 메시지</p>
-        <TarotCalculator />
+        <CalcTools name="tarot-daily"><TarotCalculator /></CalcTools>
       </div>
     </main>
   );

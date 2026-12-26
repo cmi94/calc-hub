@@ -6,6 +6,7 @@ import {
   SERVICE_PERIODS,
   type MilitaryDischargeResult,
 } from "@/lib/calculators/militaryDischarge";
+import { isCalendarDay } from "@/lib/calculators/dday";
 import DateInput from "@/components/ui/DateInput";
 
 export default function MilitaryDischargeCalculator() {
@@ -16,14 +17,10 @@ export default function MilitaryDischargeCalculator() {
 
   function handleCalculate() {
     if (!enlistmentDate) {
-      setError("입대일을 입력해주세요.");
+      setError("입대일 또는 소집·편입일을 입력해 주세요.");
       return;
     }
-    const enlist = new Date(enlistmentDate);
-    if (isNaN(enlist.getTime())) {
-      setError("날짜 형식이 올바르지 않습니다.");
-      return;
-    }
+    if (!isCalendarDay(enlistmentDate)) return;
     setError("");
     setResult(calculateMilitaryDischarge({ enlistmentDate, branchKey }));
   }
@@ -32,10 +29,10 @@ export default function MilitaryDischargeCalculator() {
     <div className="w-full max-w-lg mx-auto space-y-6">
       <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">입대일</label>
+          <label className="block text-sm font-medium text-gray-700 mb-1">입대일 또는 소집·편입일</label>
           <DateInput
             value={enlistmentDate}
-            onChange={(v) => { setEnlistmentDate(v); setError(""); setResult(null); }}
+            onChange={(v) => { setEnlistmentDate(v); setError(""); setError(""); setResult(null); }}
             focusColor="blue"
           />
         </div>
@@ -46,7 +43,7 @@ export default function MilitaryDischargeCalculator() {
             {Object.entries(SERVICE_PERIODS).map(([key, { label, months }]) => (
               <button
                 key={key}
-                onClick={() => { setBranchKey(key); setError(""); setResult(null); }}
+                onClick={() => { setBranchKey(key); setError(""); setError(""); setResult(null); }}
                 className={`py-2 px-3 rounded-lg border text-sm font-medium transition-colors text-left ${branchKey === key ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"}`}
               >
                 {label} ({months}개월)
@@ -55,7 +52,7 @@ export default function MilitaryDischargeCalculator() {
           </div>
         </div>
 
-        {error && <p className="text-red-500 text-sm">{error}</p>}
+        {error && <p role="alert" className="text-red-700 text-sm">{error}</p>}
 
         <button
           onClick={handleCalculate}
@@ -69,7 +66,7 @@ export default function MilitaryDischargeCalculator() {
         <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
           <div className={`rounded-xl p-4 text-center ${result.isCompleted ? "bg-green-50" : "bg-blue-50"}`}>
             <p className={`text-sm font-medium mb-1 ${result.isCompleted ? "text-green-700" : "text-blue-700"}`}>
-              {result.isCompleted ? "전역 완료" : "전역일"}
+              {result.isCompleted ? "복무 기간 도달" : "예상 복무 종료일"}
             </p>
             <p className={`text-2xl font-bold ${result.isCompleted ? "text-green-900" : "text-blue-900"}`}>
               {result.dischargeDateFormatted}
@@ -115,7 +112,7 @@ export default function MilitaryDischargeCalculator() {
           </div>
 
           <p className="text-xs text-gray-400">
-            병역법 제19조 기준 (2026년). 실제 전역일은 군 복무 규정에 따라 달라질 수 있습니다.
+            시작일을 포함한 일반 복무기간 예시입니다. 복무 연장·단축·제외 기간 등은 반영하지 않습니다. 실제 전역·소집해제일은 소속 기관에서 확인하세요.
           </p>
         </div>
       )}

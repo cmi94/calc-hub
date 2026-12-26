@@ -1,3 +1,4 @@
+import CalcTools from "@/components/calculator/CalcTools";
 import type { Metadata } from "next";
 import MbtiBalanceCalculator from "@/components/calculators/MbtiBalanceCalculator";
 
@@ -13,7 +14,7 @@ export default function MbtiBalancePage() {
       <div className="max-w-lg mx-auto">
         <h1 className="text-2xl font-bold text-gray-900 mb-2 text-center">MBTI 밸런스 게임</h1>
         <p className="text-sm text-gray-500 text-center mb-8">당신의 MBTI 성향을 밸런스 게임으로 알아보세요</p>
-        <MbtiBalanceCalculator />
+        <CalcTools name="mbti-balance"><MbtiBalanceCalculator /></CalcTools>
       </div>
     </main>
   );

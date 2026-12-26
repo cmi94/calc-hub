@@ -47,8 +47,25 @@ describe("calculateBrokerageFee", () => {
     expect(result.effectivePrice).toBe(10_000_000 + 500_000 * 100);
   });
 
-  it("매매 10억 — 요율 0.9%", () => {
+  it("매매 10억 — 요율 0.5%", () => {
     const result = calculateBrokerageFee({ transactionType: "buy-sell", price: 1_000_000_000 });
-    expect(result.maxRate).toBe(0.009);
+    expect(result.maxRate).toBe(0.005);
+  });
+
+  it.each([
+    [599_999_999, 4, 3],
+    [600_000_000, 4, 4],
+    [900_000_000, 5, 4],
+    [1_200_000_000, 6, 5],
+    [1_500_000_000, 7, 6],
+  ])("거래금액 %i에서 매매와 임대차 상한", (price, sale, rent) => {
+    expect(calculateBrokerageFee({ transactionType: "buy-sell", price }).maxRate).toBe(sale / 1000);
+    expect(calculateBrokerageFee({ transactionType: "rent-jeonse", price }).maxRate).toBe(rent / 1000);
+  });
+  it("월세 환산가 5천만원 미만만 70개월로 다시 계산한다", () => {
+    const monthly = (monthlyRent: number) =>
+      calculateBrokerageFee({ transactionType: "rent-monthly", price: 0, monthlyRent });
+    expect(monthly(300_000).effectivePrice).toBe(21_000_000);
+    expect(monthly(500_000).effectivePrice).toBe(50_000_000);
   });
 });

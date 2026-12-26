@@ -14,7 +14,7 @@ describe("calculateHousingSubscriptionScore", () => {
     expect(result.subscriptionScore).toBe(17);
   });
 
-  it("최소 점수 — 6점 (무주택 1년 미만, 부양 0명, 통장 6개월 미만)", () => {
+  it("기간 1년 미만 — 8점 (무주택 1년 미만, 부양 0명, 통장 6개월 미만)", () => {
     const result = calculateHousingSubscriptionScore({
       noHouseYears: 0,
       dependents: 0,
@@ -41,13 +41,13 @@ describe("calculateHousingSubscriptionScore", () => {
     expect(result.dependentsScore).toBe(20); // 5 + 3*5 = 20
   });
 
-  it("청약통장 2년 — 5점 (6개월마다 1점, 4개)", () => {
+  it("청약통장 2년 — 4점", () => {
     const result = calculateHousingSubscriptionScore({
       noHouseYears: 0,
       dependents: 0,
       subscriptionYears: 2,
     });
-    expect(result.subscriptionScore).toBe(5); // 1 + floor(2/0.5) = 1+4 = 5
+    expect(result.subscriptionScore).toBe(4);
   });
 
   it("부양가족 7명 초과 — 35점 상한", () => {
@@ -75,5 +75,27 @@ describe("calculateHousingSubscriptionScore", () => {
       subscriptionYears: 3,
     });
     expect(result.totalScore).toBe(result.noHouseScore + result.dependentsScore + result.subscriptionScore);
+  });
+
+  it.each([
+    [0.49, 1],
+    [0.5, 2],
+    [1, 3],
+    [1.99, 3],
+    [8, 10],
+    [15, 17],
+  ])("통장 %f년의 배점", (subscriptionYears, score) => {
+    const result = calculateHousingSubscriptionScore({
+      subscriptionYears,
+      noHouseYears: 0,
+      dependents: 0,
+      zeroNoHouseScore: true,
+    });
+    expect(result.totalScore).toBe(5 + score);
+  });
+  it("배우자 통장 기간을 절반으로 산정하고 3점과 합산 17점 한도를 지킨다", () => {
+    const data = { noHouseYears: 0, dependents: 1, subscriptionYears: 8, spouseYears: 5 };
+    expect(calculateHousingSubscriptionScore(data).spouseScore).toBe(3);
+    expect(calculateHousingSubscriptionScore({ ...data, subscriptionYears: 14 }).spouseScore).toBe(1);
   });
 });

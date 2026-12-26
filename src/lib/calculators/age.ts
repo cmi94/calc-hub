@@ -1,3 +1,5 @@
+import { calendarDay, localToday } from "./dday";
+
 // 나이 계산기
 // 만나이: 민법 제158조 (생일이 지난 경우 연수 적용)
 // 한국 나이 (세는나이): 출생 시 1세, 매년 1월 1일 +1
@@ -20,78 +22,20 @@ export type AgeResult = {
   isLeapBirthday: boolean;    // 2월 29일 생 여부
 };
 
-function toLocalDateString(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
 export function calculateAge(input: AgeInput): AgeResult {
-  const { birthDate, referenceDate } = input;
-
-  const birth = new Date(birthDate);
-  const ref = referenceDate ? new Date(referenceDate) : new Date();
-
-  // 시간 영향 제거 (날짜 단위 비교)
-  birth.setHours(0, 0, 0, 0);
-  ref.setHours(0, 0, 0, 0);
-
-  const birthYear = birth.getFullYear();
-  const birthMonth = birth.getMonth(); // 0-based
-  const birthDay = birth.getDate();
-
-  const refYear = ref.getFullYear();
-  const refMonth = ref.getMonth();
-  const refDay = ref.getDate();
-
-  // 만나이: 생일이 지났으면 연차, 안 지났으면 -1
-  const hasBirthdayPassed =
-    refMonth > birthMonth || (refMonth === birthMonth && refDay >= birthDay);
-  const internationalAge = refYear - birthYear - (hasBirthdayPassed ? 0 : 1);
-
-  // 한국 나이 (세는나이): 현재 연도 - 출생 연도 + 1
-  const koreanAge = refYear - birthYear + 1;
-
-  // 연나이
-  const yearAge = refYear - birthYear;
-
-  // 다음 생일 계산 (2월 29일생은 평년에 3월 1일로 처리)
-  const isLeapBirthday = birthMonth === 1 && birthDay === 29;
-
-  function getNextBirthday(year: number): Date {
-    if (isLeapBirthday) {
-      // 윤년이면 2/29, 아니면 3/1
-      const isLeapYear = (y: number) =>
-        (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
-      return isLeapYear(year)
-        ? new Date(year, 1, 29)
-        : new Date(year, 2, 1);
-    }
-    return new Date(year, birthMonth, birthDay);
-  }
-
-  let nextBirthday = getNextBirthday(refYear);
-  if (nextBirthday < ref) {
-    nextBirthday = getNextBirthday(refYear + 1);
-  }
-  // 오늘이 생일이면 다음 생일은 내년
-  const isTodayBirthday = nextBirthday.getTime() === ref.getTime();
-
-  const daysUntilNextBirthday = isTodayBirthday
-    ? 0
-    : Math.round((nextBirthday.getTime() - ref.getTime()) / (1000 * 60 * 60 * 24));
-
-  const nextBirthdayDate = toLocalDateString(nextBirthday);
-
+  const { birthDate, referenceDate = localToday() } = input;
+  const birth = calendarDay(birthDate), reference = calendarDay(referenceDate);
+  if (birth > reference) throw new RangeError("생년월일이 기준일보다 늦습니다.");
+  const yearAge = reference.getUTCFullYear() - birth.getUTCFullYear();
+  // Setting the year on Feb 29 naturally selects March 1 in common years.
+  const anniversary = new Date(birth);
+  anniversary.setUTCFullYear(reference.getUTCFullYear());
+  const internationalAge = yearAge - Number(reference < anniversary);
+  if (anniversary < reference) anniversary.setUTCFullYear(reference.getUTCFullYear()+1, birth.getUTCMonth(), birth.getUTCDate());
   return {
-    birthDate,
-    referenceDate: toLocalDateString(ref),
-    internationalAge,
-    koreanAge,
-    yearAge,
-    daysUntilNextBirthday,
-    nextBirthdayDate,
-    isLeapBirthday,
+    birthDate, referenceDate, internationalAge, koreanAge:yearAge+1, yearAge,
+    daysUntilNextBirthday:(+anniversary - +reference)/86_400_000,
+    nextBirthdayDate:anniversary.toISOString().split("T")[0],
+    isLeapBirthday:birthDate.endsWith("-02-29"),
   };
 }

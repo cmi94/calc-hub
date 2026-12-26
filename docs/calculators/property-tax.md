@@ -1,0 +1,34 @@
+# 세금·부동산 계산기 검증 기록
+
+2026년 12월 26일 기준으로 10개 계산기와 기존 가이드 8개를 검토했다. 금액은 원 단위 추정치다. 개별 신고 시 세목별 끝수 처리, 지자체의 감면 판정, 과거 신고액과 특례에 따라 달라질 수 있다. 원천징수액을 뺀 차액은 연말정산에서만 계산한다.
+
+## 세금
+
+| 계산기 | 적용한 기준과 확인 예 | 계산 범위와 공식 근거 |
+| --- | --- | --- |
+| 종합소득세 | 단일 사업의 장부상 경비 또는 사용자가 확인한 경비율을 적용한다. 기준경비율 방식은 주요경비를 따로 받고 복식부기의무자의 기준경비율은 절반으로 줄인다. 단순경비율 소득의 2.8배 또는 3.4배와 비교한다. 총수입 3천만 원, 장부상 경비 500만 원이면 과세표준 2,350만 원, 지방소득세 포함 241만 4,500원이다. | 본인 기본공제와 일반 표준세액공제 7만 원만 적용한다. 복수 업종, 일반율·초과율 분리, 다른 소득, 가산세와 기납부액을 제외했다. [국세청 종합소득세 신고 안내](https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7664&mi=2231), [국세청 세율](https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7669&mi=2224), [소득세법 시행규칙 제67조](https://www.law.go.kr/lsInfoP.do?joNo=007100&lsId=007507), [표준세액공제](https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1033409471) |
+| 증여세 | 부모 등 직계존속에게 받는 미성년자의 공제는 2천만 원이다. 10년 내 동일인 종전 증여 합계가 1천만 원 이상일 때 합산한다. 동일인과 다른 같은 공제 구분의 증여자에게 쓴 공제를 구분한다. 미성년자가 부모에게 처음 3천만 원을 받으면 적기 신고 시 97만 원이다. | 거주자 일반 증여 기준이다. 과거에도 현재와 같은 공제 요건을 가정해 종전 산출세액을 추정한다. 혼인·출산 추가공제, 세대생략 할증, 부담부 증여는 제외한다. [국세청 증여재산 합산 안내](https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7960), [친족 범위와 공제](https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1017635991), [과세 최저한](https://www.law.go.kr/lsLinkCommonInfo.do?lsJoLnkSeq=1029615901), [국세청 신고기한](https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7730&mi=2309) |
+| 상속세 | 일반 장례비는 500만~1천만 원을 공제한다. 배우자 단독상속은 일괄공제를 제외하고 순재산을 모두 상속받는다고 본다. 자녀 둘과 공동상속하면 법정지분은 배우자 3/7, 자녀 각 2/7이다. 예를 들어 순재산 21억 원 중 배우자가 15억 원을 받으면 배우자공제는 9억 원이며 과세표준은 7억 원이다. | 거주자, 재산분할 및 신고 요건 충족 기준이다. 순재산으로 배우자 법정지분 한도를 근사한다. 부모와 배우자의 공동상속, 사전증여·유증, 금융재산·미성년자·장애인 추가공제는 제외한다. 봉안시설 등 별도 인정액은 채무 등 입력에 포함한다. [국세청 상속공제 안내](https://nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7956&mi=6528), [국세청 장례비용](https://taxlaw.nts.go.kr/downloadPDFFile.do?fleId=300000000000991467&fleSn=896290#page=43), [민법 제1009조](https://www.law.go.kr/LSW/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1032404221), [국세청 신고기한](https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7722&mi=2328) |
+| 주택 양도소득세 | 비과세 요건을 갖춘 1주택이 12억 원을 넘으면 초과 비율로 과세 차익을 나눈다. 20억 원에 팔아 전체 차익이 10억 원이면 과세 차익은 4억 원이다. 보유 15년, 거주 2년이면 장기공제 48%다. 다주택 중과는 누진세율에 20·30%p를 가산하고 장기공제를 제외한다. 단기 세율도 적용되면 두 세액 중 큰 쪽을 고른다. | 국내 등기 주택 한 건, 그해 기본공제 250만 원 미사용을 가정한다. 취득 당시의 거주 요건과 양도 당시의 중과 지역을 구분한다. 2026년 5월 9일 유예 종료, 계약·허가 경과규정, 일시적 2주택 등 예외는 직접 확인해야 한다. [국세청 다주택자 중과 유예 종료 안내](https://nts.go.kr/nts/na/ntt/selectNttInfo.do?mi=&nttSn=1349339), [국세청 고가주택 계산 예](https://g.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=8799&mi=12271), [장기공제](https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=7707&mi=2311), [소득세법 제104조](https://www.law.go.kr/LSW/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1034034049) |
+| 연말정산 | 2026년 귀속분이다. 근로소득공제는 1억 원 초과분의 2%를 추가하되 총 2천만 원까지다. 자녀세액공제는 1명 25만 원, 2명 55만 원, 세 번째부터 40만 원씩 더한다. 2017년생은 경과규정에서 제외돼 세액공제 대상과 카드 한도 인원을 나눴다. 건강·고용보험과 특별세액공제를 포기하고 표준세액공제 13만 원을 쓰는 경우와 비교한다. | 근로소득만 있는 경우다. 연간 기납부세액은 지방소득세를 포함한다. 일반 카드 사용분과 15% 대상 의료비를 계산한다. 교육비와 기부금은 한도 적용 후 금액을 받는다. 월세·주택자금·연금계좌, 카드 추가 한도와 특별 의료비율은 제외했다. [국세청 2026년 귀속 연말정산 변경점](https://www.nts.go.kr/nts/na/ntt/selectNttInfo.do?nttSn=1356780), [근로소득공제](https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1026637559), [근로소득세액공제](https://www.law.go.kr/lsLinkCommonInfo.do?lsJoLnkSeq=1028573691), [자녀세액공제](https://www.law.go.kr/lsLinkCommonInfo.do?lsJoLnkSeq=1029624009), [카드 한도](https://www.law.go.kr/lsLinkCommonInfo.do?lsJoLnkSeq=1032251007), [특별·표준세액공제](https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1032880909) |
+
+## 부동산
+
+| 계산기 | 적용한 기준과 확인 예 | 범위와 공식 근거 |
+| --- | --- | --- |
+| 중개보수 | 매매 9억 원은 0.5%로 450만 원이다. 보증금과 월세 100개월분 합계가 5천만 원 미만이면 70개월분을 더해 다시 계산한다. 보증금 1천만 원, 월세 30만 원의 상한은 15만 5천 원이다. | 서울시 주택, 한쪽 의뢰인 기준 상한이다. 실제 보수는 상한 내에서 협의하며 부가가치세, 오피스텔과 상가는 제외했다. [서울시 주택 중개보수표](https://land.seoul.go.kr/land/broker/brokerageCommission.do) |
+| 취득세 | 7억 원 일반 주택은 세율 1.67%로 취득세 1,169만 원이다. 지방교육세는 일반 세율일 때 취득세의 10%, 중과 시 취득가액의 0.4%다. 국민주택규모 초과 시 농어촌특별세는 취득가액의 0.2%로 계산하며 중과 8%·12%에는 각각 0.6%·1%를 적용한다. | 유상 주택 매매, 감면 전 금액이다. 면적 기준은 85㎡, 수도권 밖 읍·면 비도시지역은 100㎡다. 조정지역 지정과 중과 제외, 일시적 2주택, 생애최초 등은 별도 확인한다. [서울시 ETAX 주택 취득세 계산](https://etax.seoul.go.kr/AcqutaxCalcAction.view?gl_gubun=l&gnb_id=0610&lnb_id=0610), [지방세법 제11조](https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1032783595), [경기도 안내](https://www.gg.go.kr/contents/contents.do?ciIdx=987394&menuId=1534273) |
+| 등기비용 | 시가표준액과 소재지로 국민주택채권 매입액을 구하고 만 원 단위로 반올림한다. 매입액에 당일 고객부담률을 적용한 할인 비용과 부동산 한 건당 신청 수수료를 합산한다. 방문 1만 8천 원, 전자표준양식 제출 1만 5천 원, 전자신청 1만 원이다. | 주택 한 건의 매매에 따른 소유권이전, 채권 즉시 매도 기준이다. 통상 취득에서 등록면허세를 중복 합산하지 않는다. 취득세, 대행 보수, 인지세 등은 별도다. [법제처 찾기 쉬운 생활법령의 지역별 매입표](https://www.easylaw.go.kr/CSP/csp1/lifeLawDetail/getCurrentPagePdf.do?csmfldSeq=566&itrfldNo=3&itritmNo=1&itrrlNo=3#page=6), [주택도시기금 국민주택채권](https://nhuf.molit.go.kr/FP/FP07/FP0705/FP070504.jsp), [지방세법 제23조](https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1029493187), [등기 신청 수수료](https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lspttninfSeq=122144), [전자신청 특례](https://www.law.go.kr/LSW/lsInfoP.do?efYd=20250801&lsiSeq=272961) |
+| 청약 가점 | 무주택기간 0점 예외를 분리했다. 본인 통장은 6개월 미만 1점, 6개월 이상 1년 미만 2점, 만 1년 3점이다. 배우자 인정기간의 절반을 점수로 바꾸고 최대 3점까지 합산한다. 부부 합계 17점, 전체 84점 한도다. | 민영주택 일반공급 추정이다. 공고일 기준 무주택기간, 인정 부양가족, 통장 가입 인정기간은 직접 확인해야 한다. [주택공급에 관한 규칙 별표 1 (PDF)](https://www.law.go.kr/LSW/flDownload.do?flNm=%EA%B0%80%EC%A0%90%EC%A0%9C+%EC%A0%81%EC%9A%A9%EA%B8%B0%EC%A4%80%28%EC%A0%9C2%EC%A1%B0%EC%A0%9C8%ED%98%B8+%EA%B4%80%EB%A0%A8%29&flSeq=171703165#page=3), [배우자 통장 합산 예시](https://www.inje.go.kr/egf/bp/board/article/download?fileSeq=107603#page=22) |
+| 면적 변환 | 1㎡ = 0.3025평, 1ft = 0.3048m로 계산한다. 84㎡는 25.41평, 904.17ft²다. | 최종 면적을 소수 둘째 자리까지 표시한다. 전용면적과 공급면적 사이의 변환은 제공하지 않는다. [부산 사상구 환산 안내](https://www.sasang.go.kr/council/board/view.sasang?boardId=BBS_0000108&dataSid=151056&menuCd=DOM_000000102002001000&orderBy=REGISTER_DATE+DESC&startPage=13), [미국 NIST 국제피트](https://www.nist.gov/pml/us-surveyfoot/revised-unit-conversion-factors) |
+
+### 취득세 반올림 근거
+
+[여수시 2026 안내서](https://m.yeosu.go.kr/contents/7316/tax_2026.pdf#page=10)는 7억 원 예시를 1.6667%로 표시한다. [순천시 표](https://www.suncheon.go.kr/tax/0002/0001/0001/)와 [대덕구 예시](https://www.daedeok.go.kr/board/binary/DPT_000011/2048317.pdf#page=14)는 1.67%와 1,169만 원을 명시한다. 지방세법 제11조 제1항 제8호 나목의 계산식에 1/100이 포함되므로 비율값 0.016666…을 0.0167로 반올림한 뒤 1.67%로 표시했다. 8억 원은 2.33%로 1,864만 원이다. 관할 기관의 실제 고지액을 우선 확인한다.
+
+## 검증 범위
+
+- 해당 계산 로직 10개 파일의 Vitest 111건과 TypeScript 전체 검사 통과.
+- 정적 미리보기에서 Chromium 320px로 10개 계산기의 합성 입력, 결과, 초기화와 가로 폭을 확인했다. 기존 가이드 8개는 계산기에서 링크를 직접 따라가 제목, 공식 자료 링크와 가로 폭을 확인했다.
+- 취득세 Playwright 6개 시나리오를 320px, 1200px에서 각각 실행해 총 12건 통과했다. 세율과 세액, 조정대상지역 조작, 면적 기준, 4주택 전환 시 이전 결과 삭제를 포함한다.
+- 시험값은 모두 가상 입력이다. 실제 전자 신고, 관할 기관의 고지 또는 특정인의 환급액과 비교하지 않았다.

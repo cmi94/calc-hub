@@ -1,3 +1,4 @@
+import CalcTools from "@/components/calculator/CalcTools";
 import type { Metadata } from "next";
 import CoupleAnniversaryCalculator from "@/components/calculators/CoupleAnniversaryCalculator";
 
@@ -13,7 +14,7 @@ export default function CoupleAnniversaryPage() {
       <div className="max-w-lg mx-auto">
         <h1 className="text-2xl font-bold text-gray-900 mb-2 text-center">커플 기념일 계산기</h1>
         <p className="text-sm text-gray-500 text-center mb-8">오늘까지 몇일째? 다가오는 기념일 자동 계산</p>
-        <CoupleAnniversaryCalculator />
+        <CalcTools name="couple-anniversary"><CoupleAnniversaryCalculator /></CalcTools>
       </div>
     </main>
   );

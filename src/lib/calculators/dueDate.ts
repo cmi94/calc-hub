@@ -1,3 +1,5 @@
+import { calendarDay, localToday } from "./dday";
+
 // 출산예정일 계산기
 // 공식: Naegele's rule — 마지막 생리 시작일(LMP) + 280일
 // 출처: https://www.acog.org (미국산부인과학회)
@@ -19,16 +21,16 @@ export type DueDateResult = {
 };
 
 function formatDate(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(date.getUTCDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
 }
 
 function formatDateKorean(date: Date): string {
-  const y = date.getFullYear();
-  const m = date.getMonth() + 1;
-  const d = date.getDate();
+  const y = date.getUTCFullYear();
+  const m = date.getUTCMonth() + 1;
+  const d = date.getUTCDate();
   return `${y}년 ${m}월 ${d}일`;
 }
 
@@ -41,8 +43,9 @@ function getTrimester(weeks: number): { trimester: 1 | 2 | 3; trimesterName: str
 export function calculateDueDate(input: DueDateInput): DueDateResult {
   const { lmpDate, today } = input;
 
-  const lmp = new Date(lmpDate);
-  const todayDate = today ? new Date(today) : new Date();
+  const lmp = calendarDay(lmpDate);
+  const todayDate = calendarDay(today ?? localToday());
+  if (lmp>todayDate) throw new RangeError("마지막 생리 시작일이 기준일보다 늦습니다.");
 
   // 출산예정일 = LMP + 280일
   const due = new Date(lmp.getTime() + 280 * 24 * 60 * 60 * 1000);

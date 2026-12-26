@@ -3,152 +3,128 @@
 import { useState } from "react";
 import {
   calculateUnemploymentBenefit,
-  DAILY_BENEFIT_MAX,
-  DAILY_BENEFIT_MIN,
+  insurancePeriods,
   type AgeGroup,
   type InsurancePeriod,
-  type UnemploymentBenefitResult,
 } from "@/lib/calculators/unemploymentBenefit";
-
-function formatKRW(amount: number): string {
-  return amount.toLocaleString("ko-KR") + "원";
-}
-
-const AGE_GROUPS: { value: AgeGroup; label: string }[] = [
-  { value: "under50", label: "50세 미만" },
-  { value: "50above", label: "50세 이상 / 장애인" },
-];
-
-const INSURANCE_PERIODS: { value: InsurancePeriod; label: string }[] = [
-  { value: "under1year", label: "1년 미만" },
-  { value: "1to3", label: "1년 이상 ~ 3년 미만" },
-  { value: "3to5", label: "3년 이상 ~ 5년 미만" },
-  { value: "5to10", label: "5년 이상 ~ 10년 미만" },
-  { value: "10above", label: "10년 이상" },
-];
+import { LaborForm, Money, amount, won, Breakdown, inputClass } from "./LaborForm";
 
 export default function UnemploymentBenefitCalculator() {
-  const [monthlyWage, setMonthlyWage] = useState("");
-  const [ageGroup, setAgeGroup] = useState<AgeGroup>("under50");
-  const [insurancePeriod, setInsurancePeriod] = useState<InsurancePeriod>("1to3");
-  const [result, setResult] = useState<UnemploymentBenefitResult | null>(null);
-  const [error, setError] = useState("");
-
-  function handleWageChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const raw = e.target.value.replace(/[^0-9]/g, "");
-    setMonthlyWage(raw ? Number(raw).toLocaleString("ko-KR") : "");
-    setResult(null);
-  }
-
-  function handleCalculate() {
-    const monthly = Number(monthlyWage.replace(/,/g, ""));
-    if (!monthly || monthly < 100_000) {
-      setError("퇴직 전 월 평균임금을 입력해주세요.");
-      return;
-    }
-    // 일평균임금: 월 평균임금 × 3 / 91일 (3개월 기준)
-    const averageDailyWage = Math.floor((monthly * 3) / 91);
-    setError("");
-    setResult(calculateUnemploymentBenefit({ averageDailyWage, ageGroup, insurancePeriod }));
-  }
-
+  const [wage, setWage] = useState("");
+  const [ordinary, setOrdinary] = useState("");
+  const [age, setAge] = useState<AgeGroup>("under50");
+  const [period, setPeriod] = useState<InsurancePeriod>("1to3");
+  const [days, setDays] = useState("91");
+  const [hours, setHours] = useState("8");
   return (
-    <div className="w-full max-w-lg mx-auto space-y-6">
-      <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
-        {/* 퇴직 전 월 평균임금 */}
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">퇴직 전 월 평균임금</label>
-          <div className="relative">
-            <input
-              type="text"
-              inputMode="numeric"
-              value={monthlyWage}
-              onChange={handleWageChange}
-              placeholder="예: 3,000,000"
-              className="w-full border border-gray-300 rounded-lg px-4 py-3 pr-10 text-right text-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 text-sm">원</span>
-          </div>
-          <p className="text-xs text-gray-400 mt-1">이직 전 3개월 평균 급여 입력</p>
-        </div>
-
-        {/* 나이 구분 */}
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">나이</label>
-          <div className="grid grid-cols-2 gap-2">
-            {AGE_GROUPS.map((opt) => (
-              <button
-                key={opt.value}
-                onClick={() => { setAgeGroup(opt.value); setResult(null); }}
-                className={`py-2.5 rounded-lg border text-sm font-medium transition-colors ${
-                  ageGroup === opt.value
-                    ? "bg-blue-600 border-blue-600 text-white"
-                    : "border-gray-300 text-gray-700 hover:border-blue-400"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* 피보험기간 */}
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">고용보험 피보험기간</label>
-          <select
-            value={insurancePeriod}
-            onChange={(e) => { setInsurancePeriod(e.target.value as InsurancePeriod); setResult(null); }}
-            className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            {INSURANCE_PERIODS.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
+    <LaborForm
+      guide="unemployment-benefit"
+      calculate={() => {
+        const monthly = amount(wage);
+        if (!Number.isSafeInteger(monthly) || monthly < 1 || monthly > 1_000_000_000_000)
+          throw new RangeError("월평균 급여를 1원~1조 원 사이의 정수로 입력하세요.");
+        return calculateUnemploymentBenefit({
+          averageDailyWage: (monthly * 3) / Number(days),
+          ordinaryDailyWage: amount(ordinary, true),
+          dailyHours: Number(hours),
+          ageGroup: age,
+          insurancePeriod: period,
+        });
+      }}
+      show={(r) => (
+        <Breakdown
+          title="전 기간 수급 시 예상 총액"
+          total={r.totalBenefit}
+          rows={[
+            ["1일 평균임금", won(r.averageDailyWage)],
+            ["통상임금과 비교한 일급", won(r.baseDailyWage)],
+            ["상·하한 적용 전 60%", won(r.rawDailyBenefit)],
+            [r.dailyHours + "시간 기준 하한", won(r.dailyBenefitMin)],
+            ["1일 상한", won(r.dailyBenefitMax)],
+            ["구직급여일액", won(r.dailyBenefit)],
+            ["소정급여일수", r.benefitDays + "일"],
+          ]}
+        >
+          <p className="rounded-lg bg-gray-50 p-3">
+            {r.dailyBenefit > r.rawDailyBenefit
+              ? "소정근로시간에 따른 하한액을 적용했어요."
+              : r.dailyBenefit < r.rawDailyBenefit
+                ? "2026년 구직급여 상한액을 적용했어요."
+                : "상·하한 안에 있어 일급의 60%를 적용했어요."}
+          </p>
+          <p className="text-xs text-gray-600">
+            이직 전 3개월 월평균 급여에 3을 곱해 {days}일로 나눴어요. 수급자격과 실제 지급일수는 고용센터
+            심사와 실업인정 결과에 따라 달라져요.
+          </p>
+        </Breakdown>
+      )}
+    >
+      <p className="text-sm text-gray-600">
+        2026년에 이직한 상용근로자가 구직급여 수급자격을 인정받았다고 가정해요. 일반적으로 이직 전 18개월 중
+        피보험단위기간이 180일 이상이어야 해요.
+      </p>
+      <Money
+        label="퇴직 전 3개월 월평균 급여 (세전)"
+        value={wage}
+        change={setWage}
+        example="3,000,000"
+        hint="세 달치 임금 합계를 3으로 나눈 금액이에요."
+      />
+      <div className="grid gap-3 text-sm font-medium sm:grid-cols-2">
+        <label>
+          최근 3개월 달력 일수
+          <select value={days} onChange={(e) => setDays(e.target.value)} className={inputClass + " mt-1"}>
+            {[89, 90, 91, 92].map((n) => (
+              <option key={n} value={n}>
+                {n}일
+              </option>
             ))}
           </select>
-        </div>
-
-        {error && <p className="text-red-500 text-sm">{error}</p>}
-
-        <button
-          onClick={handleCalculate}
-          className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg transition-colors"
-        >
-          계산하기
-        </button>
+        </label>
+        <label>
+          1일 소정근로시간
+          <select value={hours} onChange={(e) => setHours(e.target.value)} className={inputClass + " mt-1"}>
+            {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+              <option key={n} value={n}>
+                {n}시간
+              </option>
+            ))}
+          </select>
+          <small className="text-xs font-normal text-gray-600">이직확인서 기준</small>
+        </label>
       </div>
-
-      {result && (
-        <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
-          <div className="bg-blue-50 rounded-xl p-4 text-center">
-            <p className="text-sm text-blue-600 font-medium mb-1">총 수급액</p>
-            <p className="text-3xl font-bold text-blue-700">{formatKRW(result.totalBenefit)}</p>
-            <p className="text-sm text-blue-500 mt-1">{result.benefitDays}일간 수급</p>
-          </div>
-
-          <div className="divide-y divide-gray-100 text-sm">
-            <div className="flex justify-between py-2.5">
-              <span className="text-gray-600">구직급여일액</span>
-              <span className="font-medium">{formatKRW(result.dailyBenefit)}</span>
-            </div>
-            <div className="flex justify-between py-2.5">
-              <span className="text-gray-600">소정급여일수</span>
-              <span className="font-medium">{result.benefitDays}일</span>
-            </div>
-            <div className="flex justify-between py-2.5 font-semibold">
-              <span>총 수급액</span>
-              <span className="text-blue-600">{formatKRW(result.totalBenefit)}</span>
-            </div>
-          </div>
-
-          <div className="bg-gray-50 rounded-xl p-3 text-xs text-gray-500 space-y-1">
-            <p>일액 하한: {formatKRW(DAILY_BENEFIT_MIN)} / 상한: {formatKRW(DAILY_BENEFIT_MAX)}</p>
-            <p>일평균임금은 퇴직 전 3개월(91일) 기준으로 환산됩니다.</p>
-          </div>
-
-          <p className="text-xs text-gray-400">
-            고용보험법 제50조 기준. 실제 수급은 고용센터 수급자격 심사 후 결정됩니다.
-          </p>
-        </div>
-      )}
-    </div>
+      <Money
+        label="1일 통상임금 (선택)"
+        value={ordinary}
+        change={setOrdinary}
+        example="120,000"
+        hint="평균임금보다 높으면 적용해요. 비우면 평균임금으로 추정해요."
+      />
+      <label className="block text-sm font-medium">
+        이직 당시 연령 구분
+        <select
+          value={age}
+          onChange={(e) => setAge(e.target.value as AgeGroup)}
+          className={inputClass + " mt-1"}
+        >
+          <option value="under50">만 50세 미만</option>
+          <option value="50above">만 50세 이상 또는 장애인</option>
+        </select>
+      </label>
+      <label className="block text-sm font-medium">
+        고용보험 피보험기간
+        <select
+          value={period}
+          onChange={(e) => setPeriod(e.target.value as InsurancePeriod)}
+          className={inputClass + " mt-1"}
+        >
+          {insurancePeriods.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    </LaborForm>
   );
 }

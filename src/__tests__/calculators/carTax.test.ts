@@ -40,3 +40,14 @@ describe("calculateCarTax — 비영업용 승용차", () => {
     expect(result.annualTax).toBe(100_000);
   });
 });
+
+it("영업용·승합차에는 교육세가 없고 전기차에는 차령 경감이 없다",()=>{
+  const base={displacement:1600,vehicleAge:12};
+  expect(calculateCarTax({...base,carType:"passenger-business"}).totalTax).toBe(28800);
+  expect(calculateCarTax({...base,carType:"passenger",isElectric:true})).toMatchObject({totalTax:130000,firstHalf:130000,secondHalf:0});
+  expect(calculateCarTax({...base,carType:"passenger-business",isElectric:true}).totalTax).toBe(20000);
+  expect(calculateCarTax({...base,carType:"van",size:"large"}).totalTax).toBe(115000);
+  expect(calculateCarTax({...base,carType:"van-business",size:"small"}).totalTax).toBe(25000);
+  expect(calculateCarTax({...base,carType:"truck",loadKg:1001}).totalTax).toBe(34500);
+  expect(calculateCarTax({...base,carType:"special",size:"small"}).totalTax).toBe(58500);
+});

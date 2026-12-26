@@ -23,45 +23,42 @@ export type MortgageResult = {
   schedule: MonthlySchedule[]; // 월별 상환 스케줄
 };
 
-export function calculateMortgage(input: MortgageInput): MortgageResult {
-  const { loanAmount, annualRate, termYears } = input;
-  const monthlyRate = annualRate / 100 / 12;
-  const totalMonths = termYears * 12;
-
-  // 원리금균등상환 월 납입액 공식
-  // M = P × r(1+r)^n / ((1+r)^n - 1)
-  let monthlyPayment: number;
-  if (monthlyRate === 0) {
-    monthlyPayment = Math.round(loanAmount / totalMonths);
-  } else {
-    const factor = Math.pow(1 + monthlyRate, totalMonths);
-    monthlyPayment = Math.round((loanAmount * monthlyRate * factor) / (factor - 1));
+// The theoretical balance for the months still due keeps rounded amounts
+// from compounding into a large final balloon on a long, high-rate loan.
+export function amortize(loanAmount:number,annualRate:number,totalMonths:number):MortgageResult {
+  if(!Number.isSafeInteger(loanAmount)||loanAmount<0||loanAmount>100_000_000_000_000||
+      !Number.isFinite(annualRate)||annualRate<0||annualRate>100||
+      !Number.isInteger(totalMonths)||totalMonths<1||totalMonths>600) throw new RangeError("원금, 금리, 기간을 확인해 주세요.");
+  const rate=annualRate/1200;
+  const factor=(months:number)=> rate===0 ? months : -Math.expm1(-months*Math.log1p(rate))/rate;
+  const exactPayment=loanAmount/factor(totalMonths);
+  const monthlyPayment=Math.round(exactPayment);
+  let remainingBalance=loanAmount;
+  const schedule:MonthlySchedule[]=[];
+  for(let month=1;month<=totalMonths;month++){
+    const balance=Math.min(remainingBalance, Math.round(exactPayment*factor(totalMonths-month)));
+    const principal=remainingBalance-balance;
+    const interest=Math.round(rate*remainingBalance);
+    remainingBalance=balance;
+    schedule.push({month,payment:principal+interest,principal,interest,remainingBalance});
   }
+  const totalInterest=schedule.reduce((sum,row)=>sum+row.interest,0);
+  return {monthlyPayment,totalPayment:loanAmount+totalInterest,totalInterest,schedule};
+}
 
-  const schedule: MonthlySchedule[] = [];
-  let remainingBalance = loanAmount;
+export function calculateMortgage({loanAmount,annualRate,termYears}:MortgageInput):MortgageResult {
+  if(loanAmount<=0 || !Number.isInteger(termYears)) throw new RangeError("대출액과 기간을 확인해 주세요.");
+  return amortize(loanAmount,annualRate,termYears*12);
+}
 
-  for (let month = 1; month <= totalMonths; month++) {
-    const interest = Math.round(remainingBalance * monthlyRate);
-    let principal: number;
-    let payment: number;
-
-    if (month === totalMonths) {
-      // 마지막 회차: 잔금 전액 상환 (반올림 누적 오차 보정)
-      principal = remainingBalance;
-      payment = principal + interest;
-    } else {
-      principal = monthlyPayment - interest;
-      payment = monthlyPayment;
-    }
-
-    remainingBalance = Math.max(0, remainingBalance - principal);
-    schedule.push({ month, payment, principal, interest, remainingBalance });
-  }
-
-  // 실제 납부 합계 (마지막 회차 보정 반영)
-  const totalPayment = schedule.reduce((sum, m) => sum + m.payment, 0);
-  const totalInterest = totalPayment - loanAmount;
-
-  return { monthlyPayment, totalPayment, totalInterest, schedule };
+export function yearlySchedule(schedule:MonthlySchedule[]) {
+  return schedule.filter(row=>row.month%12===0).map(last=>{
+    const year = schedule.slice(last.month-12,last.month);
+    return {
+      month:last.month,
+      principal:year.reduce((sum,row)=>sum+row.principal,0),
+      interest:year.reduce((sum,row)=>sum+row.interest,0),
+      remainingBalance:last.remainingBalance,
+    };
+  });
 }

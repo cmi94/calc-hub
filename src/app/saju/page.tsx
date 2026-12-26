@@ -1,3 +1,4 @@
+import CalcTools from "@/components/calculator/CalcTools";
 import type { Metadata } from "next";
 import SajuCalculator from "@/components/calculators/SajuCalculator";
 
@@ -13,7 +14,7 @@ export default function SajuPage() {
       <div className="max-w-xl mx-auto">
         <h1 className="text-2xl font-bold text-gray-900 mb-2 text-center">사주 오행 분석기</h1>
         <p className="text-sm text-gray-500 text-center mb-8">생년월일시로 보는 나의 사주와 오행 기운</p>
-        <SajuCalculator />
+        <CalcTools name="saju"><SajuCalculator /></CalcTools>
       </div>
     </main>
   );

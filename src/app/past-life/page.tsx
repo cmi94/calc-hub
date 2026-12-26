@@ -1,3 +1,4 @@
+import CalcTools from "@/components/calculator/CalcTools";
 import type { Metadata } from "next";
 import PastLifeCalculator from "@/components/calculators/PastLifeCalculator";
 
@@ -13,7 +14,7 @@ export default function PastLifePage() {
       <div className="max-w-lg mx-auto">
         <h1 className="text-2xl font-bold text-gray-900 mb-2 text-center">전생 직업 계산기</h1>
         <p className="text-sm text-gray-500 text-center mb-8">나의 전생은 어떤 직업이었을까?</p>
-        <PastLifeCalculator />
+        <CalcTools name="past-life"><PastLifeCalculator /></CalcTools>
       </div>
     </main>
   );

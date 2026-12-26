@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { matchesCalculator } from "@/lib/calculatorSearch";
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { calculators } from "@/content/calculators";
@@ -9,14 +10,16 @@ import { CAT_META } from "@/lib/calcMeta";
 export default function SearchPage() {
   const [query, setQuery] = useState("");
 
+  useEffect(()=>{
+    const update=()=>setQuery(new URLSearchParams(location.hash.slice(1)).get("q")??"");
+    update();
+    window.addEventListener("hashchange",update);
+    return ()=>window.removeEventListener("hashchange",update);
+  },[]);
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return calculators;
-    return calculators.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        c.description.toLowerCase().includes(q)
-    );
+    return calculators.filter(c=>matchesCalculator(c,q));
   }, [query]);
 
   return (
@@ -54,7 +57,7 @@ export default function SearchPage() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="계산기 이름이나 키워드 검색..."
+              aria-label="계산기 검색" placeholder="이름, 초성이나 키워드 검색"
               autoFocus
               style={{
                 width: "100%", padding: "12px 16px 12px 46px",

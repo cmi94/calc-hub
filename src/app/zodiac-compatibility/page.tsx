@@ -1,3 +1,4 @@
+import CalcTools from "@/components/calculator/CalcTools";
 import type { Metadata } from "next";
 import ZodiacCompatCalculator from "@/components/calculators/ZodiacCompatCalculator";
 
@@ -13,7 +14,7 @@ export default function ZodiacCompatibilityPage() {
       <div className="max-w-lg mx-auto">
         <h1 className="text-2xl font-bold text-gray-900 mb-2 text-center">별자리 궁합 계산기</h1>
         <p className="text-sm text-gray-500 text-center mb-8">생월일로 알아보는 별자리 궁합 점수</p>
-        <ZodiacCompatCalculator />
+        <CalcTools name="zodiac-compatibility"><ZodiacCompatCalculator /></CalcTools>
       </div>
     </main>
   );

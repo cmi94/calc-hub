@@ -18,10 +18,15 @@ export type JeonseLoanResult = {
 export function calculateJeonseLoan(input: JeonseLoanInput): JeonseLoanResult {
   const { loanAmount, annualRate, termYears } = input;
 
-  // 월 이자 = 대출금액 × 연 금리 / 12
-  const monthlyInterest = Math.round(loanAmount * (annualRate / 100) / 12);
-  const annualInterest = monthlyInterest * 12;
-  const totalInterest = monthlyInterest * termYears * 12;
+  if(!Number.isSafeInteger(loanAmount) || loanAmount<1 || loanAmount>100_000_000_000_000 ||
+      !Number.isFinite(annualRate) || annualRate<0 || annualRate>30 ||
+      !Number.isInteger(termYears) || termYears<1 || termYears>50) {
+    throw new RangeError("원금, 금리, 기간을 확인해 주세요.");
+  }
+  const annual = loanAmount * annualRate / 100;
+  const monthlyInterest = Math.round(annual/12);
+  const annualInterest = Math.round(annual);
+  const totalInterest = Math.round(annual*termYears);
 
   return { loanAmount, monthlyInterest, totalInterest, annualInterest };
 }

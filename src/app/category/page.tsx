@@ -5,7 +5,7 @@ import { CAT_META, CALC_RANK, CALC_STREAK } from "@/lib/calcMeta";
 
 export const metadata: Metadata = {
   title: "전체 카테고리 — 다계스탄",
-  description: "근로·세금·대출·부동산·생활·재미 6개 체급, 총 49종 계산기를 한눈에 확인하세요.",
+  description: "근로·세금·대출·부동산·생활·재미 6개 체급, 총 50종 계산기를 한눈에 확인하세요.",
 };
 
 const CAT_ORDER = ["labor", "tax", "finance", "realestate", "life", "fun"] as const;
@@ -135,11 +135,7 @@ export default function CategoryPage() {
                                 {rank === 1 ? "CHAMP" : `#${rank}`}
                               </span>
                             )}
-                            {CALC_STREAK[calc.id] && (
-                              <span style={{ fontSize: 10, color: "var(--ds-muted)", marginLeft: "auto" }}>
-                                승률 {CALC_STREAK[calc.id]}%
-                              </span>
-                            )}
+
                           </div>
                           <div style={{
                             fontSize: 14, fontWeight: 700,

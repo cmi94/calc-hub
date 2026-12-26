@@ -17,9 +17,9 @@ describe("calcEmploymentIncomDeduction", () => {
     expect(calcEmploymentIncomDeduction(50_000_000)).toBe(12_250_000);
   });
 
-  it("1억 초과 시 1475만으로 고정", () => {
-    // 소득세법 제47조: 1억 초과 시 14,750,000원 (상한 2,000만 미적용 구간)
-    expect(calcEmploymentIncomDeduction(1_000_000_000)).toBe(14_750_000);
+  it("1억 초과분도 2% 추가하되 2천만 상한", () => {
+    expect(calcEmploymentIncomDeduction(120_000_000)).toBe(15_150_000);
+    expect(calcEmploymentIncomDeduction(1_000_000_000)).toBe(20_000_000);
   });
 });
 
@@ -82,5 +82,51 @@ describe("calculateYearEndTax", () => {
       medicalExpenses: 5_000_000, // 총급여40M * 3% = 120만 → 380만 초과분 * 15%
     });
     expect(result.medicalCredit).toBeGreaterThan(0);
+  });
+
+  it("세액공제 대상이 아닌 어린 자녀도 카드 한도를 늘린다", () => {
+    const r = calculateYearEndTax({
+      ...baseInput,
+      dependents: 3,
+      dependentsUnder20: 1,
+      cardChildren: 2,
+      debitCardUsage: 30_000_000,
+    });
+    expect(r.childTaxCredit).toBe(250_000);
+    expect(r.creditCardDeduction).toBe(4_000_000);
+  });
+  it("자녀 셋, 고소득자의 카드 상한과 급여별 세액공제", () => {
+    const r = calculateYearEndTax({
+      ...baseInput,
+      totalSalary: 140_000_000,
+      dependents: 4,
+      dependentsUnder20: 3,
+      creditCardUsage: 70_000_000,
+    });
+    expect(r.childTaxCredit).toBe(950_000);
+    expect(r.creditCardDeduction).toBe(3_000_000);
+    expect(r.taxCredit).toBe(200_000);
+    expect(calculateYearEndTax({ ...baseInput, totalSalary: 70_100_000 }).taxCredit).toBe(610_000);
+  });
+  it("건강·고용보험 공제 대신 표준을 고를 때 국민연금은 유지", () => {
+    const r = calculateYearEndTax({
+      ...baseInput,
+      healthInsurancePaid: 10_000,
+      employmentInsurancePaid: 10_000,
+    });
+    expect(r.standardCredit).toBe(130_000);
+    expect(r.socialInsuranceDeduction).toBe(baseInput.nationalPensionPaid);
+  });
+  it("의료비 3% 한 번, 일반 의료비 700만 한도, 기부금 1천만 초과분 30%", () => {
+    const r = calculateYearEndTax({
+      ...baseInput,
+      totalSalary: 100_000_000,
+      medicalExpenses: 12_000_000,
+      unlimitedMedical: 1_000_000,
+      donationAmount: 11_000_000,
+    });
+    expect(r.medicalCredit).toBe(1_200_000);
+    expect(r.donationCredit).toBe(1_800_000);
+    expect(r.standardCredit).toBe(0);
   });
 });

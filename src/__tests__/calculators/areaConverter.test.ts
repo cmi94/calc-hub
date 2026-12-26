@@ -38,4 +38,9 @@ describe("calculateAreaConverter", () => {
     expect(result.inputUnit).toBe("sqm");
     expect(result.inputValue).toBe(25);
   });
+
+  it("국제 피트 정의로 역환산한다", () => {
+    expect(calculateAreaConverter({ unit: "sqft", value: 1000 }).sqm).toBe(92.9);
+    expect(calculateAreaConverter({ unit: "sqm", value: 1000 }).pyeong).toBe(302.5);
+  });
 });

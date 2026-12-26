@@ -1,20 +1,20 @@
 "use client";
+import { pastDate, seoulDate } from "@/lib/utils/civilDate";
 
 import { useState } from "react";
 import { calculateDailyFortune, type DailyFortuneResult } from "@/lib/calculators/dailyFortune";
 import DateInput from "@/components/ui/DateInput";
 
 export default function DailyFortuneCalculator() {
-  const today = new Date();
-  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const todayStr = seoulDate();
 
   const [birthDate, setBirthDate] = useState("");
   const [result, setResult] = useState<DailyFortuneResult | null>(null);
   const [error, setError] = useState("");
 
   function handleCalculate() {
-    if (!birthDate) {
-      setError("생년월일을 입력해주세요.");
+    if (!pastDate(birthDate)) {
+      setError("오늘까지 실제로 있는 생년월일을 입력해 주세요.");
       return;
     }
     setError("");
@@ -41,7 +41,7 @@ export default function DailyFortuneCalculator() {
           />
         </div>
 
-        {error && <p className="text-red-500 text-sm">{error}</p>}
+        {error && <p role="alert" className="text-red-500 text-sm">{error}</p>}
 
         <button
           onClick={handleCalculate}

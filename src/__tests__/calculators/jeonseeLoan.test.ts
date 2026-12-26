@@ -29,3 +29,8 @@ describe("calculateJeonseLoan", () => {
     expect(large.monthlyInterest).toBeGreaterThan(small.monthlyInterest);
   });
 });
+
+it("월 이자의 반올림 오차는 연 이자와 총 이자에 누적하지 않는다",()=>{
+  expect(calculateJeonseLoan({loanAmount:200000000,annualRate:3.5,termYears:2})).toMatchObject({monthlyInterest:583333,annualInterest:7000000,totalInterest:14000000});
+  expect(calculateJeonseLoan({loanAmount:200000000,annualRate:0,termYears:2}).totalInterest).toBe(0);
+});

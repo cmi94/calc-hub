@@ -1,3 +1,4 @@
+import CalcTools from "@/components/calculator/CalcTools";
 import type { Metadata } from "next";
 import DueDateCalculator from "@/components/calculators/DueDateCalculator";
 
@@ -13,7 +14,7 @@ export default function DueDatePage() {
       <div className="max-w-lg mx-auto">
         <h1 className="text-2xl font-bold text-gray-900 mb-2 text-center">출산예정일 계산기</h1>
         <p className="text-sm text-gray-500 text-center mb-8">LMP + 280일 (Naegele&apos;s rule) 기준</p>
-        <DueDateCalculator />
+        <CalcTools name="due-date"><DueDateCalculator /></CalcTools>
       </div>
     </main>
   );

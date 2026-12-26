@@ -44,3 +44,10 @@ describe("calculateDueDate", () => {
     expect(result.dueDateFormatted).toBe("2026년 10월 8일");
   });
 });
+
+it("예정일 당일에는 정확히 40주이며 미래 생리 시작일은 거부한다",()=>{
+  const r=calculateDueDate({lmpDate:"2026-01-01",today:"2026-10-08"});
+  expect(r.daysUntilDue).toBe(0);
+  expect(r.gestationalWeeks).toBe(40);
+  expect(()=>calculateDueDate({lmpDate:"2026-01-01",today:"2025-12-31"})).toThrow(RangeError);
+});

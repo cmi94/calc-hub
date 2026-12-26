@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { calculateLifeRemaining, type LifeRemainingResult } from "@/lib/calculators/lifeRemaining";
+import { isCalendarDay, localToday } from "@/lib/calculators/dday";
 import DateInput from "@/components/ui/DateInput";
 
 export default function LifeRemainingCalculator() {
@@ -15,11 +16,7 @@ export default function LifeRemainingCalculator() {
       setError("생년월일을 입력해주세요.");
       return;
     }
-    const d = new Date(birthDate);
-    if (isNaN(d.getTime())) {
-      setError("올바른 날짜를 입력해주세요.");
-      return;
-    }
+    if (!isCalendarDay(birthDate) || birthDate>localToday()) return;
     setError("");
     setResult(calculateLifeRemaining({ birthDate, lifeExpectancy }));
   }
@@ -34,21 +31,21 @@ export default function LifeRemainingCalculator() {
           <DateInput
             value={birthDate}
             onChange={(v) => { setBirthDate(v); setResult(null); setError(""); }}
-            max={new Date().toISOString().split("T")[0]}
+            max={localToday()}
             focusColor="cyan"
           />
         </div>
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
-            기대수명: <span className="font-bold text-cyan-600">{lifeExpectancy}세</span>
+            가정한 나이 <span className="font-bold text-cyan-600">{lifeExpectancy}세</span>
           </label>
           <input
             type="range"
             min={60}
             max={100}
             value={lifeExpectancy}
-            onChange={(e) => { setLifeExpectancy(Number(e.target.value)); setResult(null); }}
+            onChange={(e) => { setLifeExpectancy(Number(e.target.value)); setError(""); setResult(null); }}
             className="w-full accent-cyan-500"
           />
           <div className="flex justify-between text-xs text-gray-400 mt-1">
@@ -57,7 +54,7 @@ export default function LifeRemainingCalculator() {
           </div>
         </div>
 
-        {error && <p className="text-red-500 text-sm">{error}</p>}
+        {error && <p role="alert" className="text-red-700 text-sm">{error}</p>}
 
         <button
           onClick={handleCalculate}
@@ -76,7 +73,7 @@ export default function LifeRemainingCalculator() {
               <p className="text-xs text-gray-400">일</p>
             </div>
             <div className="bg-cyan-50 rounded-xl p-4 text-center border border-cyan-200">
-              <p className="text-xs text-cyan-600 mb-1">남은 날</p>
+              <p className="text-xs text-cyan-600 mb-1">{result.remainingDays ? "목표까지 남은 날":"목표 나이 도달"}</p>
               <p className="text-2xl font-bold text-cyan-700">{result.remainingDays.toLocaleString("ko-KR")}</p>
               <p className="text-xs text-cyan-400">일</p>
             </div>
@@ -111,7 +108,7 @@ export default function LifeRemainingCalculator() {
           </div>
 
           <p className="text-xs text-gray-400">
-            기대수명 {lifeExpectancy}세 기준. 재미로만 즐겨주세요.
+            {lifeExpectancy}세 생일({result.lifeDeathDate})까지를 가정합니다. 분당 70회, 하루 수면 7시간과 식사 3회를 적용한 예시로 개인 수명을 예측하지 않습니다.
           </p>
         </div>
       )}

@@ -17,14 +17,20 @@ export default function JeonseLoanCalculator() {
   function handleCalculate() {
     const amount = Number(loanAmount.replace(/,/g, ""));
     const rate = Number(annualRate);
-    if (!amount || amount < 1_000_000) { setError("대출금액을 100만원 이상 입력해주세요."); return; }
-    if (!rate || rate <= 0 || rate > 30) { setError("금리를 0~30% 사이로 입력해주세요."); return; }
+    if (!/^\d[\d,]*$/.test(loanAmount) || !Number.isSafeInteger(amount) || amount < 1_000_000 || amount > 100_000_000_000_000) { setError("대출금액을 100만~100조 원 사이 원 단위로 입력해 주세요."); return; }
+    if (!annualRate.trim() || !Number.isFinite(rate) || rate < 0 || rate > 30) { setError("금리를 0~30% 사이로 입력해주세요."); return; }
     setError("");
     setResult(calculateJeonseLoan({ loanAmount: amount, annualRate: rate, termYears: Number(termYears) }));
   }
 
   function handleAmountChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const raw = e.target.value.replace(/[^0-9]/g, "");
+    setResult(null);
+    setError("");
+    const raw = e.target.value.replace(/,/g, "");
+    if (!/^\d*$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
+      setLoanAmount(raw);
+      return;
+    }
     setLoanAmount(raw ? Number(raw).toLocaleString("ko-KR") : "");
     setError("");
   }
@@ -45,7 +51,7 @@ export default function JeonseLoanCalculator() {
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">연 금리</label>
             <div className="relative">
-              <input type="number" value={annualRate} onChange={(e) => setAnnualRate(e.target.value)}
+              <input type="number" value={annualRate} onChange={(e) => { setAnnualRate(e.target.value); setResult(null); setError(""); }}
                 placeholder="예: 3.5" step="0.1" min="0" max="30"
                 className="w-full border border-gray-300 rounded-lg px-4 py-3 pr-8 text-right focus:outline-none focus:ring-2 focus:ring-blue-500" />
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm">%</span>
@@ -53,7 +59,7 @@ export default function JeonseLoanCalculator() {
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">대출 기간</label>
-            <select value={termYears} onChange={(e) => setTermYears(e.target.value)}
+            <select value={termYears} onChange={(e) => {setTermYears(e.target.value);setResult(null);setError("");}}
               className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500">
               {[1, 2, 3, 4, 5].map((y) => <option key={y} value={y}>{y}년</option>)}
             </select>
@@ -87,7 +93,7 @@ export default function JeonseLoanCalculator() {
             </div>
           </div>
           <p className="text-xs text-gray-400">
-            이자만납입(만기 일시상환) 방식 기준. 변동금리 상품은 실제 이자가 달라질 수 있습니다.
+            만기 일시상환, 고정금리 기준입니다. 월 이자는 연 이자의 월평균이며 실제 납부액은 월별 일수에 따라 달라질 수 있습니다. 보증료는 별도입니다.
           </p>
         </div>
       )}

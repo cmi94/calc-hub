@@ -59,3 +59,8 @@ describe("calculateAge", () => {
     expect(result.nextBirthdayDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });
+
+it("윤일생의 다음 윤년 생일을 복원하고 불완전한 날짜는 거절한다",()=>{
+  expect(calculateAge({birthDate:"2000-02-29",referenceDate:"2027-03-02"}).nextBirthdayDate).toBe("2028-02-29");
+  expect(()=>calculateAge({birthDate:"2025-02"})).toThrow(RangeError);
+});

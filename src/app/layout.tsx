@@ -21,7 +21,7 @@ export const metadata: Metadata = {
     template: "%s - 다계스탄",
   },
   description:
-    "연봉 실수령액, 퇴직금, 주휴수당, 취득세, 주담대, 전세대출, 종합소득세 등 한국인의 생활 계산기를 한곳에서. 2026년 최신 기준 무료 제공.",
+    "연봉 실수령액, 퇴직금, 주휴수당, 취득세, 주담대, 전세대출, 종합소득세 등 한국인의 생활 계산기를 한곳에서. 계산별 적용 기준과 유의사항을 함께 확인하세요.",
   keywords: ["연봉 실수령액", "퇴직금 계산기", "주휴수당", "취득세", "주담대 계산기", "종합소득세", "계산기", "다계스탄"],
   authors: [{ name: "다계스탄" }],
   openGraph: {
@@ -30,12 +30,12 @@ export const metadata: Metadata = {
     url: SITE_URL,
     siteName: "다계스탄",
     title: "다계스탄 — 계산기 씬의 절대 체급",
-    description: "한국인의 생활 계산기를 한곳에서. 2026년 최신 기준 무료 제공.",
+    description: "한국인의 생활 계산기를 한곳에서. 계산별 적용 기준과 유의사항을 함께 확인하세요.",
   },
   twitter: {
     card: "summary",
     title: "다계스탄 — 계산기 씬의 절대 체급",
-    description: "한국인의 생활 계산기를 한곳에서. 2026년 최신 기준 무료 제공.",
+    description: "한국인의 생활 계산기를 한곳에서. 계산별 적용 기준과 유의사항을 함께 확인하세요.",
   },
   robots: { index: true, follow: true },
   verification: { google: "MY-r_u54ww-gO8yYmCfag6ApHywZpF256qhBljyCVJE" },

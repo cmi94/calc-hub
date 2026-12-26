@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import GiftTaxCalculator from "@/components/calculators/GiftTaxCalculator";
 import CalcPageLayout from "@/components/layout/CalcPageLayout";
@@ -5,8 +6,7 @@ import { calculators } from "@/content/calculators";
 
 export const metadata: Metadata = {
   title: "증여세 계산기 2026 — 관계별 공제·누진세율 자동 계산",
-  description:
-    "증여금액과 증여자와의 관계를 선택하면 증여세를 자동 계산합니다. 배우자·직계존비속·기타 친족별 공제 적용. 상속세 및 증여세법 기준.",
+  description: "받는 사람과 증여자의 관계, 최근 10년 증여액과 사용 공제를 반영해 이번 증여세를 추정합니다.",
 };
 
 export default function GiftTaxPage() {
@@ -14,6 +14,9 @@ export default function GiftTaxPage() {
   return (
     <CalcPageLayout calc={calc}>
       <GiftTaxCalculator />
+      <Link className="block mx-auto max-w-lg py-4 text-sm text-blue-700 underline" href="/gift-tax/guide">
+        계산 기준과 예외 확인하기
+      </Link>
     </CalcPageLayout>
   );
 }

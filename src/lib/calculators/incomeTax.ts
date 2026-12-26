@@ -1,82 +1,74 @@
-// 종합소득세 간편 계산기 — 프리랜서·사업소득자 기준
-// 소득세법 제14조 (과세표준), 제55조 (세율), 제70조 (확정신고)
-// 출처: 국세청 https://www.nts.go.kr
-//       소득세법 https://www.law.go.kr/법령/소득세법
+// 한 업종의 국내 사업소득, 본인 기본공제와 일반 표준세액공제만 적용.
+export type ExpenseType = "simple" | "standard" | "actual";
+export type IncomeTaxInput = { annualIncome: number } & (
+  | { expenseType: "actual"; actualExpense: number }
+  | { expenseType: "simple"; simplePercent: number }
+  | {
+      expenseType: "standard";
+      simplePercent: number;
+      standardPercent: number;
+      actualExpense: number;
+      doubleEntry: boolean;
+    }
+);
 
-export type ExpenseType =
-  | "simple"   // 단순경비율 (소규모 사업자)
-  | "standard" // 기준경비율 (일반 사업자)
-  | "actual";  // 실제 경비 직접 입력
-
-// 단순경비율: 업종별로 다르나 프리랜서(기타자영업) 기준 64.1% 적용
-// 출처: 국세청 단순경비율 고시 (기준경비율고시, 업종코드 940909)
-export const SIMPLE_EXPENSE_RATE = 0.641;
-
-// 기준경비율: 프리랜서(기타자영업) 기준 15.7% 적용
-// 출처: 국세청 기준경비율 고시 (업종코드 940909)
-export const STANDARD_EXPENSE_RATE = 0.157;
-
-export type IncomeTaxInput = {
-  annualIncome: number;    // 연 소득 (원)
-  expenseType: ExpenseType;
-  actualExpense?: number;  // 실제 경비 (expenseType === 'actual' 일 때)
-};
-
-export type IncomeTaxResult = {
-  annualIncome: number;
-  expense: number;           // 필요경비
-  businessIncome: number;    // 사업소득금액 (소득 - 경비)
-  personalDeduction: number; // 기본공제 (본인 150만원)
-  taxableIncome: number;     // 과세표준
-  taxRate: number;           // 적용 세율
-  calculatedTax: number;     // 산출세액
-  localIncomeTax: number;    // 지방소득세 (산출세액 × 10%)
-  totalTax: number;          // 총 세금 (소득세 + 지방소득세)
-};
-
-// 누진세율 (소득세법 제55조, 2026년 기준)
-function calcProgressiveTax(taxableIncome: number): { tax: number; rate: number } {
-  if (taxableIncome <= 14_000_000) return { tax: Math.floor(taxableIncome * 0.06), rate: 0.06 };
-  if (taxableIncome <= 50_000_000) return { tax: Math.floor(840_000 + (taxableIncome - 14_000_000) * 0.15), rate: 0.15 };
-  if (taxableIncome <= 88_000_000) return { tax: Math.floor(6_240_000 + (taxableIncome - 50_000_000) * 0.24), rate: 0.24 };
-  if (taxableIncome <= 150_000_000) return { tax: Math.floor(15_360_000 + (taxableIncome - 88_000_000) * 0.35), rate: 0.35 };
-  if (taxableIncome <= 300_000_000) return { tax: Math.floor(37_060_000 + (taxableIncome - 150_000_000) * 0.38), rate: 0.38 };
-  if (taxableIncome <= 500_000_000) return { tax: Math.floor(94_060_000 + (taxableIncome - 300_000_000) * 0.40), rate: 0.40 };
-  if (taxableIncome <= 1_000_000_000) return { tax: Math.floor(174_060_000 + (taxableIncome - 500_000_000) * 0.42), rate: 0.42 };
-  return { tax: Math.floor(384_060_000 + (taxableIncome - 1_000_000_000) * 0.45), rate: 0.45 };
+// 소득세법 제55조. 세율(%)과 누진공제액(원).
+const brackets = [
+  [14_000_000, 6, 0],
+  [50_000_000, 15, 1_260_000],
+  [88_000_000, 24, 5_760_000],
+  [150_000_000, 35, 15_440_000],
+  [300_000_000, 38, 19_940_000],
+  [500_000_000, 40, 25_940_000],
+  [1_000_000_000, 42, 35_940_000],
+  [Infinity, 45, 65_940_000],
+] as const;
+export function progressiveIncomeTax(base: number, additionalPoints = 0) {
+  if (base <= 0) return { tax: 0, rate: 0 };
+  const [, percent, deduction] = brackets.find(([limit]) => base <= limit)!;
+  const applied = percent + additionalPoints;
+  return { tax: Math.floor((base * applied) / 100) - deduction, rate: applied / 100 };
 }
 
-export function calculateIncomeTax(input: IncomeTaxInput): IncomeTaxResult {
-  const { annualIncome, expenseType, actualExpense = 0 } = input;
-
-  let expense: number;
-  if (expenseType === "simple") {
-    expense = Math.floor(annualIncome * SIMPLE_EXPENSE_RATE);
-  } else if (expenseType === "standard") {
-    expense = Math.floor(annualIncome * STANDARD_EXPENSE_RATE);
-  } else {
-    expense = Math.min(actualExpense, annualIncome);
+export type IncomeTaxResult = ReturnType<typeof calculateIncomeTax>;
+export function calculateIncomeTax(input: IncomeTaxInput) {
+  const { annualIncome } = input;
+  let estimatedExpense: number;
+  let comparisonIncome: number | undefined;
+  if (input.expenseType === "actual") estimatedExpense = input.actualExpense;
+  else {
+    // 소수 둘째 자리까지의 공시 비율을 정수로 바꿔 64.1% 등의 1원 오차를 피한다.
+    const simple = Math.floor((annualIncome * Math.round(input.simplePercent * 100)) / 10000);
+    if (input.expenseType === "simple") estimatedExpense = simple;
+    else {
+      // 소득세법 시행령 제143조 및 시행규칙 제67조. 매입비·임차료·인건비는 별도.
+      const other = Math.floor(
+        (annualIncome * Math.round(input.standardPercent * 100)) / (input.doubleEntry ? 20000 : 10000),
+      );
+      comparisonIncome = Math.floor(((annualIncome - simple) * (input.doubleEntry ? 34 : 28)) / 10);
+      estimatedExpense = Math.max(input.actualExpense + other, annualIncome - comparisonIncome);
+    }
   }
-
-  const businessIncome = Math.max(0, annualIncome - expense);
-
-  // 기본공제: 본인 150만원 (소득세법 제51조)
-  const personalDeduction = 1_500_000;
-  const taxableIncome = Math.max(0, businessIncome - personalDeduction);
-
-  const { tax: calculatedTax, rate: taxRate } = calcProgressiveTax(taxableIncome);
-  const localIncomeTax = Math.floor(calculatedTax * 0.1);
-  const totalTax = calculatedTax + localIncomeTax;
-
+  const expense = Math.min(annualIncome, Math.max(0, estimatedExpense));
+  const businessIncome = annualIncome - expense;
+  const personalDeduction = Math.min(1_500_000, businessIncome);
+  const taxableIncome = businessIncome - personalDeduction;
+  const { tax: calculatedTax, rate: taxRate } = progressiveIncomeTax(taxableIncome);
+  const standardCredit = Math.min(70_000, calculatedTax);
+  const determinedTax = calculatedTax - standardCredit;
+  const localIncomeTax = Math.floor(determinedTax / 10);
   return {
     annualIncome,
     expense,
     businessIncome,
     personalDeduction,
     taxableIncome,
+    comparisonIncome,
     taxRate,
     calculatedTax,
+    standardCredit,
+    determinedTax,
     localIncomeTax,
-    totalTax,
+    totalTax: determinedTax + localIncomeTax,
   };
 }

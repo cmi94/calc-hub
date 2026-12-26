@@ -1,4 +1,5 @@
 "use client";
+import { realMonthDay } from "@/lib/utils/civilDate";
 
 import { useState } from "react";
 import { calculateZodiacCompat, type ZodiacCompatResult, type ZodiacCompatInput } from "@/lib/calculators/zodiacCompat";
@@ -19,8 +20,8 @@ export default function ZodiacCompatCalculator() {
     const d1 = Number(day1);
     const m2 = Number(month2);
     const d2 = Number(day2);
-    if (!m1 || !d1 || !m2 || !d2) {
-      setError("생년월일을 모두 입력해주세요.");
+    if (!realMonthDay(m1,d1) || !realMonthDay(m2,d2)) {
+      setError("두 날짜가 모두 달력에 있는지 확인해 주세요.");
       return;
     }
     setError("");
@@ -97,7 +98,7 @@ export default function ZodiacCompatCalculator() {
           </div>
         </div>
 
-        {error && <p className="text-red-500 text-sm">{error}</p>}
+        {error && <p role="alert" className="text-red-500 text-sm">{error}</p>}
 
         <button
           onClick={handleCalculate}

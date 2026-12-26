@@ -1,4 +1,5 @@
 "use client";
+import { realMonthDay, seoulDate } from "@/lib/utils/civilDate";
 
 import { useState } from "react";
 import { getDailyHoroscope, getZodiacSign, type HoroscopeResult } from "@/lib/calculators/horoscope";
@@ -39,15 +40,15 @@ export default function HoroscopeCalculator() {
     if (inputMode === "date") {
       const m = Number(month);
       const d = Number(day);
-      if (!m || !d) {
-        setError("월과 일을 입력해주세요.");
+      if (!realMonthDay(m,d)) {
+        setError("달력에 있는 월과 일을 골라 주세요.");
         return;
       }
       const sign = getZodiacSign(m, d);
       signId = sign.id;
     }
     setError("");
-    const today = new Date().toISOString().split("T")[0];
+    const today = seoulDate();
     setResult(getDailyHoroscope({ signId, date: today }));
   }
 
@@ -119,7 +120,7 @@ export default function HoroscopeCalculator() {
           </div>
         )}
 
-        {error && <p className="text-red-500 text-sm">{error}</p>}
+        {error && <p role="alert" className="text-red-500 text-sm">{error}</p>}
 
         <button
           onClick={handleCalculate}

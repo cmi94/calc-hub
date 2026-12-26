@@ -1,3 +1,4 @@
+import {seoulDate,wholeMonths} from "@/lib/utils/civilDate";
 // src/lib/calculators/faceAge.ts
 // 관상/얼굴 나이 계산기 (CALC-49) — 재미용 계산기
 
@@ -18,7 +19,7 @@ export type FaceAgeResult = {
   futureAt60: string;
 };
 
-const FACE_TYPES = ['동안형', '성숙형', '지적형', '활기형', '우아형', '귀여운형'];
+const FACE_TYPES = ['동안형', '성숙형', '지적형', '활기형', '우아형', '귀여운 인상'];
 
 const CHARM_POINTS = [
   '맑고 투명한 피부가 나이를 가려줍니다.',
@@ -34,16 +35,10 @@ const CHARM_POINTS = [
 ];
 
 const IMPROVEMENT_TIPS = [
-  '충분한 수면이 피부 재생을 도와 더 젊어 보이게 합니다.',
-  '자외선 차단제를 꾸준히 사용하면 피부 노화를 늦출 수 있습니다.',
-  '미소 짓는 표정 근육 운동이 얼굴을 더 생기 있게 만들어줍니다.',
-  '수분 섭취를 늘리면 피부 탄력이 향상됩니다.',
-  '얼굴 마사지로 혈액순환을 활성화해보세요.',
-  '긍정적인 마음이 인상을 밝게 바꿔줍니다.',
-  '규칙적인 운동이 피부에 생기를 더해줍니다.',
-  '영양 균형 잡힌 식단이 피부 건강에 직결됩니다.',
-  '스트레스 관리가 얼굴 주름을 줄여줍니다.',
-  '충분한 수분 섭취와 보습이 탄력을 유지해줍니다.',
+ "오늘 마음에 드는 색을 골라 작은 소품에 써 보세요.",
+ "차분한 배경에서 자연스러운 표정으로 사진을 남겨 보세요.",
+ "자주 입는 옷에 어울리는 새로운 색을 하나 더해 보세요.",
+ "지금 기분을 표정 하나로 표현해 보세요."
 ];
 
 const FUTURE_AT_60 = [
@@ -58,11 +53,7 @@ const FUTURE_AT_60 = [
 ];
 
 export function analyzeFaceAge(input: FaceAgeInput): FaceAgeResult {
-  const today = new Date();
-  const birth = new Date(input.birthDate);
-  const actualAge = Math.floor(
-    (today.getTime() - birth.getTime()) / (1000 * 60 * 60 * 24 * 365.25)
-  );
+  const actualAge=Math.floor(wholeMonths(input.birthDate,seoulDate())/12);
 
   const seed = input.birthDate + input.name;
   const baseHash = simpleHash(seed);

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { calculateMortgage } from "@/lib/calculators/mortgage";
 import Link from "next/link";
 
 export const metadata: Metadata = {
@@ -18,15 +19,15 @@ const FAQS = [
   },
   {
     q: "주담대 한도는 어떻게 결정되나요?",
-    a: "LTV(담보인정비율)와 DSR(총부채원리금상환비율) 규제에 따라 결정됩니다. 2026년 기준 투기지역은 LTV 40%, 조정지역 50%, 비규제지역 70%이며, DSR 40% 규제도 함께 적용됩니다.",
+    a: "담보 가치, 소득과 기존 부채, 주택 보유 수, 대출 목적, 소재지와 신청 시점에 따라 달라집니다. 이 계산기는 LTV·DSR 심사와 한도 산정은 하지 않습니다. 신청 전 금융회사에 최신 적용 기준을 확인하세요.",
   },
   {
     q: "중도상환수수료란 무엇인가요?",
-    a: "대출 만기 전에 원금 일부 또는 전부를 상환할 때 부과되는 수수료입니다. 통상 3년 이내 상환 시 0.5~1.5%가 부과됩니다. 대출 계약 시 조건을 확인하세요.",
+    a: "대출 만기 전에 원금 일부 또는 전부를 상환할 때 부과되는 수수료입니다. 부과 여부와 적용 기간, 면제 한도는 금융회사의 상품 설명서와 계약서를 확인하세요.",
   },
   {
     q: "금리 1%p 차이가 얼마나 중요한가요?",
-    a: "3억원을 30년 상환 기준으로 금리 4%와 5%를 비교하면 월 납입액은 약 16만원, 총 이자는 약 5,800만원 차이가 납니다. 금리 협상에 충분히 시간을 투자할 가치가 있습니다.",
+    a: "3억원을 30년 상환 기준으로 금리 4%와 5%를 비교하면 월 납입액은 약 17만 8천 원, 총 이자는 약 6,420만 원 차이가 납니다.",
   },
 ];
 
@@ -41,14 +42,14 @@ export default function MortgageGuidePage() {
           <h1 className="text-2xl font-bold text-gray-900 mt-4 mb-2">
             주택담보대출 이자 계산 방법 가이드 (2026년)
           </h1>
-          <p className="text-sm text-gray-500">최종 업데이트: 2026년 4월</p>
+          <p className="text-sm text-gray-500">2026년 12월 확인</p>
         </div>
 
         <section className="bg-white rounded-2xl border border-gray-200 p-6 space-y-3">
           <h2 className="text-lg font-semibold text-gray-900">원리금균등상환 계산 공식</h2>
           <div className="bg-gray-50 rounded-xl p-4 font-mono text-sm text-gray-800">
             월 납입액 = 대출금액 × [r(1+r)^n] / [(1+r)^n - 1]
-            <p className="text-gray-500 text-xs mt-1">r = 월 금리, n = 총 상환 개월수</p>
+            <p className="text-gray-500 text-xs mt-1">r은 연 이율을 12로 나눈 월 이율, n은 상환 개월 수입니다. 금리가 0이면 대출액을 n으로 나눕니다.</p>
           </div>
           <p className="text-gray-700 leading-relaxed text-sm">
             매월 동일한 금액을 납부하며, 초기에는 이자 비중이 높고 후기로 갈수록 원금 비중이 높아집니다.
@@ -69,13 +70,11 @@ export default function MortgageGuidePage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {[
-                  { rate: "3.0%", monthly: "1,265,000원", interest: "1억 5,540만원" },
-                  { rate: "4.0%", monthly: "1,432,000원", interest: "2억 1,552만원" },
-                  { rate: "4.5%", monthly: "1,520,000원", interest: "2억 4,720만원" },
-                  { rate: "5.0%", monthly: "1,610,000원", interest: "2억 7,960만원" },
-                  { rate: "6.0%", monthly: "1,799,000원", interest: "3억 4,764만원" },
-                ].map((row) => (
+                {[3,4,4.5,5,6].map(annualRate=>{
+                  const quote=calculateMortgage({loanAmount:300_000_000,annualRate,termYears:30});
+                  return {rate:annualRate.toFixed(1)+"%",monthly:quote.monthlyPayment.toLocaleString("ko-KR")+"원",
+                    interest:quote.totalInterest.toLocaleString("ko-KR")+"원"};
+                }).map((row) => (
                   <tr key={row.rate}>
                     <td className="py-2 font-medium">{row.rate}</td>
                     <td className="text-right">{row.monthly}</td>

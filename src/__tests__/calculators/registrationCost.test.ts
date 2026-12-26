@@ -1,47 +1,27 @@
 import { describe, it, expect } from "vitest";
 import { calculateRegistrationCost } from "@/lib/calculators/registrationCost";
 
-describe("calculateRegistrationCost", () => {
-  it("TC-24-1: 1억 취득가액 — 채권매입률 1.0%", () => {
-    const result = calculateRegistrationCost({ propertyPrice: 100_000_000, isOnline: false });
-    expect(result.registrationTax).toBe(200_000);        // 1억 × 0.2%
-    expect(result.localEducationTax).toBe(40_000);        // 20만 × 20%
-    expect(result.bondRate).toBe(0.010);
-    expect(result.nationalHousingBondAmount).toBe(1_000_000); // 1억 × 1%
-    expect(result.bondDiscountCost).toBe(15_000);         // 100만 × 1.5%
-    expect(result.registrationFee).toBe(15_000);          // 방문
-    expect(result.total).toBe(200_000 + 40_000 + 15_000 + 15_000);
+describe("주택 매매 소유권 이전등기", () => {
+  it.each([
+    [19_999_999, 0, 0],
+    [20_000_000, 13, 13],
+    [50_000_000, 19, 14],
+    [100_000_000, 21, 16],
+    [160_000_000, 23, 18],
+    [260_000_000, 26, 21],
+    [600_000_000, 31, 26],
+  ])("시가표준액 %i원 구간의 지역별 채권매입률", (propertyPrice, metro, other) => {
+    const data = { propertyPrice, isOnline: false };
+    expect(calculateRegistrationCost({ ...data, metro: true }).bondRate).toBe(metro / 1000);
+    expect(calculateRegistrationCost(data).bondRate).toBe(other / 1000);
   });
-
-  it("TC-24-2: 3억 취득가액 — 채권매입률 2.1%", () => {
-    const result = calculateRegistrationCost({ propertyPrice: 300_000_000, isOnline: false });
-    expect(result.registrationTax).toBe(600_000);         // 3억 × 0.2%
-    expect(result.localEducationTax).toBe(120_000);       // 60만 × 20%
-    expect(result.bondRate).toBe(0.021);
-    expect(result.nationalHousingBondAmount).toBe(6_300_000); // 3억 × 2.1%
-    expect(result.bondDiscountCost).toBe(94_500);         // 630만 × 1.5%
-    expect(result.registrationFee).toBe(15_000);
-  });
-
-  it("TC-24-3: 7억 취득가액 — 채권매입률 3.0%", () => {
-    const result = calculateRegistrationCost({ propertyPrice: 700_000_000, isOnline: false });
-    expect(result.bondRate).toBe(0.030);
-    expect(result.registrationTax).toBe(1_400_000);       // 7억 × 0.2%
-    expect(result.nationalHousingBondAmount).toBe(21_000_000); // 7억 × 3%
-  });
-
-  it("TC-24-4: 온라인 신청 시 수수료 3,000원", () => {
-    const result = calculateRegistrationCost({ propertyPrice: 100_000_000, isOnline: true });
-    expect(result.registrationFee).toBe(3_000);
-  });
-
-  it("TC-24-5: 1.6억 경계값 — 1.6억은 1.3% 구간", () => {
-    const result = calculateRegistrationCost({ propertyPrice: 160_000_000, isOnline: false });
-    expect(result.bondRate).toBe(0.013);
-  });
-
-  it("TC-24-6: 1.6억 초과 — 1.9% 구간", () => {
-    const result = calculateRegistrationCost({ propertyPrice: 161_000_000, isOnline: false });
-    expect(result.bondRate).toBe(0.019);
+  it("매입액은 만원 단위로 계산하고 부대세금 중복 없이 실부담금과 수수료만 합산한다", () => {
+    const data = { propertyPrice: 300_240_000, discountPercent: 8, isOnline: false };
+    const paper = calculateRegistrationCost(data);
+    expect(paper.nationalHousingBondAmount).toBe(6_310_000);
+    expect(paper.bondDiscountCost).toBe(504_800);
+    expect(paper.total).toBe(522_800);
+    expect(calculateRegistrationCost({ ...data, eForm: true }).total).toBe(519_800);
+    expect(calculateRegistrationCost({ ...data, isOnline: true }).total).toBe(514_800);
   });
 });

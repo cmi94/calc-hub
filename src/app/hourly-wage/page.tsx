@@ -6,7 +6,7 @@ import { calculators } from "@/content/calculators";
 export const metadata: Metadata = {
   title: "시급 계산기 2026 — 일급·주급·월급·연봉 환산",
   description:
-    "시급과 주간 근로시간을 입력하면 일급, 주급, 월급, 연봉을 자동 계산합니다. 2026년 최저시급 10,320원 기준 주휴수당 포함.",
+    "2026년 최저시급 10,320원과 비교하고 주급, 세전 월급과 연봉을 계산합니다. 주 40시간에 주휴 8시간을 더한 경우 월 209시간을 적용합니다.",
 };
 
 export default function HourlyWagePage() {

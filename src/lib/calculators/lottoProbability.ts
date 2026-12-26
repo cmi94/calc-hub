@@ -1,3 +1,4 @@
+// 게임 규칙 출처 https://m.dhlottery.co.kr/lt645/intro
 // 한국 로또 6/45 당첨 확률 계산
 
 // C(n, k) 조합 수
@@ -70,10 +71,10 @@ const RANKS: LottoRankInfo[] = RANK_DATA.map((r) => ({
 }));
 
 export function getLottoProbability(tickets: number): LottoProbabilityResult {
-  const n = Math.max(1, Math.min(10000, Math.round(tickets)));
+  const n = Math.max(1, Math.min(10000, Number.isFinite(tickets)?Math.round(tickets):1));
   // 5등 이상 당첨: P(any) = 1 - (1 - p5)^n
   const p5 = RANKS[4].probability + RANKS[3].probability + RANKS[2].probability + RANKS[1].probability + RANKS[0].probability;
-  const anyPrizeProb = 1 - Math.pow(1 - p5, n);
+  const anyPrizeProb = -Math.expm1(n*Math.log1p(-p5));
   return { ranks: RANKS, tickets: n, anyPrizeProb };
 }
 

@@ -2,15 +2,11 @@
 
 import { useState } from "react";
 import { calculateDday, type DdayResult } from "@/lib/calculators/dday";
+import { isCalendarDay, localToday } from "@/lib/calculators/dday";
 import DateInput from "@/components/ui/DateInput";
 
-function todayStr() {
-  const t = new Date();
-  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
-}
-
 export default function DdayCalculator() {
-  const today = todayStr();
+  const today = localToday();
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState("");
   const [result, setResult] = useState<DdayResult | null>(null);
@@ -18,9 +14,10 @@ export default function DdayCalculator() {
 
   function handleCalculate() {
     if (!startDate || !endDate) {
-      setError("시작일과 종료일을 모두 입력해주세요.");
+      setError("시작일과 종료일을 달력에 있는 날짜로 입력해 주세요.");
       return;
     }
+    if (!isCalendarDay(startDate) || !isCalendarDay(endDate)) return;
     setError("");
     setResult(calculateDday({ startDate, endDate }));
   }
@@ -34,7 +31,7 @@ export default function DdayCalculator() {
           <label className="block text-sm font-medium text-gray-700 mb-1">시작일</label>
           <DateInput
             value={startDate}
-            onChange={(v) => { setStartDate(v); setResult(null); }}
+            onChange={(v) => { setStartDate(v); setError(""); setResult(null); }}
             focusColor="blue"
           />
         </div>
@@ -43,12 +40,12 @@ export default function DdayCalculator() {
           <label className="block text-sm font-medium text-gray-700 mb-1">종료일 (목표일)</label>
           <DateInput
             value={endDate}
-            onChange={(v) => { setEndDate(v); setResult(null); }}
+            onChange={(v) => { setEndDate(v); setError(""); setResult(null); }}
             focusColor="blue"
           />
         </div>
 
-        {error && <p className="text-red-500 text-sm">{error}</p>}
+        {error && <p role="alert" className="text-red-700 text-sm">{error}</p>}
 
         <button
           onClick={handleCalculate}
@@ -62,7 +59,7 @@ export default function DdayCalculator() {
         <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
           {/* D-day 강조 */}
           <div className={`rounded-xl p-4 text-center ${result.dday > 0 ? "bg-blue-50" : result.dday === 0 ? "bg-green-50" : "bg-gray-50"}`}>
-            <p className="text-sm font-medium text-gray-600 mb-1">D-day</p>
+            <p className="text-sm font-medium text-gray-600 mb-1">오늘부터 목표일까지 (한국 시간)</p>
             {result.dday === 0 ? (
               <p className="text-3xl font-bold text-green-600">D-Day!</p>
             ) : result.dday > 0 ? (
@@ -89,17 +86,17 @@ export default function DdayCalculator() {
             </div>
             <div className="flex justify-between py-2.5">
               <span className="text-gray-600">총 개월수</span>
-              <span className="font-semibold">약 {fmt(result.months)}개월</span>
+              <span className="font-semibold">{fmt(result.months)}개월</span>
             </div>
             <div className="flex justify-between py-2.5">
               <span className="text-gray-600">총 년수</span>
-              <span className="font-semibold">약 {fmt(result.years)}년</span>
+              <span className="font-semibold">{fmt(result.years)}년</span>
             </div>
           </div>
 
           {/* 세부 분해 */}
           <div className="bg-gray-50 rounded-xl p-4 text-sm">
-            <p className="text-gray-600 font-medium mb-2">기간 분해</p>
+            <p className="text-gray-600 font-medium mb-2">두 날짜 사이의 기간 · 말일 기준</p>
             <p className="text-gray-800 font-semibold">
               {result.breakdown.years > 0 && `${result.breakdown.years}년 `}
               {result.breakdown.months > 0 && `${result.breakdown.months}개월 `}

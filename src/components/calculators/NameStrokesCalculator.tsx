@@ -25,6 +25,7 @@ export default function NameStrokesCalculator() {
       setError("성과 이름을 모두 입력해주세요.");
       return;
     }
+    if(!/^[가-힣]+$/.test(surname.trim()+givenName.trim())){setError("한글 이름을 띄어쓰기 없이 입력해 주세요.");return;}
     setError("");
     setResult(calculateNameStrokes({ surname: surname.trim(), givenName: givenName.trim() }));
   }
@@ -57,7 +58,7 @@ export default function NameStrokesCalculator() {
           </div>
         </div>
 
-        {error && <p className="text-red-500 text-sm">{error}</p>}
+        {error && <p role="alert" className="text-red-500 text-sm">{error}</p>}
 
         <button
           onClick={handleCalculate}
@@ -67,6 +68,7 @@ export default function NameStrokesCalculator() {
         </button>
       </div>
 
+      <p className="text-sm text-gray-600">한글 기준의 재미 풀이예요. 획수표에 없는 글자는 5획으로 계산해요.</p>
       {result && (
         <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-5">
           <div className="flex items-center justify-between">

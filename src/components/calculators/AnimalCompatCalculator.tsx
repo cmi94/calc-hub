@@ -30,7 +30,7 @@ export default function AnimalCompatCalculator() {
       setError("두 사람의 출생연도를 모두 입력해주세요.");
       return;
     }
-    if (y1 < 1900 || y1 > CURRENT_YEAR || y2 < 1900 || y2 > CURRENT_YEAR) {
+    if (!Number.isInteger(y1)||!Number.isInteger(y2)||y1 < 1900 || y1 > CURRENT_YEAR || y2 < 1900 || y2 > CURRENT_YEAR) {
       setError("올바른 출생연도를 입력해주세요.");
       return;
     }

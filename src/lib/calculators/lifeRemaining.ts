@@ -1,9 +1,12 @@
+import { calendarDay, localToday, calculateDday } from "./dday";
+
 // src/lib/calculators/lifeRemaining.ts
 // 인생 남은 시간 계산기 (CALC-42)
 
 export type LifeRemainingInput = {
   birthDate: string;
   lifeExpectancy: number;
+  today?: string;
 };
 
 export type LifeRemainingResult = {
@@ -22,31 +25,23 @@ export type LifeRemainingResult = {
 };
 
 export function calculateLifeRemaining(input: LifeRemainingInput): LifeRemainingResult {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const birth = new Date(input.birthDate);
-  birth.setHours(0, 0, 0, 0);
-
-  const lifeExpectancyDays = Math.round(input.lifeExpectancy * 365.25);
-
-  // 살아온 날수
-  const livedDays = Math.floor((today.getTime() - birth.getTime()) / (1000 * 60 * 60 * 24));
-
-  // 예상 사망일
-  const deathDate = new Date(birth.getTime() + lifeExpectancyDays * 24 * 60 * 60 * 1000);
-  const lifeDeathDate = deathDate.toISOString().split('T')[0];
-
-  // 남은 날수
+  const today = input.today ?? localToday();
+  const birth = calendarDay(input.birthDate);
+  if (birth > calendarDay(today) || !Number.isInteger(input.lifeExpectancy) ||
+      input.lifeExpectancy <= 0 || birth.getUTCFullYear()+input.lifeExpectancy>9999) {
+    throw new RangeError("생년월일과 목표 나이를 확인해 주세요.");
+  }
+  const target = new Date(birth);
+  target.setUTCFullYear(birth.getUTCFullYear()+input.lifeExpectancy);
+  const lifeDeathDate = target.toISOString().slice(0,10);
+  const lifeExpectancyDays = (+target-+birth)/86_400_000;
+  const elapsed = calculateDday({startDate:input.birthDate,endDate:today});
+  const livedDays = elapsed.totalDays;
   const remainingDays = Math.max(0, lifeExpectancyDays - livedDays);
-
-  // 나이 계산 (년, 추가 월)
-  const ageYears = Math.floor(livedDays / 365.25);
-  const ageMonths = Math.floor((livedDays % 365.25) / 30.44);
-
-  // 남은 시간 (년, 추가 월)
-  const remainingYears = Math.floor(remainingDays / 365.25);
-  const remainingMonths = Math.floor((remainingDays % 365.25) / 30.44);
+  const ageYears = Number(today.slice(0,4)) - birth.getUTCFullYear() - Number(today.slice(5)<input.birthDate.slice(5));
+  const ageMonths = Math.min(11, elapsed.months-ageYears*12);
+  const remaining = calculateDday({startDate:today,endDate:remainingDays?lifeDeathDate:today});
+  const {years:remainingYears, months:remainingMonths} = remaining.breakdown;
 
   // 퍼센트
   const livedPercent = Math.min(100, parseFloat(((livedDays / lifeExpectancyDays) * 100).toFixed(1)));

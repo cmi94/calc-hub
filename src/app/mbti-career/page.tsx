@@ -1,3 +1,4 @@
+import CalcTools from "@/components/calculator/CalcTools";
 import type { Metadata } from "next";
 import MbtiCareerCalculator from "@/components/calculators/MbtiCareerCalculator";
 
@@ -13,7 +14,7 @@ export default function MbtiCareerPage() {
       <div className="max-w-xl mx-auto">
         <h1 className="text-2xl font-bold text-gray-900 mb-2 text-center">MBTI 직업 궁합</h1>
         <p className="text-sm text-gray-500 text-center mb-8">내 MBTI에 맞는 직업과 업무 스타일 분석</p>
-        <MbtiCareerCalculator />
+        <CalcTools name="mbti-career"><MbtiCareerCalculator /></CalcTools>
       </div>
     </main>
   );

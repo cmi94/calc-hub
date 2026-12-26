@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import {matchesCalculator} from "@/lib/calculatorSearch";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { Calculator } from "@/content/calculators";
 
 // ── UFC weight-class metadata per category ─────────────────────────
@@ -14,7 +16,7 @@ const CAT_META: Record<string, { name: string; weight: string; emoji: string; co
   fun:        { name: "재미",   weight: "밴텀급",      emoji: "🎲", color: "var(--ds-c-fun)",    desc: "로또·궁합·메뉴 추천" },
 };
 
-// ── Popularity scores (used for ranking & sorting) ──────────────────
+// ── Editorial order only, never usage data ──────────────────
 const STREAK: Record<string, number> = {
   "salary": 98, "severance": 94, "age": 92, "lotto": 89,
   "year-end-tax": 88, "property-acquisition-tax": 85,
@@ -77,7 +79,7 @@ function ChampionSection({ calc }: { calc: Calculator }) {
   const cat = CAT_META[calc.category];
   return (
     <section style={{ maxWidth: 1200, margin: "0 auto", padding: "0 24px 32px" }}>
-      <SectionLabel label="P4P CHAMPION" note="체급 무관 최강의 1위" />
+      <SectionLabel label="P4P CHAMPION" note="추천 계산기" />
       <Link href={calc.path} style={{ display: "block", textDecoration: "none" }}>
         <div style={{
           background: "linear-gradient(110deg, var(--ds-navy) 0%, #1B2940 100%)",
@@ -119,13 +121,13 @@ function ChampionSection({ calc }: { calc: Calculator }) {
             </div>
 
             {/* Info */}
-            <div style={{ flex: 1, minWidth: 240, color: "#fff" }}>
+            <div style={{ flex: 1, minWidth: "min(100%, 240px)", color: "#fff" }}>
               <div style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
                 <span style={{
                   fontSize: 11, fontWeight: 800, padding: "3px 8px", borderRadius: 6,
                   background: "#FFC940", color: "#2A1D00", letterSpacing: ".04em",
                   fontFamily: "var(--ff-en)",
-                }}>CHAMP · 2026 S1</span>
+                }}>추천 · 급여</span>
                 <span style={{
                   fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 6,
                   background: "rgba(255,255,255,.1)",
@@ -138,9 +140,7 @@ function ChampionSection({ calc }: { calc: Calculator }) {
                 {calc.description}
               </div>
               <div style={{ display: "flex", gap: 28, marginTop: 20, flexWrap: "wrap" }}>
-                <ChampStat label="주간 사용" value="128,402" unit="회" />
-                <ChampStat label="연승" value={String(STREAK[calc.id] ?? 90)} unit="주" />
-                <ChampStat label="타이틀 방어" value="12" unit="연속" />
+                <span style={{fontSize:14,color:"#ffd270"}}>세전 연봉을 넣고 한 달에 실제로 남는 금액을 살펴보세요.</span>
               </div>
             </div>
 
@@ -161,28 +161,16 @@ function ChampionSection({ calc }: { calc: Calculator }) {
   );
 }
 
-function ChampStat({ label, value, unit }: { label: string; value: string; unit: string }) {
-  return (
-    <div>
-      <div style={{ fontSize: 11, color: "rgba(255,255,255,.5)", fontWeight: 600, marginBottom: 2, letterSpacing: ".02em" }}>{label}</div>
-      <div style={{ display: "flex", alignItems: "baseline", gap: 3 }}>
-        <span style={{ fontSize: 22, fontWeight: 800, color: "#fff", letterSpacing: "-0.02em", fontFamily: "var(--ff-en)" }}>{value}</span>
-        <span style={{ fontSize: 12, color: "rgba(255,255,255,.5)" }}>{unit}</span>
-      </div>
-    </div>
-  );
-}
-
 // ── Contenders Section ──────────────────────────────────────────────
 
 function ContendersSection({ calcs }: { calcs: Calculator[] }) {
   return (
     <section style={{ maxWidth: 1200, margin: "0 auto", padding: "8px 24px 48px" }}>
-      <SectionLabel label="TOP CONTENDERS" />
+      <SectionLabel label="다른 추천 계산기" />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 14 }}>
         {calcs.map((c) => {
           const cat = CAT_META[c.category];
-          const streak = STREAK[c.id] ?? 60;
+
           const rank = RANKS[c.id];
           return (
             <Link key={c.id} href={c.path} style={{ textDecoration: "none" }}>
@@ -215,14 +203,7 @@ function ContendersSection({ calcs }: { calcs: Calculator[] }) {
                 <div style={{ fontSize: 12, color: "var(--ds-muted)", lineHeight: 1.5, minHeight: 36 }}>
                   {c.description}
                 </div>
-                {/* Win-rate bar */}
-                <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px dashed var(--ds-line)", display: "flex", alignItems: "center", gap: 6 }}>
-                  <span style={{ fontSize: 11, color: "var(--ds-muted)" }}>승률</span>
-                  <span style={{ fontSize: 13, fontWeight: 700, color: "var(--ds-ink)", fontFamily: "var(--ff-en)" }}>{streak}%</span>
-                  <div style={{ flex: 1, height: 4, background: "var(--ds-bg-sub)", borderRadius: 2, overflow: "hidden" }}>
-                    <div style={{ width: `${streak}%`, height: "100%", background: cat?.color }} />
-                  </div>
-                </div>
+                <div style={{marginTop:12,color:"var(--ds-ink-soft)",fontWeight:700,fontSize:13}}>바로 열기 →</div>
               </div>
             </Link>
           );
@@ -338,11 +319,7 @@ function SearchDropdown({ results, query, onClose }: { results: Calculator[]; qu
               <div style={{ fontSize: 14, fontWeight: 600, color: "var(--ds-ink)" }}>{c.name}</div>
               <div style={{ fontSize: 12, color: "var(--ds-muted)", marginTop: 2 }}>{c.description}</div>
             </div>
-            {STREAK[c.id] && (
-              <span style={{ fontSize: 12, color: "var(--ds-muted)", fontFamily: "var(--ff-en)" }}>
-                #{STREAK[c.id]}
-              </span>
-            )}
+            <ArrowRight />
           </Link>
         );
       })}
@@ -376,15 +353,12 @@ function ArrowRight() {
 
 export default function HomeClient({ calculators }: { calculators: Calculator[] }) {
   const [q, setQ] = useState("");
+  const router = useRouter();
 
   const searchResults = useMemo(() => {
     const Q = q.trim().toLowerCase();
     if (!Q) return null;
-    return calculators.filter((c) =>
-      c.name.toLowerCase().includes(Q) ||
-      c.description.toLowerCase().includes(Q) ||
-      (CAT_META[c.category]?.name ?? "").includes(Q)
-    );
+    return calculators.filter((c) => matchesCalculator(c, Q));
   }, [q, calculators]);
 
   const champion = calculators.find((c) => c.id === CHAMP_ID);
@@ -419,7 +393,7 @@ export default function HomeClient({ calculators }: { calculators: Calculator[] 
               width: 6, height: 6, borderRadius: 3, background: "var(--ds-orange)",
               display: "inline-block", animation: "ds-pulse 2s infinite",
             }} />
-            2026 S1 랭킹 업데이트됨
+            {calculators.length}개 계산기 · 6개 분야
           </span>
         </div>
 
@@ -438,12 +412,18 @@ export default function HomeClient({ calculators }: { calculators: Calculator[] 
           margin: "0 0 36px", maxWidth: 640, letterSpacing: "-0.01em",
         }}>
           연봉·퇴직금·세금·대출·부동산까지. 한국인의 모든 계산을 한 곳에서.
-          <Link href="/games" style={{color:"var(--ds-orange)",fontWeight:800}}>게임으로 직접 해보기 →</Link>
+          <Link href="/games" style={{color:"var(--ds-orange)",fontWeight:800,display:"inline-block",marginLeft:4}}>게임으로 직접 해보기 →</Link>
         </p>
 
         {/* Search */}
         <div style={{ maxWidth: 640, position: "relative" }}>
-          <form onSubmit={(e) => e.preventDefault()} style={{
+          <form role="search" onSubmit={(e) => {
+            e.preventDefault();
+            const destination = searchResults?.length === 1
+              ? searchResults[0].path
+              : q.trim() ? "/search#q=" + encodeURIComponent(q.trim()) : "/search";
+            router.push(destination);
+          }} style={{
             display: "flex", alignItems: "center",
             background: "var(--ds-bg-card)", border: "1px solid var(--ds-line)",
             borderRadius: 29, padding: "0 6px 0 20px",
@@ -453,15 +433,15 @@ export default function HomeClient({ calculators }: { calculators: Calculator[] 
               <circle cx="8" cy="8" r="5.5" /><path d="M12 12l4 4" />
             </svg>
             <input
-              type="text" value={q} onChange={(e) => setQ(e.target.value)}
-              placeholder="계산기 이름, 태그 검색 (예: 연봉, BMI, 취득세)"
+              aria-label="계산기 검색" type="text" value={q} onKeyDown={e=>{if(e.key==="Escape")setQ("")}} onChange={(e) => setQ(e.target.value)}
+              placeholder="연봉, ㅇㅂ, 주담대 검색"
               style={{
-                flex: 1, border: "none", outline: "none", background: "transparent",
+                flex: 1, minWidth:0, border: "none", background: "transparent",
                 padding: "0 12px", fontSize: 16, color: "var(--ds-ink)", letterSpacing: "-0.01em",
               }}
             />
             {q && (
-              <button type="button" onClick={() => setQ("")} style={{
+              <button type="button" aria-label="검색어 지우기" onClick={() => setQ("")} style={{
                 background: "none", border: "none", color: "var(--ds-muted)",
                 fontSize: 16, cursor: "pointer", padding: "0 6px",
               }}>✕</button>

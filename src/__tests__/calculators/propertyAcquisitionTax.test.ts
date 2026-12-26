@@ -22,8 +22,8 @@ describe("calculatePropertyAcquisitionTax", () => {
       isAdjusted: false,
       area: 85,
     });
-    expect(result.taxRate).toBeCloseTo(0.02333, 4);
-    expect(result.acquisitionTax).toBe(Math.floor(800_000_000 * result.taxRate));
+    expect(result.taxRate).toBe(0.0233);
+    expect(result.acquisitionTax).toBe(18_640_000);
   });
 
   // TC-04-3: 5억, 2주택, 조정 → 취득세율 8%
@@ -121,14 +121,14 @@ describe("calculatePropertyAcquisitionTax", () => {
     expect(result.ruralSpecialTax).toBe(0);
   });
 
-  it("전용 86㎡ — 농어촌특별세 취득세의 20%", () => {
+  it("전용 86㎡ — 일반세율 농어촌특별세 취득가액의 0.2%", () => {
     const result = calculatePropertyAcquisitionTax({
       propertyPrice: 500_000_000,
       houseCount: "1",
       isAdjusted: false,
       area: 86,
     });
-    expect(result.ruralSpecialTax).toBe(Math.floor(result.acquisitionTax * 0.2));
+    expect(result.ruralSpecialTax).toBe(1_000_000);
   });
 
   it("totalTax는 취득세 + 지방교육세 + 농어촌특별세 합산", () => {
@@ -138,8 +138,30 @@ describe("calculatePropertyAcquisitionTax", () => {
       isAdjusted: false,
       area: 90,
     });
-    expect(result.totalTax).toBe(
-      result.acquisitionTax + result.localEducationTax + result.ruralSpecialTax
-    );
+    expect(result.totalTax).toBe(result.acquisitionTax + result.localEducationTax + result.ruralSpecialTax);
+  });
+
+  it("7억원 주택은 세율 소수점 넷째 자리로 반올림하고 면적 초과분은 가액의 0.2%다", () => {
+    const result = calculatePropertyAcquisitionTax({
+      propertyPrice: 700_000_000,
+      area: 86,
+      isAdjusted: false,
+      houseCount: "1",
+    });
+    expect(result.acquisitionTax).toBe(11_690_000);
+    expect(result.localEducationTax).toBe(1_169_000);
+    expect(result.ruralSpecialTax).toBe(1_400_000);
+  });
+  it("중과 부가세 및 비조정 4주택을 구분한다", () => {
+    const house = { propertyPrice: 500_000_000, area: 100, isAdjusted: false };
+    const three = calculatePropertyAcquisitionTax({ ...house, houseCount: "3plus" });
+    expect(three.localEducationTax).toBe(2_000_000);
+    expect(three.ruralSpecialTax).toBe(3_000_000);
+    const four = calculatePropertyAcquisitionTax({ ...house, houseCount: "4plus" });
+    expect(four.taxRate).toBe(0.12);
+    expect(four.ruralSpecialTax).toBe(5_000_000);
+    expect(
+      calculatePropertyAcquisitionTax({ ...house, houseCount: "4plus", ruralArea: true }).ruralSpecialTax,
+    ).toBe(0);
   });
 });

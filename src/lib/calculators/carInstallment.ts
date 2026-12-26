@@ -1,3 +1,5 @@
+import { amortize } from "./mortgage";
+
 // 자동차 할부 계산기
 // 공식: 원리금균등상환 (PMT 공식)
 
@@ -10,7 +12,7 @@ export type CarInstallmentInput = {
 
 export type CarInstallmentResult = {
   vehiclePrice: number;
-  downPayment: number;    // 선수금
+  downPayment: number;  // 선수금
   loanAmount: number;     // 할부원금
   monthlyPayment: number; // 월납입금
   totalPayment: number;   // 총납입금 (할부만)
@@ -21,33 +23,18 @@ export type CarInstallmentResult = {
 export function calculateCarInstallment(input: CarInstallmentInput): CarInstallmentResult {
   const { vehiclePrice, downPaymentPct, annualRate, termMonths } = input;
 
+  if (!Number.isSafeInteger(vehiclePrice) || vehiclePrice<=0 || vehiclePrice>100_000_000_000_000 ||
+      !Number.isFinite(downPaymentPct) || downPaymentPct<0 || downPaymentPct>100 ||
+      !Number.isInteger(termMonths) || termMonths<1 || termMonths>120) {
+    throw new RangeError("차량 가격, 선수금 비율과 할부 개월 수를 확인해 주세요.");
+  }
   // 선수금
   const downPayment = Math.round(vehiclePrice * (downPaymentPct / 100));
 
   // 할부원금
   const loanAmount = vehiclePrice - downPayment;
 
-  // 월금리
-  const monthlyRate = annualRate / 100 / 12;
-
-  let monthlyPayment: number;
-  let totalPayment: number;
-  let totalInterest: number;
-
-  if (monthlyRate === 0) {
-    // 무이자 할부
-    monthlyPayment = Math.round(loanAmount / termMonths);
-    totalPayment = monthlyPayment * termMonths;
-    totalInterest = 0;
-  } else {
-    // 원리금균등상환 PMT 공식
-    const factor = Math.pow(1 + monthlyRate, termMonths);
-    const rawMonthly = loanAmount * (monthlyRate * factor) / (factor - 1);
-    monthlyPayment = Math.round(rawMonthly);
-    totalPayment = monthlyPayment * termMonths;
-    totalInterest = totalPayment - loanAmount;
-  }
-
+  const {monthlyPayment,totalPayment,totalInterest}=amortize(loanAmount,annualRate,termMonths);
   const totalCost = downPayment + totalPayment;
 
   return {

@@ -20,10 +20,10 @@ describe("calculateGiftTax", () => {
     expect(result.finalTax).toBe(0);
   });
 
-  it("미성년 직계비속 공제 2천만원", () => {
+  it("직계존속으로부터 받는 미성년자 공제 2천만원", () => {
     const result = calculateGiftTax({
       giftAmount: 30_000_000,
-      relation: "lineal-descend",
+      relation: "lineal-ascend",
       isMinor: true,
     });
     // 과세표준 = 3천만 - 2천만 = 1천만, 세율 10% = 100만, 신고공제 3% = 3만, 납부 97만
@@ -77,5 +77,26 @@ describe("calculateGiftTax", () => {
       isMinor: false,
     });
     expect(result.finalTax).toBe(result.taxBeforeCredit - result.taxCredit);
+  });
+
+  it("과세표준 50만원 미만만 과세 제외", () => {
+    const gift = { relation: "other", isMinor: false } as const;
+    expect(calculateGiftTax({ ...gift, giftAmount: 499_999 }).finalTax).toBe(0);
+    expect(calculateGiftTax({ ...gift, giftAmount: 500_000 }).finalTax).toBe(48_500);
+  });
+  it("동일인 종전 증여 1천만원부터 합산, 종전 세액 차감", () => {
+    const gift = { relation: "other", isMinor: false, giftAmount: 100_000_000 } as const;
+    expect(calculateGiftTax({ ...gift, priorGifts: 9_999_999 }).taxBeforeCredit).toBe(10_000_000);
+    expect(calculateGiftTax({ ...gift, priorGifts: 10_000_000 }).taxBeforeCredit).toBe(11_000_000);
+  });
+  it("같은 친족 구분에서 이미 받은 공제는 중복하지 않는다", () => {
+    const r = calculateGiftTax({
+      giftAmount: 40_000_000,
+      relation: "lineal-ascend",
+      isMinor: false,
+      otherUsedDeduction: 20_000_000,
+      priorGifts: 5_000_000,
+    });
+    expect(r.deduction).toBe(25_000_000);
   });
 });

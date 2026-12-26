@@ -1,3 +1,4 @@
+import { seoulDate } from "@/lib/utils/civilDate";
 // src/lib/calculators/tojeong.ts
 // 토정비결 (CALC-36) — 간략 버전 (결정적 해시 기반)
 
@@ -86,7 +87,7 @@ export function calculateTojeong(input: TojeongInput): TojeongResult {
   const seed = `${input.birthYear}-${input.birthMonth}-${input.birthDay}-${input.gender}`;
   const baseHash = simpleHash(seed);
 
-  const year = new Date().getFullYear();
+  const year = Number(seoulDate().slice(0, 4));
   const overallFortune = OVERALL_FORTUNES[baseHash % OVERALL_FORTUNES.length];
 
   const monthlyFortunes: MonthlyFortune[] = Array.from({ length: 12 }, (_, i) => {

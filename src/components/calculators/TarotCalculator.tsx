@@ -1,4 +1,5 @@
 "use client";
+import { seoulDate } from "@/lib/utils/civilDate";
 
 import { useState } from "react";
 import { drawTarot, type TarotResult, type TarotInput } from "@/lib/calculators/tarot";
@@ -11,7 +12,7 @@ export default function TarotCalculator() {
   const [result, setResult] = useState<TarotResult | null>(null);
 
   function handleDraw() {
-    const today = new Date().toISOString().split("T")[0];
+    const today = seoulDate();
     const input: TarotInput = { question: question.trim() || undefined, spreadType: spread, date: today };
     setResult(drawTarot(input));
   }
@@ -39,7 +40,7 @@ export default function TarotCalculator() {
           <div className="flex gap-2">
             {([["one", "1장 카드"], ["three", "3장 카드 (과거·현재·미래)"]] as [SpreadType, string][]).map(([val, label]) => (
               <button
-                key={val}
+                key={val} aria-pressed={spread===val}
                 onClick={() => { setSpread(val); setResult(null); }}
                 className={`flex-1 py-2.5 rounded-lg text-sm font-semibold border transition-colors ${
                   spread === val
@@ -77,7 +78,8 @@ export default function TarotCalculator() {
                 )}
                 <p className="text-2xl mb-2">{card.isReversed ? "🔄" : "✨"}</p>
                 <p className="text-sm font-bold">{card.card.nameKo}</p>
-                <p className="text-xs text-purple-300 mt-1">{card.card.arcana}</p>
+                <p className="text-xs text-purple-300 mt-1">{card.card.arcana==="major"?"메이저":"마이너"}</p>
+                {!card.isReversed&&<span className="inline-block mt-1 text-xs text-purple-100">정방향</span>}
                 {card.isReversed && (
                   <span className="inline-block mt-1 text-xs bg-red-500 text-white px-2 py-0.5 rounded-full">역방향</span>
                 )}

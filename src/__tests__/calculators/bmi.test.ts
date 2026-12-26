@@ -55,3 +55,11 @@ describe("calculateBmi", () => {
     expect(getBmiCategory(35.0)).toBe("obese3");
   });
 });
+
+it("표시 반올림이 23이 되어도 실제 22.99는 비만 전 단계로 분류하지 않는다", () => {
+  const r = calculateBmi({heightCm: 200, weightKg: 91.96});
+  expect(r.bmi).toBe(23);
+  expect(r.category).toBe("normal");
+  expect(r.weightDiff).toBe(0);
+  expect(() => calculateBmi({heightCm: 0, weightKg: 70})).toThrow(RangeError);
+});

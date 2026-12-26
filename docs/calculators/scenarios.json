@@ -1,0 +1,362 @@
+{
+  "salary": [
+    "/salary",
+    [
+      48000000
+    ],
+    "월 실수령액"
+  ],
+  "severance": [
+    "/retirement",
+    [
+      "2021-01-01",
+      "2025-01-01",
+      9000000,
+      40,
+      105000
+    ],
+    "퇴직금"
+  ],
+  "weekly-holiday-pay": [
+    "/weekly-holiday-pay",
+    [
+      12000,
+      40
+    ],
+    "96,000"
+  ],
+  "property-acquisition-tax": [
+    "/property-acquisition-tax",
+    [
+      500000000,
+      84.9
+    ],
+    "취득세"
+  ],
+  "mortgage": [
+    "/mortgage",
+    [
+      300000000,
+      4.5
+    ],
+    "총 이자|총이자"
+  ],
+  "jeonse-loan": [
+    "/jeonse-loan",
+    [
+      200000000,
+      3.5
+    ],
+    "이자"
+  ],
+  "income-tax": [
+    "/income-tax",
+    [
+      50000000,
+      15000000
+    ],
+    "과세표준"
+  ],
+  "age": [
+    "/age",
+    [
+      "1990-05-11"
+    ],
+    "만나이 [0-9]+세"
+  ],
+  "hourly-wage": [
+    "/hourly-wage",
+    [
+      12000,
+      40
+    ],
+    "급여|월급"
+  ],
+  "brokerage-fee": [
+    "/brokerage-fee",
+    [
+      300000000
+    ],
+    "중개보수|수수료"
+  ],
+  "housing-subscription-score": [
+    "/housing-subscription-score",
+    [
+      5,
+      3
+    ],
+    "점"
+  ],
+  "unemployment-benefit": [
+    "/unemployment-benefit",
+    [
+      3000000,
+      120000
+    ],
+    "구직급여|수급"
+  ],
+  "gift-tax": [
+    "/gift-tax",
+    [
+      100000000
+    ],
+    "공제"
+  ],
+  "daily-fortune": [
+    "/daily-fortune",
+    [
+      "1990-05-11"
+    ],
+    "행운|오늘의 운세"
+  ],
+  "lotto": [
+    "/lotto",
+    [
+      "1,2,3",
+      "4,5"
+    ],
+    "다시 뽑기"
+  ],
+  "lotto-probability": [
+    "/lotto/probability",
+    [
+      10
+    ],
+    "10게임 구매 시"
+  ],
+  "bmi": [
+    "/bmi",
+    [
+      170,
+      65
+    ],
+    "22.5"
+  ],
+  "dday": [
+    "/dday",
+    [
+      null,
+      "2030-12-31"
+    ],
+    "D - [0-9]"
+  ],
+  "car-tax": [
+    "/car-tax",
+    [
+      2000
+    ],
+    "자동차세"
+  ],
+  "electricity-bill": [
+    "/electricity-bill",
+    [
+      300
+    ],
+    "전력|기본요금"
+  ],
+  "capital-gains-tax": [
+    "/capital-gains-tax",
+    [
+      800000000,
+      500000000,
+      0,
+      5
+    ],
+    "납부세액 0원"
+  ],
+  "inheritance-tax": [
+    "/inheritance-tax",
+    [
+      2000000000
+    ],
+    "과세표준"
+  ],
+  "year-end-tax": [
+    "/year-end-tax",
+    [
+      40000000
+    ],
+    "세액|환급"
+  ],
+  "compatibility": [
+    "/compatibility",
+    [
+      "김루미",
+      "박봄이"
+    ],
+    "점|%"
+  ],
+  "random-menu": [
+    "/random-menu",
+    [],
+    "다시 추천"
+  ],
+  "registration-cost": [
+    "/registration-cost",
+    [
+      300000000,
+      8
+    ],
+    "비용과 등기"
+  ],
+  "car-installment": [
+    "/car-installment",
+    [
+      30000000
+    ],
+    "월 납입|월 할부|이자"
+  ],
+  "due-date": [
+    "/due-date",
+    [
+      "2026-10-01"
+    ],
+    "2027"
+  ],
+  "military-discharge": [
+    "/military-discharge",
+    [
+      "2026-02-01"
+    ],
+    "2027"
+  ],
+  "area-converter": [
+    "/area-converter",
+    [
+      33.05785
+    ],
+    "10"
+  ],
+  "fuel-economy": [
+    "/fuel-economy",
+    [
+      400,
+      32
+    ],
+    "12.5"
+  ],
+  "bac": [
+    "/bac",
+    [
+      70,
+      0
+    ],
+    "0\\."
+  ],
+  "mbti-compatibility": [
+    "/mbti-compatibility",
+    [],
+    "점|%"
+  ],
+  "couple-anniversary": [
+    "/couple-anniversary",
+    [
+      "2023-01-01"
+    ],
+    "2023-04-10"
+  ],
+  "zodiac-compatibility": [
+    "/zodiac-compatibility",
+    [],
+    "점|%"
+  ],
+  "tojeong": [
+    "/tojeong",
+    [
+      1990
+    ],
+    "총운|종합|12월"
+  ],
+  "tarot-daily": [
+    "/tarot-daily",
+    [
+      "좋은 하루"
+    ],
+    "정방향|역방향"
+  ],
+  "name-strokes": [
+    "/name-strokes",
+    [
+      "김",
+      "다온"
+    ],
+    "격"
+  ],
+  "past-life": [
+    "/past-life",
+    [
+      "1990-05-11"
+    ],
+    "전생의|당신|시대"
+  ],
+  "saju": [
+    "/saju",
+    [
+      1990
+    ],
+    "오행|목"
+  ],
+  "zodiac-animal-compatibility": [
+    "/zodiac-animal-compatibility",
+    [
+      1990,
+      1992
+    ],
+    "점|%"
+  ],
+  "life-remaining": [
+    "/life-remaining",
+    [
+      "1990-05-11"
+    ],
+    "일"
+  ],
+  "horoscope-daily": [
+    "/horoscope-daily",
+    [],
+    "애정운|행운"
+  ],
+  "zodiac-personality": [
+    "/zodiac-personality",
+    [],
+    "장점|강점|성향"
+  ],
+  "mbti-career": [
+    "/mbti-career",
+    [],
+    "추천|직업군"
+  ],
+  "mbti-balance": [
+    "/mbti-balance",
+    [],
+    "성향 점수"
+  ],
+  "mbti-change": [
+    "/mbti-change",
+    [],
+    "I.*E|E.*I"
+  ],
+  "naming-score": [
+    "/naming-score",
+    [
+      "김",
+      "다온"
+    ],
+    "점|격"
+  ],
+  "face-age": [
+    "/face-age",
+    [
+      "다온",
+      "1990-05-11"
+    ],
+    "실제 나이"
+  ],
+  "used-car-tax": [
+    "/used-car-tax",
+    [
+      20000000
+    ],
+    "1,400,000"
+  ]
+}

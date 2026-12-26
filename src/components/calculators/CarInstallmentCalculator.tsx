@@ -15,22 +15,22 @@ export default function CarInstallmentCalculator() {
     const price = parseFloat(vehiclePrice.replace(/,/g, ""));
     const down = parseFloat(downPaymentPct);
     const rate = parseFloat(annualRate);
-    const term = parseInt(termMonths, 10);
+    const term = Number(termMonths);
 
-    if (!vehiclePrice || isNaN(price) || price <= 0) {
-      setError("차량 가격을 입력해주세요.");
+    if (!vehiclePrice || !Number.isSafeInteger(price) || price <= 0 || price > 100_000_000_000_000) {
+      setError("차량 가격은 1원~100조 원 범위의 정수로 입력해 주세요.");
       return;
     }
-    if (isNaN(down) || down < 0 || down >= 100) {
-      setError("선수금 비율은 0~99% 범위로 입력해주세요.");
+    if (!Number.isFinite(down) || down < 0 || down > 100) {
+      setError("선수금 비율은 0~100% 범위로 입력해주세요.");
       return;
     }
-    if (isNaN(rate) || rate < 0) {
-      setError("연 금리를 입력해주세요.");
+    if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+      setError("연 금리는 0~100% 범위로 입력해 주세요.");
       return;
     }
-    if (isNaN(term) || term < 1 || term > 120) {
-      setError("할부 기간은 1~120개월 범위로 입력해주세요.");
+    if (!Number.isInteger(term) || term < 1 || term > 120) {
+      setError("할부 기간은 1~120개월 사이의 정수로 입력해 주세요.");
       return;
     }
     setError("");
@@ -132,7 +132,7 @@ export default function CarInstallmentCalculator() {
           </div>
 
           <p className="text-xs text-gray-400">
-            원리금균등상환 기준. 취득세·보험료·등록비 등 부대비용은 별도입니다.
+            원리금균등 방식의 예상 월 납입금입니다. 원 단위 반올림으로 회차별 금액이 달라질 수 있습니다. 취득세·보험료·등록비는 별도입니다.
           </p>
         </div>
       )}

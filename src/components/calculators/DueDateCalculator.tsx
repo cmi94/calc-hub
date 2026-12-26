@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { calculateDueDate, type DueDateResult } from "@/lib/calculators/dueDate";
+import { isCalendarDay, localToday } from "@/lib/calculators/dday";
 import DateInput from "@/components/ui/DateInput";
 
 export default function DueDateCalculator() {
@@ -14,16 +15,7 @@ export default function DueDateCalculator() {
       setError("마지막 생리 시작일을 입력해주세요.");
       return;
     }
-    const lmp = new Date(lmpDate);
-    if (isNaN(lmp.getTime())) {
-      setError("날짜 형식이 올바르지 않습니다.");
-      return;
-    }
-    const today = new Date();
-    if (lmp > today) {
-      setError("마지막 생리 시작일은 오늘보다 이전이어야 합니다.");
-      return;
-    }
+    if (!isCalendarDay(lmpDate) || lmpDate>localToday()) return;
     setError("");
     setResult(calculateDueDate({ lmpDate }));
   }
@@ -43,13 +35,13 @@ export default function DueDateCalculator() {
           </label>
           <DateInput
             value={lmpDate}
-            onChange={(v) => { setLmpDate(v); setError(""); setResult(null); }}
-            max={new Date().toISOString().split("T")[0]}
+            onChange={(v) => { setLmpDate(v); setError(""); setError(""); setResult(null); }}
+            max={localToday()}
             focusColor="blue"
           />
         </div>
 
-        {error && <p className="text-red-500 text-sm">{error}</p>}
+        {error && <p role="alert" className="text-red-700 text-sm">{error}</p>}
 
         <button
           onClick={handleCalculate}
@@ -67,7 +59,7 @@ export default function DueDateCalculator() {
             {result.daysUntilDue > 0 ? (
               <p className="text-sm text-blue-600 mt-1">D-{result.daysUntilDue}일</p>
             ) : (
-              <p className="text-sm text-gray-500 mt-1">출산예정일이 지났습니다</p>
+              <p className="text-sm text-gray-500 mt-1">{result.daysUntilDue===0?"오늘이 출산예정일입니다":"출산예정일이 지났습니다"}</p>
             )}
           </div>
 
@@ -78,7 +70,7 @@ export default function DueDateCalculator() {
           <div className="space-y-2 text-sm">
             <div className="flex justify-between py-2 border-b border-gray-100">
               <span className="text-gray-600">임신 주수</span>
-              <span className="font-semibold">{result.gestationalWeeks}주</span>
+              <span className="font-semibold">{result.gestationalWeeks}주 {result.gestationalDays%7}일</span>
             </div>
             <div className="flex justify-between py-2 border-b border-gray-100">
               <span className="text-gray-600">임신 일수</span>
@@ -87,13 +79,13 @@ export default function DueDateCalculator() {
             <div className="flex justify-between py-2">
               <span className="text-gray-600">출산예정일까지</span>
               <span className="font-semibold">
-                {result.daysUntilDue > 0 ? `${result.daysUntilDue}일 남음` : `${Math.abs(result.daysUntilDue)}일 지남`}
+                {result.daysUntilDue > 0 ? `${result.daysUntilDue}일 남음` : result.daysUntilDue === 0 ? "오늘" : `${Math.abs(result.daysUntilDue)}일 지남`}
               </span>
             </div>
           </div>
 
           <p className="text-xs text-gray-400">
-            Naegele&apos;s rule (LMP + 280일) 기준. 실제 출산예정일은 산부인과 초음파 검사로 확인하세요.
+            28일 주기를 가정해 마지막 생리 첫날부터 280일을 더한 추정치입니다. 실제 출산예정일은 산부인과 초음파 검사로 확인하세요.
           </p>
         </div>
       )}

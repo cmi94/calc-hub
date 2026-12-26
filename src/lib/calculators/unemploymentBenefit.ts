@@ -1,85 +1,59 @@
-// 실업급여(구직급여) 계산기
-// 출처: 고용보험법 제50조, 제51조
-//       https://www.law.go.kr/법령/고용보험법
-//       고용보험 홈페이지 https://www.ei.go.kr
+import { MIN_HOURLY_WAGE_2026 } from "./hourlyWage";
 
-// 구직급여일액 상한 (2026년 기준)
-// 출처: 고용보험법 제46조 제2항, 고용노동부 고시
-// 2024년 66,000원 → 2026년 최저임금 인상에 따라 70,000원으로 상향 추정 적용
-// TODO: 2026년 정식 고시 확인 후 갱신 필요
-export const DAILY_BENEFIT_MAX = 70_000;
+// 2026년 이직한 상용근로자. 고용노동부 상담 답변 1000329198, 1000324861.
+export const DAILY_BENEFIT_MAX = 68_100;
+const hourlyMinimum = (MIN_HOURLY_WAGE_2026 * 80) / 100;
+export const DAILY_BENEFIT_MIN = hourlyMinimum * 8;
+export const insurancePeriods = [
+  { value: "under1year", label: "1년 미만", under50: 120, "50above": 120 },
+  { value: "1to3", label: "1년 이상 3년 미만", under50: 150, "50above": 180 },
+  { value: "3to5", label: "3년 이상 5년 미만", under50: 180, "50above": 210 },
+  { value: "5to10", label: "5년 이상 10년 미만", under50: 210, "50above": 240 },
+  { value: "10above", label: "10년 이상", under50: 240, "50above": 270 },
+] as const;
 
-// 구직급여일액 하한: 최저임금의 80% × 8시간
-// 2026 최저시급 10,320원 × 8시간 × 0.8
-export const DAILY_BENEFIT_MIN = Math.floor(10_320 * 8 * 0.8); // 66,048 → 상한과 동일, 실제 하한 적용
-
-export type AgeGroup = "under50" | "50above";     // 50세 미만 / 50세 이상 및 장애인
-export type InsurancePeriod =
-  | "under1year"    // 1년 미만
-  | "1to3"          // 1년 이상 3년 미만
-  | "3to5"          // 3년 이상 5년 미만
-  | "5to10"         // 5년 이상 10년 미만
-  | "10above";      // 10년 이상
-
+export type AgeGroup = "under50" | "50above";
+export type InsurancePeriod = (typeof insurancePeriods)[number]["value"];
 export type UnemploymentBenefitInput = {
-  averageDailyWage: number;    // 이직 전 평균임금 (일액, 원)
+  averageDailyWage: number;
+  ordinaryDailyWage?: number;
   ageGroup: AgeGroup;
   insurancePeriod: InsurancePeriod;
+  dailyHours?: number;
 };
 
-export type UnemploymentBenefitResult = {
-  dailyBenefit: number;        // 구직급여일액
-  benefitDays: number;         // 소정급여일수
-  totalBenefit: number;        // 총 수급액
-  dailyBenefitMax: number;     // 상한액
-  dailyBenefitMin: number;     // 하한액
-};
-
-/**
- * 소정급여일수 매트릭스 (고용보험법 제50조 별표)
- *                 1년미만  1~3년  3~5년  5~10년  10년이상
- * 50세 미만         120     150    180    210      240
- * 50세 이상/장애인  120     180    210    240      270
- */
-const BENEFIT_DAYS: Record<AgeGroup, Record<InsurancePeriod, number>> = {
-  under50: {
-    under1year: 120,
-    "1to3": 150,
-    "3to5": 180,
-    "5to10": 210,
-    "10above": 240,
-  },
-  "50above": {
-    under1year: 120,
-    "1to3": 180,
-    "3to5": 210,
-    "5to10": 240,
-    "10above": 270,
-  },
-};
-
-export function calculateUnemploymentBenefit(
-  input: UnemploymentBenefitInput
-): UnemploymentBenefitResult {
-  const { averageDailyWage, ageGroup, insurancePeriod } = input;
-
-  // 구직급여일액 = 평균임금 × 60%
-  const rawDailyBenefit = Math.floor(averageDailyWage * 0.6);
-
-  // 상·하한 적용
-  const dailyBenefit = Math.min(
-    Math.max(rawDailyBenefit, DAILY_BENEFIT_MIN),
-    DAILY_BENEFIT_MAX
-  );
-
-  const benefitDays = BENEFIT_DAYS[ageGroup][insurancePeriod];
-  const totalBenefit = dailyBenefit * benefitDays;
-
+export function calculateUnemploymentBenefit(input: UnemploymentBenefitInput) {
+  const { averageDailyWage, ageGroup, insurancePeriod, dailyHours = 8 } = input;
+  if (!Number.isFinite(averageDailyWage) || averageDailyWage <= 0 || averageDailyWage > 1_000_000_000_000)
+    throw new RangeError("이직 전 평균임금을 올바르게 입력하세요.");
+  if (!Number.isInteger(dailyHours) || dailyHours < 1 || dailyHours > 8)
+    throw new RangeError("이직확인서의 1일 소정근로시간을 1~8시간 중 선택하세요.");
+  const period = insurancePeriods.find((p) => p.value === insurancePeriod);
+  if (!period || (ageGroup !== "under50" && ageGroup !== "50above"))
+    throw new RangeError("이직 당시 연령 구분과 피보험기간을 선택하세요.");
+  const ordinaryDailyWage = input.ordinaryDailyWage ?? 0;
+  if (
+    !Number.isSafeInteger(ordinaryDailyWage) ||
+    ordinaryDailyWage < 0 ||
+    ordinaryDailyWage > 1_000_000_000_000
+  )
+    throw new RangeError("1일 통상임금은 0원 이상 정수로 입력하세요.");
+  const baseDailyWage = Math.max(averageDailyWage, ordinaryDailyWage);
+  const rawDailyBenefit = Math.floor((baseDailyWage * 60) / 100);
+  const dailyBenefitMin = hourlyMinimum * dailyHours;
+  const dailyBenefit = Math.min(Math.max(rawDailyBenefit, dailyBenefitMin), DAILY_BENEFIT_MAX);
+  const benefitDays = period[ageGroup];
   return {
     dailyBenefit,
     benefitDays,
-    totalBenefit,
+    totalBenefit: dailyBenefit * benefitDays,
+    dailyBenefitMin,
     dailyBenefitMax: DAILY_BENEFIT_MAX,
-    dailyBenefitMin: DAILY_BENEFIT_MIN,
+    rawDailyBenefit,
+    averageDailyWage,
+    baseDailyWage,
+    dailyHours,
   };
 }
+
+export type UnemploymentBenefitResult = ReturnType<typeof calculateUnemploymentBenefit>;

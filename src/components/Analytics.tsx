@@ -24,6 +24,7 @@ function track(event: string, params: Record<string, unknown>) {
 function calcFromPathname(pathname: string) {
   // /lotto/probability → "lotto/probability" 우선, 없으면 "lotto"
   const full = pathname.replace(/^\//, '');
+  if (full === "name-compatibility") return CALC_BY_SLUG["compatibility"];
   return CALC_BY_SLUG[full] ?? CALC_BY_SLUG[full.split('/')[0]] ?? null;
 }
 

@@ -1,3 +1,4 @@
+import CalcTools from "@/components/calculator/CalcTools";
 import type { Metadata } from "next";
 import NamingScoreCalculator from "@/components/calculators/NamingScoreCalculator";
 
@@ -13,7 +14,7 @@ export default function NamingScorePage() {
       <div className="max-w-lg mx-auto">
         <h1 className="text-2xl font-bold text-gray-900 mb-2 text-center">작명 점수 계산기</h1>
         <p className="text-sm text-gray-500 text-center mb-8">내 이름의 획수 수리로 보는 작명 점수</p>
-        <NamingScoreCalculator />
+        <CalcTools name="naming-score"><NamingScoreCalculator /></CalcTools>
       </div>
     </main>
   );

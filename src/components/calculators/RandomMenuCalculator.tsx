@@ -11,7 +11,7 @@ export default function RandomMenuCalculator() {
   function handleRecommend() {
     setIsSpinning(true);
     setTimeout(() => {
-      setResult(recommendRandomMenu(category));
+      setResult(recommendRandomMenu(category,result?.menu));
       setIsSpinning(false);
     }, 300);
   }
@@ -25,7 +25,7 @@ export default function RandomMenuCalculator() {
           <div className="grid grid-cols-4 gap-2">
             {MENU_CATEGORIES.map((cat) => (
               <button
-                key={cat.id}
+                key={cat.id} aria-pressed={category===cat.id} disabled={isSpinning}
                 onClick={() => { setCategory(cat.id); setResult(null); }}
                 className={`flex flex-col items-center py-2 px-1 rounded-xl border text-xs transition-colors ${
                   category === cat.id

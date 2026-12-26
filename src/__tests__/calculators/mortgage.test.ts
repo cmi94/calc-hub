@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calculateMortgage } from "@/lib/calculators/mortgage";
+import { calculateMortgage, yearlySchedule } from "@/lib/calculators/mortgage";
 
 describe("calculateMortgage", () => {
   it("총 상환액 = 총 이자 + 대출원금 (마지막 회차 보정 포함)", () => {
@@ -42,4 +42,20 @@ describe("calculateMortgage", () => {
     const result = calculateMortgage({ loanAmount: 120_000_000, annualRate: 0, termYears: 10 });
     expect(result.monthlyPayment).toBe(1_000_000);
   });
+});
+
+it("각 연도는 12개월 합계와 마지막 달 잔액을 보여 준다",()=>{
+  const r=calculateMortgage({loanAmount:300000000,annualRate:4.5,termYears:30});
+  const yearly=yearlySchedule(r.schedule);
+  expect(yearly).toHaveLength(30);
+  expect(yearly[0].principal).toBe(300000000-r.schedule[11].remainingBalance);
+  expect(yearly.at(-1)?.remainingBalance).toBe(0);
+  expect(yearly.reduce((n,row)=>n+row.interest,0)).toBe(r.totalInterest);
+});
+it("극소 금리와 높은 금리에서도 원금과 이자를 보존한다",()=>{
+  for(const annualRate of [0,1e-14,30]){
+    const r=calculateMortgage({loanAmount:1000001,annualRate,termYears:50});
+    expect(r.schedule.every(row=>row.interest>=0&&row.principal>=0&&row.remainingBalance>=0)).toBe(true);
+    expect(r.schedule.reduce((n,row)=>n+row.principal,0)).toBe(1000001);
+  }
 });

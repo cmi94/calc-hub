@@ -10,6 +10,15 @@ import { test, expect } from "@playwright/test";
 const ROUTES = [
   // ── 정적 페이지 ────────────────────────────────────────────
   "/",
+  "/games",
+  "/games/bungeoppang",
+  "/games/career",
+  "/games/home",
+  "/games/chicken",
+  "/games/dealer",
+  "/games/love",
+  "/games/life",
+  "/used-car-tax",
   "/about",
   "/privacy",
   "/terms",

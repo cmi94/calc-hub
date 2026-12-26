@@ -26,7 +26,7 @@ export type BmiResult = {
   idealWeightMin: number;  // 18.5 기준
   idealWeightMax: number;  // 22.9 기준
   // 현재 체중 대비 목표 체중 차이
-  weightDiff: number;      // 정상 상한(22.9) 대비 (음수면 감량 필요)
+  weightDiff: number;      // 정상 상한(22.9) 대비 (양수면 상한 초과)
 };
 
 // 아시아-태평양 기준 (대한비만학회)
@@ -60,10 +60,14 @@ const CATEGORY_COLORS: Record<BmiCategory, string> = {
 export function calculateBmi(input: BmiInput): BmiResult {
   const { heightCm, weightKg } = input;
 
+  if (!Number.isFinite(heightCm) || !Number.isFinite(weightKg) || heightCm <= 0 || weightKg <= 0) {
+    throw new RangeError("양수인 키와 몸무게를 입력하세요.");
+  }
   const heightM = heightCm / 100;
-  const bmi = Math.round((weightKg / (heightM * heightM)) * 10) / 10;
+  const rawBmi = weightKg / (heightM * heightM);
+  const bmi = Math.round(rawBmi * 10) / 10;
 
-  const category = getBmiCategory(bmi);
+  const category = getBmiCategory(rawBmi);
   const categoryLabel = CATEGORY_LABELS[category];
   const categoryColor = CATEGORY_COLORS[category];
 
@@ -71,11 +75,11 @@ export function calculateBmi(input: BmiInput): BmiResult {
   const idealWeightMin = Math.round(18.5 * heightM * heightM * 10) / 10;
   const idealWeightMax = Math.round(22.9 * heightM * heightM * 10) / 10;
 
-  // 정상 범위 내 목표 대비 차이 (양수: 체중 감량 필요, 음수: 체중 증가 필요)
+  // 정상 범위 내 목표 대비 차이 (양수는 위쪽, 음수는 아래쪽)
   let weightDiff = 0;
-  if (weightKg > idealWeightMax) {
+  if (rawBmi >= 23) {
     weightDiff = Math.round((weightKg - idealWeightMax) * 10) / 10;
-  } else if (weightKg < idealWeightMin) {
+  } else if (rawBmi < 18.5) {
     weightDiff = Math.round((weightKg - idealWeightMin) * 10) / 10;
   }
 

@@ -1,3 +1,4 @@
+import CalcTools from "@/components/calculator/CalcTools";
 import type { Metadata } from "next";
 import HoroscopeCalculator from "@/components/calculators/HoroscopeCalculator";
 
@@ -13,7 +14,7 @@ export default function HoroscopeDailyPage() {
       <div className="max-w-lg mx-auto">
         <h1 className="text-2xl font-bold text-gray-900 mb-2 text-center">오늘의 별자리 운세</h1>
         <p className="text-sm text-gray-500 text-center mb-8">2026년 나의 별자리 오늘 운세</p>
-        <HoroscopeCalculator />
+        <CalcTools name="horoscope-daily"><HoroscopeCalculator /></CalcTools>
       </div>
     </main>
   );

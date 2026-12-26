@@ -14,8 +14,8 @@ describe("calculateBac", () => {
     // BAC = 53.98 / (70 × 0.7 × 10) = 53.98 / 490 ≈ 0.110%
     expect(result.peakBac).toBeCloseTo(0.110, 2);
     expect(result.currentBac).toBeCloseTo(0.110, 2);
-    expect(result.isDrivingSafe).toBe(false);
-    expect(result.isDrivingLegal).toBe(false); // 0.11 >= 0.08 → 면허취소 수준
+    expect(result).not.toHaveProperty("isDrivingSafe");
+    expect(result).not.toHaveProperty("isDrivingLegal");
   });
 
   it("TC-30-2: 2시간 경과 후 BAC 감소", () => {
@@ -29,7 +29,7 @@ describe("calculateBac", () => {
     expect(result.currentBac).toBeCloseTo(0.080, 2);
   });
 
-  it("TC-30-3: 완전 해소 후 BAC = 0", () => {
+  it("TC-30-3: 계산값 0도 운전 가능 판정 금지", () => {
     const result = calculateBac({
       gender: "male",
       weightKg: 70,
@@ -37,9 +37,8 @@ describe("calculateBac", () => {
       hoursElapsed: 10,
     });
     expect(result.currentBac).toBe(0);
-    expect(result.isDrivingSafe).toBe(true);
-    expect(result.soberInHours).toBe(0);
-    expect(result.warning).toBe("음주 없음 또는 완전 해소");
+    expect(result).not.toHaveProperty("soberInHours");
+    expect(result.warning).toContain("운전하지 마세요");
   });
 
   it("TC-30-4: 음주 없음 → BAC = 0", () => {
@@ -51,7 +50,7 @@ describe("calculateBac", () => {
     });
     expect(result.totalAlcoholGrams).toBe(0);
     expect(result.currentBac).toBe(0);
-    expect(result.warning).toBe("음주 없음 또는 완전 해소");
+    expect(result.warning).toContain("운전하지 마세요");
   });
 
   it("TC-30-5: 여성은 BAC 더 높음 (분배계수 0.6 < 0.7)", () => {
@@ -70,7 +69,7 @@ describe("calculateBac", () => {
     expect(female.peakBac).toBeGreaterThan(male.peakBac);
   });
 
-  it("TC-30-6: 면허취소 기준(0.08%) 초과 시 경고 메시지", () => {
+  it("TC-30-6: 높은 추정치도 법적 판정 없이 운전 금지 경고", () => {
     // 대량 음주 시나리오
     const result = calculateBac({
       gender: "male",
@@ -78,9 +77,7 @@ describe("calculateBac", () => {
       drinks: [{ volumeMl: 500, alcoholPct: 19, count: 2 }],
       hoursElapsed: 0,
     });
-    if (result.currentBac >= 0.08) {
-      expect(result.warning).toBe("면허취소 기준 초과");
-      expect(result.isDrivingLegal).toBe(false);
-    }
+    expect(result.currentBac).toBeGreaterThan(0.08);
+    expect(result.warning).toContain("운전하지 마세요");
   });
 });

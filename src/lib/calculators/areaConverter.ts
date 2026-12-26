@@ -1,22 +1,22 @@
 // 평수 변환기
-// 공식: 1평 = 3.30579 m²
-// 출처: 국토교통부 면적 환산 기준
+// 공식: 1 m² = 0.3025평
+// 출처: 부산광역시 사상구 면적 환산 안내
 
 export type AreaConverterInput = {
   value: number;
-  unit: "pyeong" | "sqm"; // 입력 단위
+  unit: "pyeong" | "sqm" | "sqft"; // 입력 단위
 };
 
 export type AreaConverterResult = {
   inputValue: number;
-  inputUnit: "pyeong" | "sqm";
+  inputUnit: AreaConverterInput["unit"];
   pyeong: number; // 평 (소수점 2자리)
-  sqm: number;    // ㎡ (소수점 2자리)
-  sqft: number;   // 제곱피트 (1㎡ = 10.7639 sqft)
+  sqm: number; // ㎡ (소수점 2자리)
+  sqft: number; // 제곱피트 (1㎡ = 10.7639 sqft)
 };
 
-const PYEONG_TO_SQM = 3.30579;
-const SQM_TO_SQFT = 10.7639;
+const PYEONG_TO_SQM = 1 / 0.3025;
+const SQM_TO_SQFT = 1 / 0.3048 ** 2;
 
 export function calculateAreaConverter(input: AreaConverterInput): AreaConverterResult {
   const { value, unit } = input;
@@ -28,8 +28,8 @@ export function calculateAreaConverter(input: AreaConverterInput): AreaConverter
     pyeong = value;
     sqm = value * PYEONG_TO_SQM;
   } else {
-    sqm = value;
-    pyeong = value / PYEONG_TO_SQM;
+    sqm = unit === "sqft" ? value / SQM_TO_SQFT : value;
+    pyeong = sqm * 0.3025;
   }
 
   const sqft = sqm * SQM_TO_SQFT;

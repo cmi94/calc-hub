@@ -14,7 +14,7 @@ describe("calculateCarInstallment", () => {
     // 월납입금 약 733,000원대
     expect(result.monthlyPayment).toBeGreaterThan(700_000);
     expect(result.monthlyPayment).toBeLessThan(780_000);
-    expect(result.totalPayment).toBe(result.monthlyPayment * 36);
+    expect(Math.abs(result.totalPayment - result.monthlyPayment * 36)).toBeLessThanOrEqual(36);
     expect(result.totalInterest).toBe(result.totalPayment - 24_000_000);
     expect(result.totalCost).toBe(result.downPayment + result.totalPayment);
   });
@@ -50,4 +50,11 @@ describe("calculateCarInstallment", () => {
     });
     expect(result.totalInterest).toBeGreaterThan(0);
   });
+});
+
+it("무이자 분할 반올림 후에도 총 납입액은 원금과 같다",()=>{
+  const input={vehiclePrice:30000000,downPaymentPct:0,annualRate:0,termMonths:36};
+  expect(calculateCarInstallment(input).totalPayment).toBe(30000000);
+  expect(calculateCarInstallment({...input,downPaymentPct:100}).monthlyPayment).toBe(0);
+  expect(()=>calculateCarInstallment({...input,termMonths:3.1})).toThrow(RangeError);
 });

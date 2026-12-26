@@ -17,9 +17,7 @@ export default function BacCalculator() {
   const [gender, setGender] = useState<"male" | "female">("male");
   const [weightKg, setWeightKg] = useState("");
   const [hoursElapsed, setHoursElapsed] = useState("0");
-  const [drinks, setDrinks] = useState<DrinkEntry[]>([
-    { name: "소주 (1병)", volumeMl: 360, alcoholPct: 19, count: 1 },
-  ]);
+  const [drinks, setDrinks] = useState<DrinkEntry[]>([]);
   const [result, setResult] = useState<BacResult | null>(null);
   const [error, setError] = useState("");
 
@@ -50,25 +48,19 @@ export default function BacCalculator() {
   function handleCalculate() {
     const w = parseFloat(weightKg);
     const h = parseFloat(hoursElapsed);
-    if (!weightKg || isNaN(w) || w <= 0) {
-      setError("체중을 입력해주세요.");
+    if (!Number.isFinite(w) || w < 20 || w > 500) {
+      setError("체중은 20~500kg 범위로 입력해 주세요.");
       return;
     }
-    if (isNaN(h) || h < 0) {
+    if (!Number.isFinite(h) || h < 0) {
       setError("경과 시간을 입력해주세요.");
       return;
     }
     const activeDrinks = drinks.filter((d) => d.count > 0);
+    if (!activeDrinks.length) { setError("마신 음료를 하나 이상 추가해 주세요."); return; }
     setError("");
     setResult(calculateBac({ gender, weightKg: w, drinks: activeDrinks, hoursElapsed: h }));
   }
-
-  const warningColor = (bac: number) => {
-    if (bac === 0) return "bg-green-50 text-green-700";
-    if (bac < 0.03) return "bg-yellow-50 text-yellow-700";
-    if (bac < 0.08) return "bg-orange-50 text-orange-700";
-    return "bg-red-50 text-red-700";
-  };
 
   return (
     <div className="w-full max-w-lg mx-auto space-y-6">
@@ -102,7 +94,7 @@ export default function BacCalculator() {
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">경과 시간 (h)</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">마신 뒤 시간 (h)</label>
             <input
               type="number"
               value={hoursElapsed}
@@ -118,6 +110,7 @@ export default function BacCalculator() {
         {/* 음료 프리셋 */}
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">음료 추가</label>
+          <p className="mb-2 text-xs text-gray-600">제품별 실제 도수가 다를 수 있어요. 선택한 항목을 다시 누르면 수량이 늘어요.</p>
           <div className="flex flex-wrap gap-2">
             {PRESET_DRINKS.map((p) => (
               <button
@@ -125,7 +118,7 @@ export default function BacCalculator() {
                 onClick={() => addPreset(p)}
                 className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-blue-50 hover:border-blue-400 transition-colors"
               >
-                + {p.name}
+                + {p.name} · {p.alcoholPct}%
               </button>
             ))}
           </div>
@@ -136,9 +129,10 @@ export default function BacCalculator() {
           <div className="space-y-2">
             {drinks.map((drink, idx) => (
               <div key={idx} className="flex items-center gap-3 text-sm">
-                <span className="flex-1 text-gray-700">{drink.name}</span>
+                <span className="flex-1 text-gray-700">{drink.name}<small className="block">{drink.volumeMl}mL · {drink.alcoholPct}%</small></span>
                 <div className="flex items-center gap-1">
                   <button
+                    aria-label={drink.name+" 수량 줄이기"}
                     onClick={() => drink.count > 1 ? updateDrinkCount(idx, drink.count - 1) : removeDrink(idx)}
                     className="w-7 h-7 rounded border border-gray-300 flex items-center justify-center hover:bg-gray-100"
                   >
@@ -146,33 +140,34 @@ export default function BacCalculator() {
                   </button>
                   <span className="w-6 text-center font-semibold">{drink.count}</span>
                   <button
+                    aria-label={drink.name+" 수량 늘리기"}
                     onClick={() => updateDrinkCount(idx, drink.count + 1)}
                     className="w-7 h-7 rounded border border-gray-300 flex items-center justify-center hover:bg-gray-100"
                   >
                     +
                   </button>
                 </div>
-                <button onClick={() => removeDrink(idx)} className="text-gray-400 hover:text-red-500 text-xs">삭제</button>
+                <button aria-label={drink.name+" 삭제"} onClick={() => removeDrink(idx)} className="text-gray-400 hover:text-red-500 text-xs">삭제</button>
               </div>
             ))}
           </div>
         )}
 
-        {error && <p className="text-red-500 text-sm">{error}</p>}
+        {error && <p role="alert" className="text-red-700 text-sm">{error}</p>}
 
         <button
           onClick={handleCalculate}
           className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg transition-colors"
         >
-          측정하기
+          추정치 계산하기
         </button>
       </div>
 
       {result && (
         <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
-          <div className={`rounded-xl p-4 text-center ${warningColor(result.currentBac)}`}>
-            <p className="text-sm font-medium mb-1">현재 혈중알코올농도 (BAC)</p>
-            <p className="text-4xl font-bold">{(result.currentBac * 100).toFixed(3)}%</p>
+          <div className="rounded-xl p-4 text-center bg-amber-50 text-amber-950" role="status">
+            <p className="text-sm font-medium mb-1">혈중알코올농도 추정치 (BAC)</p>
+            <p className="text-4xl font-bold">{result.currentBac.toFixed(3)}%</p>
             <p className="text-sm font-semibold mt-2">{result.warning}</p>
           </div>
 
@@ -182,30 +177,14 @@ export default function BacCalculator() {
               <span className="font-semibold">{result.totalAlcoholGrams}g</span>
             </div>
             <div className="flex justify-between py-2 border-b border-gray-100">
-              <span className="text-gray-600">최고 BAC</span>
-              <span className="font-semibold">{(result.peakBac * 100).toFixed(3)}%</span>
-            </div>
-            <div className="flex justify-between py-2 border-b border-gray-100">
-              <span className="text-gray-600">완전 해소까지</span>
-              <span className="font-semibold">{result.soberInHours}시간</span>
-            </div>
-            <div className="flex justify-between py-2 border-b border-gray-100">
-              <span className="text-gray-600">단속기준 (0.03%) 미만</span>
-              <span className={`font-semibold ${result.isDrivingSafe ? "text-green-600" : "text-red-600"}`}>
-                {result.isDrivingSafe ? "안전" : "위반"}
-              </span>
-            </div>
-            <div className="flex justify-between py-2">
-              <span className="text-gray-600">면허취소 (0.08%) 미만</span>
-              <span className={`font-semibold ${result.isDrivingLegal ? "text-green-600" : "text-red-600"}`}>
-                {result.isDrivingLegal ? "미만" : "초과"}
-              </span>
+              <span className="text-gray-600">이론상 최고 BAC</span>
+              <span className="font-semibold">{result.peakBac.toFixed(3)}%</span>
             </div>
           </div>
 
-          <p className="text-xs text-gray-400">
+          <p className="text-sm text-gray-600">
             Widmark 공식 기반 추정치. 개인 대사 능력·음식 섭취·건강 상태에 따라 실제 수치가 크게 다를 수 있습니다.
-            이 계산기는 참고용이며 음주 후 운전은 절대 금지입니다.
+            도로교통법 제44조의 0.03% 기준은 실제 측정값에 관한 것입니다. 이동할 때는 대중교통이나 대리운전을 이용하세요.
           </p>
         </div>
       )}

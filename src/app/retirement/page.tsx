@@ -7,7 +7,7 @@ import { calculators } from "@/content/calculators";
 export const metadata: Metadata = {
   title: "퇴직금 계산기 2026 — 입사일·퇴사일·급여로 간단 계산",
   description:
-    "입사일, 퇴사일, 최근 3개월 급여를 입력하면 퇴직금을 자동 계산합니다. 근로자퇴직급여보장법 기준 평균임금 방식 적용.",
+    "입사일과 퇴직일로 직전 3개월 일수를 구하고 평균임금과 통상임금을 비교해 세전 퇴직금을 추정합니다. 산입 대상 상여금과 연차수당도 반영할 수 있습니다.",
 };
 
 export default function RetirementPage() {

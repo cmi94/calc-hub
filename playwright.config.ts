@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const preview = process.env.CALC_PREVIEW === "1";
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
@@ -9,7 +11,7 @@ export default defineConfig({
   reporter: "list",
 
   use: {
-    baseURL: "http://localhost:3000",
+    baseURL: preview ? "http://127.0.0.1:4173" : "http://localhost:3000",
     trace: "on-first-retry",
   },
 
@@ -33,7 +35,7 @@ export default defineConfig({
   ],
 
   // pnpm dev 서버를 자동 시작
-  webServer: {
+  webServer: preview ? undefined : {
     command: "pnpm dev",
     url: "http://localhost:3000",
     reuseExistingServer: !process.env.CI,

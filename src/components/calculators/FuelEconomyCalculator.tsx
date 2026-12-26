@@ -34,7 +34,12 @@ export default function FuelEconomyCalculator() {
       return;
     }
     setError("");
-    setResult(calculateFuelEconomy({ distance: d, fuelUsed: f, fuelPrice: p, monthlyDistance: md }));
+    try {
+      setResult(calculateFuelEconomy({ distance: d, fuelUsed: f, fuelPrice: p, monthlyDistance: md }));
+    } catch {
+      setResult(null);
+      setError("주행 거리와 사용량, 단가의 입력 범위를 확인해 주세요.");
+    }
   }
 
   const fmt = (n: number) => n.toLocaleString("ko-KR") + "원";
@@ -89,6 +94,7 @@ export default function FuelEconomyCalculator() {
           </div>
         </div>
 
+        <p className="text-sm text-gray-600">같은 구간을 달리는 동안 쓴 연료량을 넣어 주세요. 연료 단가는 예시이므로 영수증에 적힌 금액으로 바꿔 주세요.</p>
         {error && <p className="text-red-500 text-sm">{error}</p>}
 
         <button
@@ -103,7 +109,7 @@ export default function FuelEconomyCalculator() {
         <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
           <div className="bg-blue-50 rounded-xl p-4 text-center">
             <p className="text-sm font-medium text-blue-700 mb-1">연비</p>
-            <p className="text-4xl font-bold text-blue-900">{result.fuelEfficiency} <span className="text-lg">km/L</span></p>
+            <p className="text-4xl font-bold text-blue-900">{result.fuelEfficiency || "0.1 미만"} <span className="text-lg">km/L</span></p>
           </div>
 
           <div className="space-y-2 text-sm">

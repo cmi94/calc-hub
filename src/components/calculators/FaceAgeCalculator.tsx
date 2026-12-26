@@ -1,4 +1,5 @@
 "use client";
+import { pastDate, seoulDate } from "@/lib/utils/civilDate";
 
 import { useState } from "react";
 import { analyzeFaceAge, type FaceAgeResult } from "@/lib/calculators/faceAge";
@@ -15,8 +16,8 @@ export default function FaceAgeCalculator() {
       setError("이름을 입력해주세요.");
       return;
     }
-    if (!birthDate) {
-      setError("생년월일을 입력해주세요.");
+    if (!pastDate(birthDate)) {
+      setError("오늘까지 실제로 있는 생년월일을 입력해 주세요.");
       return;
     }
     setError("");
@@ -39,7 +40,7 @@ export default function FaceAgeCalculator() {
     <div className="w-full max-w-lg mx-auto space-y-6">
       <div className="bg-orange-50 rounded-xl p-4 border border-orange-200">
         <p className="text-sm text-orange-700 font-medium text-center">
-          이 계산기는 재미로만 즐겨주세요! 과학적 근거가 없습니다.
+          사진을 분석하지 않아요. 별명과 생일로 만드는 놀이용 캐릭터입니다.
         </p>
       </div>
 
@@ -50,7 +51,7 @@ export default function FaceAgeCalculator() {
             type="text"
             value={name}
             onChange={(e) => { setName(e.target.value); setResult(null); setError(""); }}
-            placeholder="이름을 입력하세요"
+            placeholder="별명도 좋아요"
             className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-pink-500"
           />
         </div>
@@ -60,12 +61,12 @@ export default function FaceAgeCalculator() {
           <DateInput
             value={birthDate}
             onChange={(v) => { setBirthDate(v); setResult(null); setError(""); }}
-            max={new Date().toISOString().split("T")[0]}
+            max={seoulDate()}
             focusColor="pink"
           />
         </div>
 
-        {error && <p className="text-red-500 text-sm">{error}</p>}
+        {error && <p role="alert" className="text-red-500 text-sm">{error}</p>}
 
         <button
           onClick={handleCalculate}

@@ -47,7 +47,7 @@ export default function BmiCalculator() {
             <input
               type="number"
               value={heightCm}
-              onChange={(e) => { setHeightCm(e.target.value); setResult(null); }}
+              onChange={(e) => { setHeightCm(e.target.value); setError(""); setResult(null); }}
               placeholder="예: 170"
               className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
@@ -57,7 +57,7 @@ export default function BmiCalculator() {
             <input
               type="number"
               value={weightKg}
-              onChange={(e) => { setWeightKg(e.target.value); setResult(null); }}
+              onChange={(e) => { setWeightKg(e.target.value); setError(""); setResult(null); }}
               placeholder="예: 65"
               className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
@@ -78,7 +78,7 @@ export default function BmiCalculator() {
         <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
           {/* BMI 강조 */}
           <div className={`rounded-xl p-4 text-center border ${colorClass}`}>
-            <p className="text-sm font-medium mb-1">BMI 지수</p>
+            <p className="text-sm font-medium mb-1">성인 BMI (반올림 표시)</p>
             <p className="text-4xl font-bold">{result.bmi}</p>
             <p className="text-lg font-semibold mt-1">{result.categoryLabel}</p>
           </div>
@@ -101,23 +101,23 @@ export default function BmiCalculator() {
             ))}
           </div>
 
-          {/* 적정 체중 */}
+          {/* 참고 체중 */}
           <div className="bg-gray-50 rounded-xl p-4 space-y-2 text-sm">
             <p className="font-medium text-gray-700">
-              {heightCm}cm 기준 적정 체중 범위 (BMI 18.5 ~ 22.9)
+              {heightCm}cm 기준 참고 체중 범위 (BMI 18.5 ~ 22.9)
             </p>
             <div className="flex justify-between">
-              <span className="text-gray-600">최소 적정 체중</span>
+              <span className="text-gray-600">최소 참고 체중</span>
               <span className="font-semibold">{result.idealWeightMin} kg</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-gray-600">최대 적정 체중</span>
+              <span className="text-gray-600">최대 참고 체중</span>
               <span className="font-semibold">{result.idealWeightMax} kg</span>
             </div>
             {result.weightDiff !== 0 && (
               <div className="flex justify-between pt-1 border-t border-gray-200">
                 <span className="text-gray-600">
-                  {result.weightDiff > 0 ? "감량 필요량" : "증량 필요량"}
+                  {result.weightDiff > 0 ? "참고 상한과의 차이" : "참고 하한과의 차이"}
                 </span>
                 <span className={`font-semibold ${result.weightDiff > 0 ? "text-red-600" : "text-blue-600"}`}>
                   {Math.abs(result.weightDiff)} kg
@@ -126,8 +126,8 @@ export default function BmiCalculator() {
             )}
           </div>
 
-          <p className="text-xs text-gray-400">
-            아시아-태평양 기준 (대한비만학회). 전문 의료인의 진단을 대체하지 않습니다.
+          <p className="text-sm text-gray-600">
+            한국 성인 대상 대한비만학회 기준으로 반올림 전 수치를 분류합니다. 어린이·청소년과 임신 중인 분에게 적용하지 마세요. BMI만으로 건강 상태를 진단할 수 없어요.
           </p>
         </div>
       )}

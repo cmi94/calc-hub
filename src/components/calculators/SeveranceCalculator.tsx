@@ -1,149 +1,103 @@
 "use client";
 
 import { useState } from "react";
-import { calculateSeverance, type SeveranceResult } from "@/lib/calculators/severance";
+import { averageWagePeriod, calculateSeverance } from "@/lib/calculators/severance";
 import DateInput from "@/components/ui/DateInput";
-
-function formatKRW(amount: number): string {
-  return amount.toLocaleString("ko-KR") + "원";
-}
+import { LaborForm, Money, Hours, amount, won, Breakdown } from "./LaborForm";
 
 export default function SeveranceCalculator() {
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
   const [pay, setPay] = useState("");
-  const [days, setDays] = useState("90");
-  const [result, setResult] = useState<SeveranceResult | null>(null);
-  const [error, setError] = useState("");
-
-  function handleCalculate() {
-    if (!startDate || !endDate) {
-      setError("입사일과 퇴사일을 모두 입력해주세요.");
-      return;
-    }
-    if (new Date(endDate) <= new Date(startDate)) {
-      setError("퇴사일은 입사일보다 이후여야 합니다.");
-      return;
-    }
-    const payAmount = Number(pay.replace(/,/g, ""));
-    if (!payAmount || payAmount < 1) {
-      setError("최근 3개월 급여를 입력해주세요.");
-      return;
-    }
-    setError("");
-    setResult(calculateSeverance({
-      startDate,
-      endDate,
-      lastThreeMonthsPay: payAmount,
-      lastThreeMonthsDays: Number(days),
-    }));
-  }
-
-  function handlePayChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const raw = e.target.value.replace(/[^0-9]/g, "");
-    setPay(raw ? Number(raw).toLocaleString("ko-KR") : "");
-    setError("");
-  }
-
+  const [hours, setHours] = useState("40");
+  const [ordinary, setOrdinary] = useState("");
+  const [bonus, setBonus] = useState("");
+  const [leave, setLeave] = useState("");
+  const period = averageWagePeriod(end);
   return (
-    <div className="w-full max-w-lg mx-auto space-y-6">
-      <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">입사일</label>
-            <DateInput
-              value={startDate}
-              onChange={(v) => setStartDate(v)}
-              focusColor="blue"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">퇴사일</label>
-            <DateInput
-              value={endDate}
-              onChange={(v) => setEndDate(v)}
-              focusColor="blue"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            최근 3개월 급여 합계 <span className="text-gray-400 font-normal">(세전)</span>
-          </label>
-          <div className="relative">
-            <input
-              type="text"
-              inputMode="numeric"
-              value={pay}
-              onChange={handlePayChange}
-              placeholder="예: 9,000,000"
-              className="w-full border border-gray-300 rounded-lg px-4 py-3 pr-10 text-right text-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 text-sm">원</span>
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">최근 3개월 역일수</label>
-          <select
-            value={days}
-            onChange={(e) => setDays(e.target.value)}
-            className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="89">89일</option>
-            <option value="90">90일</option>
-            <option value="91">91일</option>
-            <option value="92">92일</option>
-          </select>
-        </div>
-
-        {error && <p className="text-red-500 text-sm">{error}</p>}
-
-        <button
-          onClick={handleCalculate}
-          className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg transition-colors"
+    <LaborForm
+      guide="retirement"
+      calculate={() =>
+        calculateSeverance({
+          startDate: start,
+          endDate: end,
+          lastThreeMonthsPay: amount(pay),
+          weeklyHours: Number(hours),
+          ordinaryDailyWage: amount(ordinary, true),
+          annualBonus: amount(bonus, true),
+          annualLeavePay: amount(leave, true),
+        })
+      }
+      show={(r) => (
+        <Breakdown
+          title={r.isEligible ? "예상 퇴직금 (세전)" : "기본 요건 미충족"}
+          total={r.severancePay}
+          rows={[
+            ["재직일수", r.workDays.toLocaleString("ko-KR") + "일"],
+            ["주간 소정근로시간", r.weeklyHours + "시간"],
+            ["평균임금 산정기간", r.days + "일"],
+            ["상여·연차 가산액", won(r.additions)],
+            ["1일 평균임금", won(r.averageDailyWage)],
+            ["적용 일급", won(r.baseDailyWage)],
+          ]}
         >
-          계산하기
-        </button>
-      </div>
-
-      {result && (
-        <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
-          {!result.isEligible ? (
-            <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-4 text-center">
-              <p className="font-medium text-yellow-800">퇴직금 수급 요건 미충족</p>
-              <p className="text-sm text-yellow-700 mt-1">
-                재직기간 {result.workDays}일 — 1년(365일) 이상 근무 시 지급됩니다.
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="bg-blue-50 rounded-xl p-4 text-center">
-                <p className="text-sm text-blue-600 font-medium mb-1">예상 퇴직금</p>
-                <p className="text-3xl font-bold text-blue-700">{formatKRW(result.severancePay)}</p>
-              </div>
-              <div className="divide-y divide-gray-100 text-sm">
-                <div className="flex justify-between py-2">
-                  <span className="text-gray-600">재직일수</span>
-                  <span>{result.workDays.toLocaleString()}일 ({result.workYears.toFixed(2)}년)</span>
-                </div>
-                <div className="flex justify-between py-2">
-                  <span className="text-gray-600">1일 평균임금</span>
-                  <span>{formatKRW(result.averageDailyWage)}</span>
-                </div>
-                <div className="flex justify-between py-2 font-semibold">
-                  <span>퇴직금</span>
-                  <span className="text-blue-600">{formatKRW(result.severancePay)}</span>
-                </div>
-              </div>
-            </>
+          {!r.isEligible && (
+            <p className="rounded-lg bg-amber-50 p-3">
+              {!r.fullYear && "계속근로기간이 1년 미만이에요. "}
+              {r.weeklyHours < 15 && "4주 평균 소정근로시간이 주 15시간 미만이에요."}
+            </p>
           )}
-          <p className="text-xs text-gray-400">
-            근로자퇴직급여보장법 기준. 상여금·연차수당 포함 여부에 따라 실제 금액이 다를 수 있습니다.
+          {r.baseDailyWage > r.averageDailyWage && <p>통상임금이 평균임금보다 높아 통상임금을 적용했어요.</p>}
+          <p className="text-xs text-gray-600">
+            퇴직금 제도 기준 추정액이에요. 제외 기간이 있는 경우나 근로시간이 자주 달라지는 경우에는 별도
+            확인이 필요해요. DC형 퇴직연금에는 이 공식을 적용하지 않아요.
           </p>
-        </div>
+        </Breakdown>
       )}
-    </div>
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label htmlFor="hired" className="mb-1 block text-sm font-medium">
+            입사일
+          </label>
+          <DateInput id="hired" value={start} onChange={setStart} />
+        </div>
+        <div>
+          <label htmlFor="retired" className="mb-1 block text-sm font-medium">
+            퇴직일
+          </label>
+          <DateInput id="retired" value={end} onChange={setEnd} />
+        </div>
+      </div>
+      <p className="text-sm text-gray-600">마지막 재직일이 12월 31일이라면 퇴직일은 다음 해 1월 1일이에요.</p>
+      {period && (
+        <p className="rounded-lg bg-blue-50 p-3 text-sm font-medium text-blue-800">
+          임금 산정 기간 {period.from} ~ {period.through} · {period.days}일
+        </p>
+      )}
+      <Money
+        label="퇴직 전 3개월 임금 합계 (세전)"
+        value={pay}
+        change={setPay}
+        example="9,000,000"
+        hint="아래에 따로 적을 상여금이나 연차수당은 빼 주세요."
+      />
+      <Hours value={hours} change={setHours} />
+      <Money
+        label="1일 통상임금 (선택)"
+        value={ordinary}
+        change={setOrdinary}
+        example="105,000"
+        hint="평균임금보다 높으면 이 금액을 써요. 비워 두면 평균임금으로 추정해요."
+      />
+      <details className="space-y-3">
+        <summary className="cursor-pointer py-2 text-sm font-medium">연간 상여금과 연차수당 추가하기</summary>
+        <p className="text-xs text-gray-600">
+          평균임금에 들어가는 연간 금액의 3/12를 더해요. 퇴직으로 처음 생긴 미사용 연차수당은 제외하세요.
+        </p>
+        <Money label="산입 대상 연간 상여금" value={bonus} change={setBonus} example="1,200,000" />
+        <Money label="산입 대상 연간 연차수당" value={leave} change={setLeave} example="300,000" />
+      </details>
+    </LaborForm>
   );
 }

@@ -15,6 +15,8 @@ export type CarTaxInput = {
   carType: CarType;
   displacement: number;  // 배기량 (cc), 전기차는 0
   vehicleAge: number;    // 차령 (년수, 1년차 = 1)
+  size?: "small" | "large"; // 일반버스 및 비영업용 특수차
+  loadKg?: number; // 비영업용 화물차의 적재정량
   isElectric?: boolean;  // 전기차 여부
 };
 
@@ -46,15 +48,11 @@ function getPassengerBusinessRate(cc: number): number {
   return 24;
 }
 
-// 비영업용 승합차 (인원수별 정액)
-// 7인 이하: 65,000원, 11인 이하: 100,000원, 이상: 130,000원
-// 여기서는 배기량 cc를 좌석수로 간주하지 않으므로 단순화
-// 실제로는 좌석수 기준이지만 UI에서 선택하게 함
-// → 단순화: 승합차는 배기량 무관 단일 세액 적용
-function getVanTax(displacement: number): number {
-  // 비영업용 승합차: 11인승 이하 100,000원, 초과 130,000원 (정액)
-  // displacement를 좌석 정보 대용으로 사용 (0: 11인 이하, 1: 초과)
-  return displacement <= 11 ? 100_000 : 130_000;
+// 비영업용 화물차, 적재정량별 연세액
+function truckTax(kg:number) {
+  if (!Number.isSafeInteger(kg) || kg<=0 || kg>10_000) throw new RangeError("적재정량은 1~10,000kg입니다.");
+  return [[1000,28500],[2000,34500],[3000,48000],[4000,63000],[5000,79500],[8000,130500],[10000,157500]]
+    .find(([limit])=>kg<=limit)![1];
 }
 
 // 차령 경감율: 3년차부터 매년 5% 감, 최대 50%
@@ -71,42 +69,33 @@ export function calculateCarTax(input: CarTaxInput): CarTaxResult {
   let baseTax: number;
   let baseRate: number = 0;
 
-  if (isElectric) {
-    // 전기차: 비영업용 승용차와 동일 방식으로 10만원 정액 (2026년 기준 지방세법 특례)
-    // 출처: 지방세특례제한법 제67조의2
-    baseTax = 100_000;
-    baseRate = 0;
-  } else if (carType === "passenger") {
-    baseRate = getPassengerRate(displacement);
-    baseTax = displacement * baseRate;
-  } else if (carType === "passenger-business") {
-    baseRate = getPassengerBusinessRate(displacement);
-    baseTax = displacement * baseRate;
-  } else if (carType === "van") {
-    baseTax = getVanTax(displacement);
-  } else if (carType === "van-business") {
-    // 영업용 승합차: 25,000~40,000원 정액
-    baseTax = displacement <= 11 ? 25_000 : 40_000;
-  } else if (carType === "truck") {
-    // 화물차: 6,600~28,500원 (적재량 기준, 여기서는 단순화)
-    // 1ton 이하: 6,600원, 5ton 이하: 13,500원, 초과: 28,500원
-    if (displacement <= 1) baseTax = 6_600;
-    else if (displacement <= 5) baseTax = 13_500;
-    else baseTax = 28_500;
-  } else {
-    // 특수차: 13,500원~
-    baseTax = 13_500;
-  }
+  const passenger = carType==="passenger" || carType==="passenger-business";
+  if (isElectric && !passenger) throw new RangeError("전기 승용차를 선택해 주세요.");
+  if (passenger && !isElectric) {
+    if (!Number.isSafeInteger(displacement) || displacement<=0 || displacement>100000) throw new RangeError("배기량을 확인하세요.");
+    baseRate=carType==="passenger" ? getPassengerRate(displacement) : getPassengerBusinessRate(displacement);
+    baseTax=baseRate*displacement;
+  } else if (isElectric) {
+    baseTax=carType==="passenger" ? 100_000 : 20_000;
+  } else if(carType==="van"){
+    baseTax=input.size==="large" ? 115_000 : 65_000;
+  } else if(carType==="van-business"){
+    baseTax=input.size==="large" ? 42_000 : 25_000;
+  } else if(carType==="truck") {
+    baseTax=truckTax(input.loadKg ?? 0);
+  } else if(carType==="special"){
+    baseTax=input.size==="large" ? 157_500 : 58_500;
+  } else throw new RangeError("차종을 확인해 주세요.");
 
-  const reductionRate = getReductionRate(vehicleAge);
-  const reductionAmount = Math.floor(baseTax * reductionRate);
+  const ageApplies=carType==="passenger"&&!isElectric;
+  if(ageApplies&&(!Number.isSafeInteger(vehicleAge)||vehicleAge<1)) throw new RangeError("차령을 확인하세요.");
+  const reductionRate = ageApplies ? getReductionRate(vehicleAge) : 0;
+  const reductionAmount = Math.floor(baseTax*Math.round(reductionRate*100)/100);
   const annualTax = baseTax - reductionAmount;
-
-  // 지방교육세: 자동차세의 30%
-  const educationTax = Math.floor(annualTax * 0.3);
+  const educationTax = carType==="passenger" ? Math.floor(annualTax*3/10) : 0;
   const totalTax = annualTax + educationTax;
-
-  const firstHalf = Math.round(totalTax / 2);
+  // 자동차세 본세가 10만 원 이하면 1기 일괄 부과를 가정. 연납 공제는 별도.
+  const firstHalf = annualTax<=100_000 ? totalTax : Math.round(totalTax / 2);
   const secondHalf = totalTax - firstHalf;
 
   return {

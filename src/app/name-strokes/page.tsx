@@ -1,3 +1,4 @@
+import CalcTools from "@/components/calculator/CalcTools";
 import type { Metadata } from "next";
 import NameStrokesCalculator from "@/components/calculators/NameStrokesCalculator";
 
@@ -13,7 +14,7 @@ export default function NameStrokesPage() {
       <div className="max-w-lg mx-auto">
         <h1 className="text-2xl font-bold text-gray-900 mb-2 text-center">이름 획수 풀이 계산기</h1>
         <p className="text-sm text-gray-500 text-center mb-8">이름에 담긴 운명의 수리 분석</p>
-        <NameStrokesCalculator />
+        <CalcTools name="name-strokes"><NameStrokesCalculator /></CalcTools>
       </div>
     </main>
   );

@@ -13,10 +13,7 @@ export default function MbtiBalanceCalculator() {
   const progressPct = Math.round((currentStep / totalSteps) * 100);
 
   function handleAnswer(choice: "A" | "B") {
-    const newAnswers: MbtiBalanceAnswer[] = [
-      ...answers,
-      { questionId: currentQuestion.id, choice },
-    ];
+    const newAnswers: MbtiBalanceAnswer[] = [...answers, { questionId: currentQuestion.id, choice }];
     setAnswers(newAnswers);
 
     if (currentStep + 1 >= totalSteps) {
@@ -37,7 +34,7 @@ export default function MbtiBalanceCalculator() {
       <div className="w-full max-w-lg mx-auto space-y-6">
         <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-5">
           <div className="bg-gradient-to-br from-violet-600 to-purple-700 rounded-xl p-5 text-center text-white">
-            <p className="text-sm text-violet-200 mb-1">당신의 예측 MBTI</p>
+            <p className="text-sm text-violet-200 mb-1">답변으로 본 MBTI 성향</p>
             <p className="text-4xl font-bold">{result.predictedType}</p>
           </div>
 
@@ -88,7 +85,9 @@ export default function MbtiBalanceCalculator() {
             다시 하기
           </button>
         </div>
-        <p className="text-xs text-center text-gray-400">밸런스 게임 결과는 재미 목적입니다. 과학적 MBTI 검사가 아닙니다.</p>
+        <p className="text-xs text-center text-gray-400">
+          밸런스 게임 결과는 재미 목적입니다. 과학적 MBTI 검사가 아닙니다.
+        </p>
       </div>
     );
   }
@@ -98,7 +97,9 @@ export default function MbtiBalanceCalculator() {
       <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-5">
         <div className="space-y-2">
           <div className="flex justify-between text-xs text-gray-500">
-            <span>{currentStep + 1} / {totalSteps}</span>
+            <span>
+              {currentStep + 1} / {totalSteps}
+            </span>
             <span>{progressPct}%</span>
           </div>
           <div className="w-full bg-gray-200 rounded-full h-2">

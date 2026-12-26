@@ -35,3 +35,9 @@ describe("calculateDday", () => {
     expect(result.totalDays).toBeGreaterThan(0);
   });
 });
+
+it("1월 말부터 3월 초까지 역순도 음수 일수 없이 분리한다", () => {
+  const r=calculateDday({startDate:"2025-03-01",endDate:"2025-01-31"});
+  expect(r.breakdown).toEqual({years:0,months:1,days:1});
+  expect(()=>calculateDday({startDate:"2025-02-29",endDate:"2025-03-01"})).toThrow(RangeError);
+});

@@ -1,3 +1,4 @@
+import CalcTools from "@/components/calculator/CalcTools";
 import type { Metadata } from "next";
 import AnimalCompatCalculator from "@/components/calculators/AnimalCompatCalculator";
 
@@ -13,7 +14,7 @@ export default function ZodiacAnimalCompatibilityPage() {
       <div className="max-w-lg mx-auto">
         <h1 className="text-2xl font-bold text-gray-900 mb-2 text-center">띠별 궁합 계산기</h1>
         <p className="text-sm text-gray-500 text-center mb-8">삼합·육합·상충으로 보는 전통 띠 궁합</p>
-        <AnimalCompatCalculator />
+        <CalcTools name="zodiac-animal-compatibility"><AnimalCompatCalculator /></CalcTools>
       </div>
     </main>
   );

@@ -4,34 +4,23 @@ import { useState } from "react";
 import { getLottoProbability, LOTTO_TOTAL_COMBINATIONS } from "@/lib/calculators/lottoProbability";
 
 function formatOneIn(n: number): string {
-  if (n >= 1_000_000) return `약 ${(n / 1_000_000).toFixed(0)}백만분의 1`;
-  if (n >= 10_000) return `약 ${Math.round(n / 10_000)}만분의 1`;
-  return `약 ${n.toLocaleString()}분의 1`;
+  return (n===LOTTO_TOTAL_COMBINATIONS?"":"약 ")+n.toLocaleString("ko-KR")+"분의 1";
 }
 
 function formatPercent(p: number, digits = 6): string {
   const pct = p * 100;
-  if (pct >= 0.001) return `${pct.toFixed(2)}%`;
-  const exp = pct.toExponential(2);
-  return `${exp}%`;
+  if(pct >= 99.9999) return "거의 100% (당첨 보장 없음)";
+  if(pct < .0001) return pct.toFixed(8)+"%";
+  return pct.toLocaleString("ko-KR",{maximumFractionDigits:digits})+"%";
 }
 
 const RANK_COLORS = ["#e53e3e", "#dd6b20", "#38a169", "#3182ce", "#805ad5"] as const;
 
 export default function LottoProbabilityCalculator() {
   const [tickets, setTickets] = useState("1");
-  const [result, setResult] = useState(() => getLottoProbability(1));
-
-  function handleChange(v: string) {
-    const num = parseInt(v.replace(/\D/g, ""), 10);
-    setTickets(v.replace(/\D/g, ""));
-    if (!isNaN(num) && num >= 1) {
-      setResult(getLottoProbability(num));
-    }
-  }
-
-  const n = parseInt(tickets, 10) || 1;
-  const { ranks } = result;
+  const valid=/^\d+$/.test(tickets)&&Number(tickets)>=1&&Number(tickets)<=10000;
+  const result=getLottoProbability(valid?Number(tickets):1);
+  const { ranks, tickets:n } = result;
 
   return (
     <div className="space-y-6">
@@ -44,12 +33,13 @@ export default function LottoProbabilityCalculator() {
             min={1}
             max={10000}
             value={tickets}
-            onChange={(e) => handleChange(e.target.value)}
+            onChange={(e) => setTickets(e.target.value)}
             className="w-32 rounded-lg border border-gray-300 px-4 py-2.5 text-right text-lg font-bold focus:outline-none focus:ring-2 focus:ring-yellow-400"
             aria-label="게임 수"
           />
           <span className="text-sm text-gray-500">게임 (최대 10,000)</span>
         </div>
+        {!valid&&<p role="alert" className="text-red-600 text-sm">1부터 10,000까지 정수로 입력해 주세요. 아래는 한 게임 기준입니다.</p>}
         {n > 1 && (
           <p className="mt-2 text-xs text-gray-400">
             {n.toLocaleString()}게임 구매 시 5등 이상 당첨 확률:{" "}
@@ -67,7 +57,7 @@ export default function LottoProbabilityCalculator() {
         </p>
         <div className="space-y-3">
           {ranks.map((r, i) => {
-            const probN = 1 - Math.pow(1 - r.probability, n);
+            const probN = -Math.expm1(n*Math.log1p(-r.probability));
             return (
               <div
                 key={r.rank}
@@ -108,7 +98,7 @@ export default function LottoProbabilityCalculator() {
       {/* 안내 */}
       <p className="rounded-xl bg-yellow-50 px-4 py-3 text-xs text-yellow-700">
         이 결과는 재미용이며, 실제 당첨을 보장하지 않습니다.
-        매 게임은 독립 시행으로 과거 구매 이력과 무관합니다.
+        매번 번호를 독립적으로 뽑는다고 가정해요. 한 회차에 같은 조합을 여러 장 사면 당첨될 확률은 한 장과 같습니다.
       </p>
     </div>
   );

@@ -7,7 +7,7 @@ import { calculators } from "@/content/calculators";
 export const metadata: Metadata = {
   title: "연봉 실수령액 계산기 2026 — 4대보험·세금 공제 후 월급",
   description:
-    "2026년 최신 기준으로 연봉 입력 시 국민연금·건강보험·고용보험·근로소득세를 자동 계산합니다. 월 실수령액과 연간 실수령액을 바로 확인하세요.",
+    "세전 연봉과 월 비과세액, 기본공제 인원을 기준으로 2026년 상·하반기 보험료와 연간 소득세를 추정하고 예상 월급을 확인합니다.",
 };
 
 export default function SalaryPage() {

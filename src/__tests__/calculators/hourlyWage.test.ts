@@ -26,9 +26,10 @@ describe("calculateHourlyWage", () => {
     expect(result.holidayPayPerWeek).toBe(0);
   });
 
-  it("월급 = 주급 × 4.345 내림", () => {
+  it("주 40시간의 고시 월 환산액은 209시간 기준이다", () => {
     const result = calculateHourlyWage({ hourlyWage: 10_320, weeklyHours: 40, includeHolidayPay: true });
-    expect(result.monthlyWage).toBe(Math.floor(result.weeklyWage * 4.345));
+    expect(result.paidHours).toBe(209);
+    expect(result.monthlyWage).toBe(2_156_880);
   });
 
   it("연봉 = 월급 × 12", () => {
@@ -37,12 +38,20 @@ describe("calculateHourlyWage", () => {
   });
 
   it("최저시급 이상 — isAboveMinWage true", () => {
-    const result = calculateHourlyWage({ hourlyWage: MIN_HOURLY_WAGE_2026, weeklyHours: 40, includeHolidayPay: true });
+    const result = calculateHourlyWage({
+      hourlyWage: MIN_HOURLY_WAGE_2026,
+      weeklyHours: 40,
+      includeHolidayPay: true,
+    });
     expect(result.isAboveMinWage).toBe(true);
   });
 
   it("최저시급 미만 — isAboveMinWage false", () => {
-    const result = calculateHourlyWage({ hourlyWage: MIN_HOURLY_WAGE_2026 - 1, weeklyHours: 40, includeHolidayPay: true });
+    const result = calculateHourlyWage({
+      hourlyWage: MIN_HOURLY_WAGE_2026 - 1,
+      weeklyHours: 40,
+      includeHolidayPay: true,
+    });
     expect(result.isAboveMinWage).toBe(false);
   });
 

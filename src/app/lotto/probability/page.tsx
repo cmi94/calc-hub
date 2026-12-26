@@ -1,3 +1,4 @@
+import CalcTools from "@/components/calculator/CalcTools";
 import type { Metadata } from "next";
 import LottoProbabilityCalculator from "@/components/calculators/LottoProbabilityCalculator";
 
@@ -16,7 +17,7 @@ export default function LottoProbabilityPage() {
         <p className="text-sm text-gray-500 mb-8">
           2026년 기준 · 로또 6/45 등수별 당첨 확률
         </p>
-        <LottoProbabilityCalculator />
+        <CalcTools name="lotto-probability"><LottoProbabilityCalculator /></CalcTools>
       </div>
     </main>
   );

@@ -1,133 +1,89 @@
 "use client";
-
 import { useState } from "react";
-import { calculateSalary, type SalaryResult } from "@/lib/calculators/salary";
-
-function formatKRW(amount: number): string {
-  return amount.toLocaleString("ko-KR") + "원";
-}
-
-const DEDUCTION_LABELS: { key: keyof SalaryResult; label: string }[] = [
-  { key: "nationalPension", label: "국민연금" },
-  { key: "healthInsurance", label: "건강보험" },
-  { key: "longTermCare", label: "장기요양보험" },
-  { key: "employmentInsurance", label: "고용보험" },
-  { key: "incomeTax", label: "근로소득세" },
-  { key: "localIncomeTax", label: "지방소득세" },
-];
+import { calculateSalary } from "@/lib/calculators/salary";
+import { LaborForm, Money, amount, won, Breakdown, inputClass } from "./LaborForm";
 
 export default function SalaryCalculator() {
-  const [annualSalary, setAnnualSalary] = useState("");
-  const [dependents, setDependents] = useState("1");
-  const [result, setResult] = useState<SalaryResult | null>(null);
-  const [error, setError] = useState("");
-
-  function handleCalculate() {
-    const salary = Number(annualSalary.replace(/,/g, ""));
-    if (!salary || salary < 1_000_000) {
-      setError("연봉을 100만원 이상 입력해주세요.");
-      setResult(null);
-      return;
-    }
-    setError("");
-    setResult(calculateSalary({ annualSalary: salary, dependents: Number(dependents) }));
-  }
-
-  function handleSalaryChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const raw = e.target.value.replace(/[^0-9]/g, "");
-    setAnnualSalary(raw ? Number(raw).toLocaleString("ko-KR") : "");
-    setError("");
-  }
-
+  const [salary, setSalary] = useState("");
+  const [exempt, setExempt] = useState("");
+  const [people, setPeople] = useState("1");
+  const [half, setHalf] = useState("2");
   return (
-    <div className="w-full max-w-lg mx-auto space-y-6">
-      {/* 입력 영역 */}
-      <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            연봉 (세전)
-          </label>
-          <div className="relative">
-            <input
-              type="text"
-              inputMode="numeric"
-              value={annualSalary}
-              onChange={handleSalaryChange}
-              placeholder="예: 40,000,000"
-              className="w-full border border-gray-300 rounded-lg px-4 py-3 pr-10 text-right text-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 text-sm">원</span>
-          </div>
-          {error && <p className="text-red-500 text-sm mt-1">{error}</p>}
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            부양가족 수 <span className="text-gray-400 font-normal">(본인 포함)</span>
-          </label>
-          <select
-            value={dependents}
-            onChange={(e) => setDependents(e.target.value)}
-            className="w-full border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            {[1, 2, 3, 4, 5, 6].map((n) => (
-              <option key={n} value={n}>{n}명</option>
-            ))}
-          </select>
-        </div>
-
-        <button
-          onClick={handleCalculate}
-          className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg transition-colors"
+    <LaborForm
+      guide="salary"
+      calculate={() =>
+        calculateSalary({
+          annualSalary: amount(salary),
+          dependents: Number(people),
+          monthlyExempt: amount(exempt, true),
+          half: half === "1" ? 1 : 2,
+        })
+      }
+      show={(r) => (
+        <Breakdown
+          title="예상 월 실수령액"
+          total={r.monthlyNetSalary}
+          rows={[
+            ["연간 예상 실수령액", won(r.annualNetSalary)],
+            ["월 급여", won(r.monthlySalary)],
+            ["월 비과세액", won(r.monthlyExempt)],
+            ["국민연금", won(r.nationalPension)],
+            ["건강보험", won(r.healthInsurance)],
+            ["장기요양보험", won(r.longTermCare)],
+            ["고용보험", won(r.employmentInsurance)],
+            ["근로소득세", won(r.incomeTax)],
+            ["지방소득세", won(r.localIncomeTax)],
+            ["월 총 공제액", won(r.totalDeduction)],
+          ]}
         >
-          계산하기
-        </button>
-      </div>
-
-      {/* 결과 영역 */}
-      {result && (
-        <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
-          {/* 핵심 결과 */}
-          <div className="bg-blue-50 rounded-xl p-4 text-center">
-            <p className="text-sm text-blue-600 font-medium mb-1">월 실수령액</p>
-            <p className="text-3xl font-bold text-blue-700">
-              {formatKRW(result.monthlyNetSalary)}
+          <details>
+            <summary className="cursor-pointer py-2 font-medium">연간 세금 추정 근거</summary>
+            <p>
+              근로소득공제 {won(r.earnedIncomeDeduction)} · 과세표준 {won(r.taxableIncome)} · 근로소득세액공제{" "}
+              {won(r.earnedTaxCredit)}
             </p>
-            <p className="text-sm text-gray-500 mt-1">
-              연 {formatKRW(result.annualNetSalary)}
+            <p className="mt-2">
+              연금 공제와 {r.standard ? "표준세액공제" : "다른 보험료 특별소득공제"}를 적용했어요. 연간
+              보험료는 상·하반기 합계 {won(r.annualInsurance)}이에요.
             </p>
-          </div>
-
-          {/* 공제 내역 */}
-          <div>
-            <p className="text-sm font-medium text-gray-700 mb-2">월 공제 내역</p>
-            <div className="divide-y divide-gray-100">
-              <div className="flex justify-between py-2 text-sm text-gray-500">
-                <span>월 급여</span>
-                <span>{formatKRW(result.monthlySalary)}</span>
-              </div>
-              {DEDUCTION_LABELS.map(({ key, label }) => (
-                <div key={key} className="flex justify-between py-2 text-sm">
-                  <span className="text-gray-600">{label}</span>
-                  <span className="text-red-500">- {formatKRW(result[key] as number)}</span>
-                </div>
-              ))}
-              <div className="flex justify-between py-2 text-sm font-semibold">
-                <span className="text-gray-700">총 공제액</span>
-                <span className="text-red-600">- {formatKRW(result.totalDeduction)}</span>
-              </div>
-              <div className="flex justify-between py-3 font-bold text-base">
-                <span>실수령액</span>
-                <span className="text-blue-600">{formatKRW(result.monthlyNetSalary)}</span>
-              </div>
-            </div>
-          </div>
-
-          <p className="text-xs text-gray-400">
-            2026년 기준 요율 적용. 실제 수령액은 회사 규정 및 개인 상황에 따라 다를 수 있습니다.
+          </details>
+          <p className="text-xs text-gray-600">
+            선택한 반기 기준 월급입니다. 소득세는 연간 추정세액을 12로 나눈 값이라 회사의 간이세액표
+            원천징수와 달라요. 연간 합계에는 7월 연금 기준 변경도 반영해요.
           </p>
-        </div>
+        </Breakdown>
       )}
-    </div>
+    >
+      <p className="text-sm text-gray-600">
+        2026년 직장가입자가 같은 급여를 12번 받는 경우예요. 세금은 연간 기준으로 추정해요.
+      </p>
+      <Money label="연봉 (세전)" value={salary} change={setSalary} example="40,000,000" />
+      <Money
+        label="월 비과세액 (선택)"
+        value={exempt}
+        change={setExempt}
+        example="200,000"
+        hint="연봉에 포함된 수당 중 세금과 보험료 계산에서 모두 빠지는 금액만 적어 주세요."
+      />
+      <label className="block text-sm font-medium">
+        기본공제 인원 (본인 포함)
+        <input
+          type="number"
+          min="1"
+          max="100"
+          inputMode="numeric"
+          value={people}
+          onChange={(e) => setPeople(e.target.value)}
+          className={inputClass + " mt-1"}
+        />
+      </label>
+      <label className="block text-sm font-medium">
+        월 급여를 비교할 시기
+        <select value={half} onChange={(e) => setHalf(e.target.value)} className={inputClass + " mt-1"}>
+          <option value="1">2026년 1~6월</option>
+          <option value="2">2026년 7~12월</option>
+        </select>
+      </label>
+    </LaborForm>
   );
 }

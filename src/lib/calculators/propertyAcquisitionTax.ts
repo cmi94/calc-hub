@@ -1,85 +1,52 @@
-// 부동산 취득세 계산기 (주택)
-// 출처: 지방세법 제11조 https://www.law.go.kr/법령/지방세법
-//       지방세법 시행령 제28조의2 (6억~9억 구간 세율 산식)
-//       위택스 https://www.wetax.go.kr
-
-export type HouseCount = "1" | "2" | "3plus" | "corporate";
-
+// 주택 유상 취득. 지방세법 제11조·제13조의2·제151조, 농어촌특별세법 제4조·제5조.
+// "3plus"는 기존 입력과 호환하기 위한 세 번째 주택 코드다.
+export type HouseCount = "1" | "2" | "3plus" | "4plus" | "corporate";
 export type PropertyAcquisitionTaxInput = {
-  propertyPrice: number;  // 취득가액 (원)
-  houseCount: HouseCount; // 취득 후 주택수 (1주택/2주택/3주택이상/법인)
-  isAdjusted: boolean;    // 조정대상지역 여부
-  area: number;           // 전용면적 (㎡), 농어촌특별세 기준
+  propertyPrice: number;
+  houseCount: HouseCount;
+  isAdjusted: boolean;
+  area: number;
+  ruralArea?: boolean;
 };
-
 export type PropertyAcquisitionTaxResult = {
   propertyPrice: number;
-  taxRate: number;           // 취득세율 (소수)
-  acquisitionTax: number;    // 취득세 (원)
-  localEducationTax: number; // 지방교육세 = 취득세 × 10%
-  ruralSpecialTax: number;   // 농어촌특별세 = 전용 85㎡ 초과 시 취득세 × 20%
-  totalTax: number;          // 합계 (취득세 + 지방교육세 + 농어촌특별세)
+  taxRate: number;
+  acquisitionTax: number;
+  localEducationTax: number;
+  ruralSpecialTax: number;
+  totalTax: number;
+  educationRate: number;
+  ruralRate: number;
 };
 
-/**
- * 주택 취득세율 산출
- * 지방세법 제11조 제1항 제8호
- *
- * 1주택 / 비조정 2주택:
- *   6억 이하      → 1%
- *   6억 초과~9억  → (취득가액 × 2 / 3억 - 3) / 100  (시행령 제28조의2)
- *   9억 초과      → 3%
- *
- * 조정대상지역 2주택 → 8%
- * 비조정 3주택 이상  → 8%
- * 조정대상지역 3주택 이상 / 법인 → 12%
- */
-function getHousingTaxRate(
-  price: number,
-  houseCount: HouseCount,
-  isAdjusted: boolean
-): number {
-  if (houseCount === "corporate") return 0.12;
-
-  if (houseCount === "3plus") {
-    return isAdjusted ? 0.12 : 0.08;
-  }
-
-  if (houseCount === "2" && isAdjusted) {
-    return 0.08;
-  }
-
-  // 1주택 또는 비조정 2주택: 취득가액 기준 누진세율
-  if (price <= 600_000_000) return 0.01;
-  if (price <= 900_000_000) {
-    // 지방세법 시행령 제28조의2: 세율(%) = 취득가액(억) × 2/3 - 3
-    return (price * 2) / 300_000_000 / 100 - 0.03;
-  }
-  return 0.03;
+// 지방세법 제11조. 세율(비율값)의 다섯째 자리에서 반올림한다. 7억원은 0.0167 = 1.67%.
+function rateBasisPoints({ propertyPrice, houseCount, isAdjusted }: PropertyAcquisitionTaxInput) {
+  if (houseCount === "corporate" || houseCount === "4plus") return 1200;
+  if (houseCount === "3plus") return isAdjusted ? 1200 : 800;
+  if (houseCount === "2" && isAdjusted) return 800;
+  if (propertyPrice <= 600_000_000) return 100;
+  if (propertyPrice >= 900_000_000) return 300;
+  return Math.round(propertyPrice / 1_500_000 - 300);
 }
 
 export function calculatePropertyAcquisitionTax(
-  input: PropertyAcquisitionTaxInput
+  input: PropertyAcquisitionTaxInput,
 ): PropertyAcquisitionTaxResult {
-  const { propertyPrice, houseCount, isAdjusted, area } = input;
-
-  const taxRate = getHousingTaxRate(propertyPrice, houseCount, isAdjusted);
-  const acquisitionTax = Math.floor(propertyPrice * taxRate);
-
-  // 지방교육세: 취득세의 10% (지방세법 제151조)
-  const localEducationTax = Math.floor(acquisitionTax * 0.1);
-
-  // 농어촌특별세: 전용면적 85㎡ 초과 시 취득세의 20% (농어촌특별세법 제5조)
-  const ruralSpecialTax = area > 85 ? Math.floor(acquisitionTax * 0.2) : 0;
-
-  const totalTax = acquisitionTax + localEducationTax + ruralSpecialTax;
-
+  const { propertyPrice, area, ruralArea } = input;
+  const rate = rateBasisPoints(input);
+  const education = rate >= 800 ? 400 : rate;
+  const rural = area <= (ruralArea ? 100 : 85) ? 0 : rate === 1200 ? 10 : rate === 800 ? 6 : 2;
+  const acquisitionTax = Math.floor((propertyPrice * rate) / 10_000);
+  const localEducationTax = Math.floor((propertyPrice * education) / 100_000);
+  const ruralSpecialTax = Math.floor((propertyPrice * rural) / 1_000);
   return {
     propertyPrice,
-    taxRate,
+    taxRate: rate / 10_000,
     acquisitionTax,
     localEducationTax,
     ruralSpecialTax,
-    totalTax,
+    educationRate: education / 100_000,
+    ruralRate: rural / 1_000,
+    totalTax: acquisitionTax + localEducationTax + ruralSpecialTax,
   };
 }

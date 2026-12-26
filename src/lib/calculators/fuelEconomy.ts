@@ -18,6 +18,9 @@ export type FuelEconomyResult = {
 export function calculateFuelEconomy(input: FuelEconomyInput): FuelEconomyResult {
   const { distance, fuelUsed, fuelPrice, monthlyDistance } = input;
 
+  if ([distance,fuelUsed,fuelPrice,monthlyDistance??1].some(value=>!Number.isFinite(value)||value<=0)) {
+    throw new RangeError("주행거리와 사용량, 유류 단가는 0보다 커야 합니다.");
+  }
   // 연비 (km/L)
   const rawEfficiency = distance / fuelUsed;
   const fuelEfficiency = Math.round(rawEfficiency * 10) / 10;
@@ -38,10 +41,13 @@ export function calculateFuelEconomy(input: FuelEconomyInput): FuelEconomyResult
   // 월 연료비 및 연간 연료비 (선택)
   if (monthlyDistance !== undefined && monthlyDistance > 0) {
     const monthlyFuelCost = Math.round((monthlyDistance / rawEfficiency) * fuelPrice);
-    const annualFuelCost = monthlyFuelCost * 12;
+    const annualFuelCost = Math.round(monthlyDistance * 12 * rawCostPerKm);
     result.monthlyFuelCost = monthlyFuelCost;
     result.annualFuelCost = annualFuelCost;
   }
 
+  if (Object.values(result).some(n=>!Number.isFinite(n)||n>Number.MAX_SAFE_INTEGER)) {
+    throw new RangeError("입력 범위가 너무 큽니다.");
+  }
   return result;
 }

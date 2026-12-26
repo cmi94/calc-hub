@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { calculateAge, type AgeResult } from "@/lib/calculators/age";
+import { isCalendarDay, localToday } from "@/lib/calculators/dday";
 import DateInput from "@/components/ui/DateInput";
 
 export default function AgeCalculator() {
-  const today = new Date();
-  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const todayStr=localToday();
 
   const [birthDate, setBirthDate] = useState("");
   const [referenceDate, setReferenceDate] = useState(todayStr);
@@ -18,13 +18,12 @@ export default function AgeCalculator() {
       setError("생년월일을 입력해주세요.");
       return;
     }
-    const birth = new Date(birthDate);
-    const ref = new Date(referenceDate);
-    if (isNaN(birth.getTime())) {
-      setError("올바른 생년월일을 입력해주세요.");
+    if (!referenceDate) {
+      setError("기준일을 입력해 주세요.");
       return;
     }
-    if (birth > ref) {
+    if (!isCalendarDay(birthDate) || !isCalendarDay(referenceDate) || birthDate > todayStr) return;
+    if (birthDate > referenceDate) {
       setError("생년월일이 기준일보다 이후일 수 없습니다.");
       return;
     }
@@ -39,7 +38,7 @@ export default function AgeCalculator() {
           <label className="block text-sm font-medium text-gray-700 mb-1">생년월일</label>
           <DateInput
             value={birthDate}
-            onChange={(v) => { setBirthDate(v); setResult(null); }}
+            onChange={(v) => { setBirthDate(v); setError(""); setResult(null); }}
             max={todayStr}
             focusColor="blue"
           />
@@ -49,13 +48,13 @@ export default function AgeCalculator() {
           <label className="block text-sm font-medium text-gray-700 mb-1">기준일</label>
           <DateInput
             value={referenceDate}
-            onChange={(v) => { setReferenceDate(v); setResult(null); }}
+            onChange={(v) => { setReferenceDate(v); setError(""); setResult(null); }}
             focusColor="blue"
           />
-          <p className="text-xs text-gray-400 mt-1">기본값: 오늘</p>
+          <p className="text-xs text-gray-400 mt-1">기본값은 한국 시간으로 오늘입니다.</p>
         </div>
 
-        {error && <p className="text-red-500 text-sm">{error}</p>}
+        {error && <p role="alert" className="text-red-700 text-sm">{error}</p>}
 
         <button
           onClick={handleCalculate}
@@ -95,7 +94,7 @@ export default function AgeCalculator() {
           {/* 다음 생일 */}
           <div className="bg-gray-50 rounded-xl p-4 text-sm">
             {result.daysUntilNextBirthday === 0 ? (
-              <p className="text-center font-semibold text-blue-600">오늘이 생일입니다!</p>
+              <p className="text-center font-semibold text-blue-600">{result.referenceDate===todayStr?"오늘이 생일입니다!":"기준일이 생일입니다!"}</p>
             ) : (
               <div className="flex justify-between items-center">
                 <span className="text-gray-600">다음 생일 ({result.nextBirthdayDate})</span>
@@ -105,7 +104,7 @@ export default function AgeCalculator() {
           </div>
 
           <p className="text-xs text-gray-400">
-            2023년 6월 만나이 통일법 시행 이후 법적·공식적 나이는 만나이 기준입니다.
+            2023년 6월 만나이 통일법 시행 이후 특별한 규정이 없으면 법적·행정적 나이는 만나이 기준입니다.
           </p>
         </div>
       )}

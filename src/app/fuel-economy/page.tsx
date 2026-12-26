@@ -1,3 +1,4 @@
+import CalcTools from "@/components/calculator/CalcTools";
 import type { Metadata } from "next";
 import FuelEconomyCalculator from "@/components/calculators/FuelEconomyCalculator";
 
@@ -13,7 +14,7 @@ export default function FuelEconomyPage() {
       <div className="max-w-lg mx-auto">
         <h1 className="text-2xl font-bold text-gray-900 mb-2 text-center">연비 계산기</h1>
         <p className="text-sm text-gray-500 text-center mb-8">km/L · 100km당 연료비 · 월 연료비</p>
-        <FuelEconomyCalculator />
+        <CalcTools name="fuel-economy"><FuelEconomyCalculator /></CalcTools>
       </div>
     </main>
   );

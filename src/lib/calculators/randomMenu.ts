@@ -96,12 +96,13 @@ const SUGGESTIONS = [
   "신이 추천한 오늘의 메뉴",
 ];
 
-export function recommendRandomMenu(category: MenuCategory): RandomMenuResult {
+export function recommendRandomMenu(category: MenuCategory, previous?: string): RandomMenuResult {
   const pool: string[] = category === "random"
     ? Object.values(MENU_LIST).flat()
     : MENU_LIST[category];
 
-  const menu = pool[Math.floor(Math.random() * pool.length)];
+  const choices = pool.length > 1 ? pool.filter(m=>m!==previous) : pool;
+  const menu = choices[Math.floor(Math.random() * choices.length)];
 
   const catInfo = MENU_CATEGORIES.find((c) => c.id === category)!;
   const suggestion = SUGGESTIONS[Math.floor(Math.random() * SUGGESTIONS.length)];

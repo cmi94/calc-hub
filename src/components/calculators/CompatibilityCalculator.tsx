@@ -18,6 +18,7 @@ export default function CompatibilityCalculator() {
       setError("이름은 최소 2자 이상 입력해주세요.");
       return;
     }
+    if(!/^[가-힣]+$/.test(name1.trim()+name2.trim())){setError("한글 이름을 띄어쓰기 없이 입력해 주세요.");return;}
     setError("");
     setResult(calculateCompatibility({ name1: name1.trim(), name2: name2.trim() }));
   }
@@ -54,7 +55,7 @@ export default function CompatibilityCalculator() {
           </div>
         </div>
 
-        {error && <p className="text-red-500 text-sm">{error}</p>}
+        {error && <p role="alert" className="text-red-500 text-sm">{error}</p>}
 
         <button
           onClick={handleCalculate}

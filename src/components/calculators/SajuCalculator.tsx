@@ -1,4 +1,5 @@
 "use client";
+import { calendarDate, pastDate, seoulDate } from "@/lib/utils/civilDate";
 
 import { useState } from "react";
 import { calculateSaju, type SajuResult, type SajuInput } from "@/lib/calculators/saju";
@@ -30,8 +31,8 @@ export default function SajuCalculator() {
 
   function handleCalculate() {
     const year = Number(birthYear);
-    if (!year || year < 1900 || year > 2010) {
-      setError("출생연도를 올바르게 입력해주세요. (1900~2010)");
+    if (year < 1900 || !pastDate(calendarDate(year,Number(birthMonth),Number(birthDay)))) {
+      setError("1900년부터 오늘까지 실제로 있는 생년월일을 선택해 주세요.");
       return;
     }
     setError("");
@@ -59,7 +60,7 @@ export default function SajuCalculator() {
               onChange={(e) => { setBirthYear(e.target.value); setResult(null); setError(""); }}
               placeholder="예: 1990"
               min={1900}
-              max={2010}
+              max={Number(seoulDate().slice(0,4))}
               className="w-full border border-gray-300 rounded-lg px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
           </div>
@@ -124,7 +125,7 @@ export default function SajuCalculator() {
           </div>
         </div>
 
-        {error && <p className="text-red-500 text-sm">{error}</p>}
+        {error && <p role="alert" className="text-red-500 text-sm">{error}</p>}
 
         <button
           onClick={handleCalculate}

@@ -1,62 +1,45 @@
-// 등기비용 계산기 (소유권이전 등기)
-// 출처: 지방세법 제23조, 제28조
-// https://www.law.go.kr/법령/지방세법
-
+// 매매로 주택 한 건의 소유권을 옮길 때의 채권·신청 비용. 취득 부대세금은 취득세 계산기에서 별도로 다룬다.
 export type RegistrationCostInput = {
-  propertyPrice: number; // 취득가액 (원)
-  isOnline: boolean;     // 온라인 신청 여부
+  propertyPrice: number; // 주택 시가표준액
+  isOnline: boolean;
+  metro?: boolean; // 서울특별시 또는 광역시
+  eForm?: boolean; // 전자표준양식으로 작성 후 방문
+  discountPercent?: number; // 당일 고객부담률(%)
 };
-
 export type RegistrationCostResult = {
   propertyPrice: number;
-  registrationTax: number;           // 등록면허세
-  localEducationTax: number;         // 지방교육세
-  nationalHousingBondAmount: number; // 국민주택채권 매입액
-  bondDiscountCost: number;          // 채권 할인 부담금 (실부담)
-  registrationFee: number;           // 등기신청 수수료
-  total: number;                     // 합계 (채권 할인 부담금 기준)
-  bondRate: number;                  // 적용 채권매입률 (소수, e.g. 0.021)
+  nationalHousingBondAmount: number;
+  bondDiscountCost: number;
+  registrationFee: number;
+  total: number;
+  bondRate: number;
+  discountPercent: number;
 };
 
-// 국민주택채권 매입률 (지방세법 시행령 기준)
-function getBondRate(price: number): number {
-  if (price <= 100_000_000) return 0.010;           // 1억 이하
-  if (price <= 160_000_000) return 0.013;           // 1억 초과~1.6억
-  if (price <= 260_000_000) return 0.019;           // 1.6억 초과~2.6억
-  if (price <= 600_000_000) return 0.021;           // 2.6억 초과~6억
-  return 0.030;                                      // 6억 초과
+// 주택도시기금법 시행령 별표. 지역별 천분율.
+function bondPerThousand(value: number, metro: boolean) {
+  if (value < 20_000_000) return 0;
+  if (value < 50_000_000) return 13;
+  if (value < 100_000_000) return metro ? 19 : 14;
+  if (value < 160_000_000) return metro ? 21 : 16;
+  if (value < 260_000_000) return metro ? 23 : 18;
+  if (value < 600_000_000) return metro ? 26 : 21;
+  return metro ? 31 : 26;
 }
 
 export function calculateRegistrationCost(input: RegistrationCostInput): RegistrationCostResult {
-  const { propertyPrice, isOnline } = input;
-
-  // 1. 등록면허세 = 취득가액 × 0.2%
-  const registrationTax = Math.round(propertyPrice * 0.002);
-
-  // 2. 지방교육세 = 등록면허세 × 20%
-  const localEducationTax = Math.round(registrationTax * 0.2);
-
-  // 3. 국민주택채권 매입액
-  const bondRate = getBondRate(propertyPrice);
-  const nationalHousingBondAmount = Math.round(propertyPrice * bondRate);
-
-  // 4. 채권 할인 부담금 (즉시 매도 시 약 1.5% 손실)
-  const bondDiscountCost = Math.round(nationalHousingBondAmount * 0.015);
-
-  // 5. 등기신청 수수료 (방문: 15,000원, 온라인: 3,000원)
-  const registrationFee = isOnline ? 3_000 : 15_000;
-
-  // 합계: 등록면허세 + 지방교육세 + 채권 할인 부담금 + 수수료
-  const total = registrationTax + localEducationTax + bondDiscountCost + registrationFee;
-
+  const { propertyPrice, isOnline, metro = false, eForm = false, discountPercent = 0 } = input;
+  const perThousand = bondPerThousand(propertyPrice, metro);
+  const nationalHousingBondAmount = Math.round((propertyPrice * perThousand) / 10_000_000) * 10_000;
+  const bondDiscountCost = Math.round((nationalHousingBondAmount * discountPercent) / 100);
+  const registrationFee = isOnline ? 10_000 : eForm ? 15_000 : 18_000;
   return {
     propertyPrice,
-    registrationTax,
-    localEducationTax,
     nationalHousingBondAmount,
     bondDiscountCost,
     registrationFee,
-    total,
-    bondRate,
+    total: bondDiscountCost + registrationFee,
+    bondRate: perThousand / 1000,
+    discountPercent,
   };
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import CalcTools from "@/components/calculator/CalcTools";
 import Link from "next/link";
 import type { Calculator } from "@/content/calculators";
 import { CAT_META, CALC_RANK, CALC_STREAK } from "@/lib/calcMeta";
@@ -13,7 +14,7 @@ interface Props {
 export default function CalcPageLayout({ calc, children }: Props) {
   const cat = CAT_META[calc.category];
   const rank = CALC_RANK[calc.id];
-  const streak = CALC_STREAK[calc.id];
+
   const isChamp = rank === 1;
 
   // 같은 체급 관련 계산기 (최대 4개)
@@ -26,7 +27,7 @@ export default function CalcPageLayout({ calc, children }: Props) {
     <div style={{ background: "var(--ds-bg-sub)", minHeight: "100vh" }}>
       {/* ── Fight card header ─────────────────────────────────── */}
       <section
-        className="relative overflow-hidden py-8 px-4 sm:px-6 sm:py-10"
+        className="relative overflow-hidden py-5 px-4 sm:px-6 sm:py-8"
         style={{ background: "var(--ds-navy)", color: "#fff" }}
       >
         {/* Category color glow */}
@@ -48,7 +49,7 @@ export default function CalcPageLayout({ calc, children }: Props) {
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               <path d="M8 2L4 6l4 4" />
             </svg>
-            전체 로스터
+            전체 계산기
           </Link>
 
           {/* Badges */}
@@ -58,7 +59,7 @@ export default function CalcPageLayout({ calc, children }: Props) {
                 fontSize: 11, fontWeight: 800, padding: "3px 8px", borderRadius: 6,
                 background: "#FFC940", color: "#2A1D00", letterSpacing: ".04em",
                 fontFamily: "var(--ff-en)",
-              }}>CHAMP · 2026 S1</span>
+              }}>추천 계산기</span>
             )}
             {rank && !isChamp && (
               <span style={{
@@ -73,9 +74,7 @@ export default function CalcPageLayout({ calc, children }: Props) {
                 background: "rgba(255,255,255,.1)",
               }}>{cat.name} · {cat.weight}</span>
             )}
-            {streak && (
-              <span style={{ fontSize: 11, color: "rgba(255,255,255,.5)" }}>승률 {streak}%</span>
-            )}
+
           </div>
 
           <h1 style={{
@@ -92,22 +91,17 @@ export default function CalcPageLayout({ calc, children }: Props) {
 
       {/* ── Content ──────────────────────────────────────────── */}
       <section
-        className="relative px-4 sm:px-6 pt-6 pb-16"
+        className="relative px-2 sm:px-6 pt-3 pb-16"
         style={{ maxWidth: 1040, margin: "0 auto" }}
       >
         <div
-          className="px-4 py-5 sm:px-7 sm:py-8"
+          className="px-2 py-3 sm:px-7 sm:py-6"
           style={{
             background: "var(--ds-bg-card)", border: "1px solid var(--ds-line)",
             borderRadius: 20, boxShadow: "var(--shadow-md)",
           }}
         >
-          {/* Round label */}
-          <div style={{
-            fontSize: 11, fontWeight: 800, color: "var(--ds-muted)",
-            letterSpacing: ".12em", fontFamily: "var(--ff-en)", marginBottom: 20,
-          }}>ROUND 1 · 계산</div>
-          {children}
+          <CalcTools name={calc.id}>{children}</CalcTools>
         </div>
       </section>
 
@@ -121,7 +115,7 @@ export default function CalcPageLayout({ calc, children }: Props) {
             fontSize: 11, fontWeight: 800, color: "var(--ds-muted)",
             letterSpacing: ".12em", fontFamily: "var(--ff-en)", marginBottom: 14,
           }}>
-            SAME DIVISION · {cat?.name} · {cat?.weight}
+            관련 계산기 · {cat?.name} · {cat?.weight}
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px,1fr))", gap: 12 }}>
             {related.map((c) => (

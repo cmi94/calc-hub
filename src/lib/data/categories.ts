@@ -1,5 +1,5 @@
 // src/lib/data/categories.ts
-// 다계스탄 계산기 레지스트리 — 카테고리 + 49종 계산기
+// 다계스탄 계산기 레지스트리 — 카테고리 + 50종 계산기
 
 export type SubCategory = {
   id: string;
@@ -380,7 +380,7 @@ export const CALCULATORS: Calculator[] = [
     id: 'CALC-36',
     slug: 'tojeong',
     name: '토정비결',
-    shortDesc: '2026년 나의 운세는?',
+    shortDesc: '올해 나의 운세는?',
     categoryId: 'fun',
     subCategoryId: 'fortune',
     phase: 3,
@@ -440,7 +440,7 @@ export const CALCULATORS: Calculator[] = [
   // ── 재미·궁합 (compatibility) ──────────────────────────────
   {
     id: 'CALC-31',
-    slug: 'name-compatibility',
+    slug: 'compatibility',
     name: '이름 궁합 계산기',
     shortDesc: '이름으로 보는 궁합',
     categoryId: 'fun',
@@ -626,6 +626,9 @@ export const CALCULATORS: Calculator[] = [
     phase: 3,
     isFun: true,
     tags: ['관상', '얼굴나이', 'ㄱㅅ', '동안', '나이테스트', '재미', '얼굴'],
+  },
+  {
+    id:'CALC-50',slug:'used-car-tax', name:'중고차 취득세 계산기',shortDesc:'차종별 중고차 취득세 추정',categoryId:'tax',phase:3,isFun:false,tags:['중고차','차량','취득세','취등록세','이전비']
   },
 ];
 

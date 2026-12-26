@@ -3,16 +3,17 @@ import { calculateUnemploymentBenefit, DAILY_BENEFIT_MAX } from "@/lib/calculato
 
 describe("calculateUnemploymentBenefit", () => {
   it("구직급여일액 = 평균임금 × 60% (하한·상한 사이 구간)", () => {
-    // 115,000 × 60% = 69,000 → 하한(66,048) 이상, 상한(70,000) 이하
+    // 112,000 × 60% = 67,200
     const result = calculateUnemploymentBenefit({
-      averageDailyWage: 115_000,
+      averageDailyWage: 112_000,
       ageGroup: "under50",
       insurancePeriod: "1to3",
     });
-    expect(result.dailyBenefit).toBe(Math.floor(115_000 * 0.6));
+    expect(result.dailyBenefit).toBe(67_200);
   });
 
-  it("상한 초과 시 66,000원으로 제한", () => {
+  it("상한 초과 시 68,100원으로 제한", () => {
+    expect(DAILY_BENEFIT_MAX).toBe(68_100);
     const result = calculateUnemploymentBenefit({
       averageDailyWage: 200_000, // 60% = 120,000 → 상한 적용
       ageGroup: "under50",
@@ -56,4 +57,13 @@ describe("calculateUnemploymentBenefit", () => {
     });
     expect(result.totalBenefit).toBe(result.dailyBenefit * result.benefitDays);
   });
+});
+
+it("이직확인서상 1~8시간별 하한과 통상임금을 반영한다", () => {
+  const input = { averageDailyWage: 8_000, ageGroup: "under50", insurancePeriod: "under1year" } as const;
+  for (let n = 1; n <= 8; n++)
+    expect(calculateUnemploymentBenefit({ ...input, dailyHours: n }).dailyBenefit).toBe(8_256 * n);
+  expect(calculateUnemploymentBenefit({ ...input, ordinaryDailyWage: 115_000 }).dailyBenefit).toBe(68_100);
+  expect(() => calculateUnemploymentBenefit({ ...input, averageDailyWage: 0 })).toThrow(RangeError);
+  expect(() => calculateUnemploymentBenefit({ ...input, dailyHours: 9 })).toThrow(RangeError);
 });

@@ -17,7 +17,8 @@ export default function Header() {
   const pathname = usePathname();
 
   useEffect(() => {
-    const stored = localStorage.getItem("ds-theme") as "light" | "dark" | null;
+    let stored: "light"|"dark"|null=null;
+    try {stored=localStorage.getItem("ds-theme")==="dark"?"dark":"light"}catch {}
     const t = stored ?? "light";
     setTheme(t);
     document.documentElement.setAttribute("data-theme", t);

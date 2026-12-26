@@ -3,25 +3,25 @@ import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "전세대출 이자 계산 방법 가이드 2026 — 종류·한도·금리 비교",
-  description: "전세대출 종류(버팀목·카카오뱅크·시중은행), 한도, 금리 비교 기준을 설명합니다.",
+  description: "전세대출 월평균 이자와 기간 전체 이자, 상품별 한도와 보증료 확인 방법을 설명합니다.",
 };
 
 const FAQS = [
   {
     q: "전세대출과 주택담보대출의 차이는?",
-    a: "전세대출은 전세보증금을 담보로 이자만 납부하다가 만기에 원금을 일시 상환합니다. 주택담보대출은 주택 소유권을 담보로 원리금을 매월 상환합니다.",
+    a: "전세대출은 임차보증금 마련에, 주택담보대출은 주택을 담보로 한 자금 마련에 사용합니다. 이 계산기는 전세대출에서 이자만 내다가 만기에 원금을 갚는 경우를 가정합니다.",
   },
   {
     q: "버팀목 전세대출 대상은 누구인가요?",
-    a: "무주택 세대주로, 부부합산 연 소득 5천만원 이하(신혼부부 7.5천만원 이하), 순자산 3.61억원 이하인 경우 지원 대상입니다. 금리는 2026년 기준 연 2.1~2.9% 수준입니다.",
+    a: "무주택 여부, 세대주 요건, 부부합산 소득과 순자산 등을 심사합니다. 청년·신혼부부 등 대상에 따라 달라지므로 주택도시기금에서 신청일 기준 해당 상품 안내를 확인하세요.",
   },
   {
     q: "전세대출 한도는 어떻게 되나요?",
-    a: "임차보증금의 80% 이내, 수도권 최대 3억원, 지방 2억원이 일반적인 기준입니다. 버팀목 전세대출은 수도권 1.2억원, 지방 8천만원 한도가 적용됩니다.",
+    a: "보증기관과 금융회사에서 임차보증금, 주택 소재지와 종류, 소득과 부채 등을 심사합니다. 계산기에 넣는 금액은 예상 원금이며 보증 한도와 대출 가능액은 별도 확인이 필요합니다.",
   },
   {
     q: "전세보증보험이란 무엇인가요?",
-    a: "집주인이 전세보증금을 돌려주지 못할 때 HUG(주택도시보증공사) 또는 SGI서울보증이 대신 지급하는 보험입니다. 연 0.128~0.154% 수준의 보험료가 발생하며, 전세대출 실행 시 가입이 권장됩니다.",
+    a: "임대인이 보증금을 반환하지 못할 때 약관과 한도에 따라 보증금 반환을 보장하는 상품입니다. 대출을 위한 보증과 다르므로 보증 범위, 신청 기한, 보증료를 해당 보증기관에서 확인하세요.",
   },
 ];
 
@@ -32,7 +32,7 @@ export default function JeonseLoanGuidePage() {
         <div>
           <Link href="/jeonse-loan" className="text-blue-600 text-sm hover:underline">← 계산기로 돌아가기</Link>
           <h1 className="text-2xl font-bold text-gray-900 mt-4 mb-2">전세대출 이자 계산 방법 가이드 (2026년)</h1>
-          <p className="text-sm text-gray-500">최종 업데이트: 2026년 4월</p>
+          <p className="text-sm text-gray-500">2026년 12월 확인</p>
         </div>
 
         <section className="bg-white rounded-2xl border border-gray-200 p-6 space-y-3">
@@ -75,6 +75,9 @@ export default function JeonseLoanGuidePage() {
 
         <section className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
           <h2 className="text-lg font-semibold">자주 묻는 질문</h2>
+          <p className="text-sm text-blue-700">
+            <a className="underline" href="https://nhuf.molit.go.kr/FP/FP05/FP0502/FP05020101.jsp">주택도시기금 버팀목 대출 요건</a> · <a className="underline" href="https://www.khug.or.kr/hug/web/ig/dr/igdr000003.jsp">HUG 반환보증 안내</a>
+          </p>
           <div className="space-y-4">
             {FAQS.map((faq) => (
               <div key={faq.q}>

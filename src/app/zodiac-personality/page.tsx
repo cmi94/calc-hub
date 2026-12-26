@@ -1,3 +1,4 @@
+import CalcTools from "@/components/calculator/CalcTools";
 import type { Metadata } from "next";
 import ZodiacPersonalityCalculator from "@/components/calculators/ZodiacPersonalityCalculator";
 
@@ -13,7 +14,7 @@ export default function ZodiacPersonalityPage() {
       <div className="max-w-lg mx-auto">
         <h1 className="text-2xl font-bold text-gray-900 mb-2 text-center">별자리 성격 분석</h1>
         <p className="text-sm text-gray-500 text-center mb-8">별자리로 보는 나의 성격과 특성</p>
-        <ZodiacPersonalityCalculator />
+        <CalcTools name="zodiac-personality"><ZodiacPersonalityCalculator /></CalcTools>
       </div>
     </main>
   );

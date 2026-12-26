@@ -184,7 +184,7 @@ export const calculators: Calculator[] = [
     path: "/random-menu",
   },
   // CALC-24
-  { id: "registration-cost", name: "등기비용 계산기", description: "부동산 등록면허세·채권 매입비용 계산", category: "realestate", path: "/registration-cost" },
+  { id: "registration-cost", name: "등기비용 계산기", description: "주택 매매 이전등기 수수료·채권 할인비용 계산", category: "realestate", path: "/registration-cost" },
   // CALC-25
   { id: "car-installment", name: "자동차 할부 계산기", description: "할부 원리금·총 이자 계산", category: "finance", path: "/car-installment" },
   // CALC-26
@@ -196,7 +196,7 @@ export const calculators: Calculator[] = [
   // CALC-29
   { id: "fuel-economy", name: "연비 계산기", description: "주유량·거리로 연비·연료비 계산", category: "life", path: "/fuel-economy" },
   // CALC-30
-  { id: "bac", name: "음주 측정 계산기", description: "Widmark 공식 혈중알코올농도 계산", category: "life", path: "/bac" },
+  { id: "bac", name: "혈중알코올농도 추정기", description: "음주량 기반 모의 추정 · 운전 판단 불가", category: "life", path: "/bac" },
   // CALC-33
   { id: "mbti-compatibility", name: "MBTI 궁합 계산기", description: "두 MBTI 유형의 궁합과 관계 분석", category: "fun", path: "/mbti-compatibility" },
   // CALC-34
@@ -204,11 +204,11 @@ export const calculators: Calculator[] = [
   // CALC-35
   { id: "zodiac-compatibility", name: "별자리 궁합 계산기", description: "별자리로 보는 궁합 점수", category: "fun", path: "/zodiac-compatibility" },
   // CALC-36
-  { id: "tojeong", name: "토정비결", description: "2026년 월별 운세 풀이", category: "fun", path: "/tojeong" },
+  { id: "tojeong", name: "토정비결", description: "올해의 월별 운세 풀이", category: "fun", path: "/tojeong" },
   // CALC-37
   { id: "tarot-daily", name: "오늘의 타로", description: "타로 카드로 오늘의 메시지 확인", category: "fun", path: "/tarot-daily" },
   // CALC-38
-  { id: "name-strokes", name: "이름 획수 풀이", description: "이름 획수 수리로 운명 분석", category: "fun", path: "/name-strokes" },
+  { id: "name-strokes", name: "이름 획수 풀이", description: "이름 글자의 획수와 재미로 보는 풀이", category: "fun", path: "/name-strokes" },
   // CALC-39
   { id: "past-life", name: "전생 직업 계산기", description: "생년월일로 알아보는 나의 전생", category: "fun", path: "/past-life" },
   // CALC-40
@@ -216,7 +216,7 @@ export const calculators: Calculator[] = [
   // CALC-41
   { id: "zodiac-animal-compatibility", name: "띠별 궁합 계산기", description: "띠로 보는 삼합·육합·상충 궁합", category: "fun", path: "/zodiac-animal-compatibility" },
   // CALC-42
-  { id: "life-remaining", name: "인생 남은 시간 계산기", description: "내게 남은 날·시간·심장박동수 계산", category: "fun", path: "/life-remaining" },
+  { id: "life-remaining", name: "인생 남은 시간 계산기", description: "가정한 수명까지의 시간과 일상 추정", category: "fun", path: "/life-remaining" },
   // CALC-43
   { id: "horoscope-daily", name: "오늘의 별자리 운세", description: "오늘의 별자리별 운세 확인", category: "fun", path: "/horoscope-daily" },
   // CALC-44
@@ -230,5 +230,6 @@ export const calculators: Calculator[] = [
   // CALC-48
   { id: "naming-score", name: "작명 점수 계산기", description: "이름 획수로 작명 점수 분석", category: "fun", path: "/naming-score" },
   // CALC-49
-  { id: "face-age", name: "관상 얼굴 나이 계산기", description: "생년월일로 알아보는 겉으로 보이는 나이", category: "fun", path: "/face-age" },
+  { id: "face-age", name: "관상 얼굴 나이 계산기", description: "별명과 생일로 만드는 놀이용 캐릭터 나이", category: "fun", path: "/face-age" },
+  { id: "used-car-tax", name: "중고차 취득세 계산기", description: "차종과 과세표준에 따른 중고차 취득세 추정", category: "tax", path: "/used-car-tax" },
 ];
