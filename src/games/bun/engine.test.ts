@@ -19,7 +19,6 @@ import {
   passers,
   price,
   duration,
-  gift,
   indexOfGuest,
   initial,
   lostTeams,
@@ -29,7 +28,6 @@ import {
   phase,
   purchase,
   quoteCart,
-  request,
   settle,
   shift,
   soldOut,
@@ -74,8 +72,7 @@ describe("막차 붕어빵", () => {
     expect(day.tips).toBe(200);
     expect(net(day)).toBe(2200 - 900 - 325);
     expect(need(day)).toBe(0);
-    expect(gift(day, request(day).right)).toBe(true);
-    expect(gift(day, request(day).right)).toBeUndefined();
+    expect(day.hotOrders[0]).toBe(true);
     tick(day, duration(day));
     const next = settle(day);
     expect(next.memories).toEqual([1, 0, 0, 0]);
@@ -86,7 +83,7 @@ describe("막차 붕어빵", () => {
   it("일찍 누르거나 태운 빵으로 이익이나 추억이 생기지 않는다", () => {
     const s = shift(initial(), 1);
     expect(purchase(s, [1, 1, 0, 0, 0, 0])).toBe(true);
-    expect(gift(s, request(s).right)).toBeUndefined();
+    expect(s.hotOrders[0]).toBe(false);
     startCake(s, 1);
     tick(s, 2870);
     expect(tap(s, 1)).toBe("miss");
@@ -99,7 +96,7 @@ describe("막차 붕어빵", () => {
   it("틀과 설비는 단계와 잔액을 확인하고 중복 결제를 막는다", () => {
     let p = initial();
     expect(buy(p, -1)).toBe(p);
-    p = { ...p, cash: 50000,total:5 };
+    p = { ...p,day:5,cash: 50000,total:5 };
     expect(buy(p, 1)).toBe(p);
     for (let i = 0; i < 4; i++) {
       const before = p;
@@ -122,7 +119,7 @@ describe("막차 붕어빵", () => {
     expect(phase(s, 0).name).toBe("burn");
   });
   it("값을 올리면 수량이 줄고 주문과 다른 맛은 버려도 매출이 없다", () => {
-    const p = { ...initial(), level: 1 };
+    const p = { ...initial(), day:5, level: 1 };
     const s = stockedShift(p, 0);
     expect(s.orders[0].count).toBeGreaterThan(ordersFor(p, 2)[0].count);
     s.selected = 1 - s.selected;
@@ -142,7 +139,7 @@ describe("막차 붕어빵", () => {
     for (const bad of [
       null,
       {},
-      { ...initial(), level: 4 },
+      { ...initial(), day:5, level: 4 },
       { ...initial(), memories: [8, 1, 1, 1] },
       { ...initial(), tools: [3] },
       { ...initial(), day: -1 },
@@ -151,7 +148,8 @@ describe("막차 붕어빵", () => {
   });
   it("본점에서 하루 5팀을 모두 챙겨야 도장이 남는다", () => {
     for (const teams of [4, 5, 7]) {
-      const d = stockedShift({ ...initial(), level: 3, tools: [0, 2, 3] }, 0);
+      const d = shift({ ...initial(), day:5, cash:100000,level: 3, tools: [0, 2, 3] }, 0);
+      expect(purchase(d,[12,6,6,5,4,4])).toBe(true);
       for (let i = 0; i < teams; i++) {
         expect(indexOfGuest(d)).toBe(i);
         d.selected = d.orders[i].menu;
@@ -215,7 +213,7 @@ describe("도매시장과 겨울장", () => {
     expect(settle(s).tier).toBe(4);
   });
   it("4일 중 3일 성공한 뒤 다음 대회로 넘어가고 가게와 해금이 남는다", () => {
-    let p: Shop = { ...initial(), cash:100000,level: 3, tools: [0, 2, 3] };
+    let p: Shop = { ...initial(), day:5,cash:100000,level: 3, tools: [0, 2, 3] };
     for (let day = 1; day <= 4; day++) {
       // At full fame the lowest price can attract more orders than 16 bags can fill.
       const s = shift(p, day === 4 ? 1 : 0);
@@ -240,9 +238,9 @@ describe("도매시장과 겨울장", () => {
       expect(challenge(s).pass).toBe(day !== 2);
       p = settle(s);
     }
-    expect(p).toMatchObject({ day: 5, badges: 1, punches: 0, level: 3 });
+    expect(p).toMatchObject({ day: 9, badges: 1, punches: 0, level: 3 });
     const s = stockedShift(p, 1);
-    expect(challenge(s).season).toBe(2);
+    expect(challenge(s).season).toBe(3);
     startCake(s, 0);
     tick(s, 620);
     expect(phase(s, 0).name).toBe("back");
@@ -329,7 +327,7 @@ describe("바쁜 시간의 일손과 쓸기", () => {
     expect(s).toMatchObject({ cost: 600, tips: 300, sold: 2, late: 0, bundleTips: 100 });
   });
   it("매대 일손은 한 주문에서만 적용되고 간판 변경과 다음 주문으로 넘어가도 일손을 복제할 수 없다", () => {
-    const s = stockedShift({ ...initial(), level: 1 }, 1);
+    const s = stockedShift({ ...initial(), day:5, level: 1 }, 1);
     expect(assist(s, "wrap")).toBe(true);
     expect(assist(s, "oven")).toBe(false);
     sweep(s, 0, 2, "empty");
@@ -357,7 +355,7 @@ describe("바쁜 시간의 일손과 쓸기", () => {
     expect(hands(s)).toBe(0);
   });
   it("야시장에서는 직접 맞춘 맛만 단골이 돕는다", () => {
-    const s = stockedShift({ ...initial(), level: 3, stamp: true, tools: [2, 3] }, 1, true);
+    const s = stockedShift({ ...initial(), day:5, level: 3, stamp: true, tools: [2, 3] }, 1, true);
     const target = s.selected;
     s.selected = (target + 1) % 4;
     expect(sweep(s, 0, 3, "empty")).toBe(0);
@@ -378,7 +376,7 @@ describe("바쁜 시간의 일손과 쓸기", () => {
 
 describe("영업 전 발주와 납품", () => {
   it("발주 전에는 조리, 일손, 손님 시간과 고정비가 모두 멈춘다", () => {
-    const s = shift({ ...initial(), level: 1 }, 1);
+    const s = shift({ ...initial(), day:5, level: 1 }, 1);
     tick(s, duration(s));
     expect(tap(s, 0)).toBeUndefined();
     expect(sweep(s, 0, 2, "empty")).toBe(0);
@@ -392,17 +390,17 @@ describe("영업 전 발주와 납품", () => {
   });
 
   it("슈크림만 준비하면 첫 손님도 슈크림을 주문한다", () => {
-    const s = prepareDay({ ...initial(), level: 1 }, 0);
+    const s = prepareDay({ ...initial(), day:5, level: 1 }, 0);
     expect(s.orders).toEqual([]);
-    changeSign(s, 4);
+    changeSign(s, 0);
     expect(s.orders).toEqual([]);
     expect(purchase(s, [1, 0, 1, 0, 0, 0])).toBe(true);
     expect(soldOut(s)).toBe(false);
-    expect(startServing(s, () => 0.5)).toBe(true);
+    expect(startServing(s, () => 0.05)).toBe(true);
     expect(s.orders).toHaveLength(0);
     tick(s, 3500);
     expect(s.orders).toHaveLength(1);
-    expect(s.orders[0]).toMatchObject({ menu: 1, count: 2, tier: 4 });
+    expect(s.orders[0]).toMatchObject({ menu: 1, count: 3, tier: 0 });
     expect(soldOut(s)).toBe(false);
   });
 
@@ -427,8 +425,8 @@ describe("영업 전 발주와 납품", () => {
   it("가게 규모별 기본 발주에서 창고에 남은 봉지는 제외한다", () => {
     const s = shift({ ...initial(), pantry: [300, 45, 0, 0, 0, 0] }, 0);
     expect(s.orders.map((o) => o.count)).toEqual([3, 4, 3, 4, 4]);
-    expect(standardCart(s)).toEqual([1, 0, 1, 0, 0, 1]);
-    expect(quoteCart(s, standardCart(s))).toBe(2700);
+    expect(standardCart(s)).toEqual([2, 3, 0, 0, 0, 0]);
+    expect(quoteCart(s, standardCart(s))).toBe(2250);
     expect(s.invoice).toBe(0);
     expect(s.stock).toEqual([300, 45, 0, 0, 0, 0]);
   });
@@ -459,19 +457,19 @@ describe("영업 전 발주와 납품", () => {
 
 describe("틀에 붓고 속을 넣는 순서", () => {
   it("반죽을 부을 때 50g만 쓰고 나중에 선택한 속과 양을 담는 순간부터 익는다", () => {
-    const s = shift({ ...initial(), level: 1 }, 1);
+    const s = shift({ ...initial(), day:5, level: 1 }, 1);
     expect(purchase(s, [1, 1, 1, 0, 0, 0])).toBe(true);
     expect(s.selected).toBe(1);
     expect(tap(s, 0)).toBe("oil");
     expect(tap(s, 0)).toBe("pour");
-    expect(s).toMatchObject({ stock: [100, 45, 45, 0, 0, 0], cost: 150, made: 1 });
+    expect(s).toMatchObject({ stock: [100, 45, 45, 0, 0, 0], cost: 130, made: 1 });
     tick(s, 1100);
     expect(phase(s, 0).name).toBe("fill");
     s.selected = 0;
     s.portion = 20;
     expect(tap(s, 0)).toBe("fill");
     expect(s.slot[0]).toMatchObject({ menu: 0, grams: 20, start: 1100 });
-    expect(s).toMatchObject({ stock: [100, 25, 45, 0, 0, 0], cost: 350, made: 1 });
+    expect(s).toMatchObject({ stock: [100, 25, 45, 0, 0, 0], cost: 250, made: 1 });
     tick(s, 919);
     expect(phase(s, 0).name).toBe("front");
     tick(s, 1);
@@ -479,7 +477,7 @@ describe("틀에 붓고 속을 넣는 순서", () => {
   });
 
   it("비어 있는 슈크림 통을 눌러도 반죽은 남고 팥으로 바꿔 채울 수 있다", () => {
-    const s = shift({ ...initial(), level: 1 }, 1);
+    const s = shift({ ...initial(), day:5, level: 1 }, 1);
     expect(purchase(s, [1, 1, 0, 0, 0, 0])).toBe(true);
     expect(tap(s, 0)).toBe("oil");
     expect(tap(s, 0)).toBe("pour");
@@ -488,11 +486,11 @@ describe("틀에 붓고 속을 넣는 순서", () => {
     s.selected = 0;
     expect(tap(s, 0)).toBe("fill");
     expect(s.stock).toEqual([100, 30, 0, 0, 0, 0]);
-    expect(s.cost).toBe(300);
+    expect(s.cost).toBe(220);
   });
 
   it("속을 못 담은 반죽은 자동으로 뒤집히지 않고 3.6초가 되면 반죽만 잃는다", () => {
-    const s = shift({ ...initial(), level: 3, tools: [3] }, 1);
+    const s = shift({ ...initial(), day:5, level: 3, tools: [3] }, 1);
     expect(purchase(s, [1, 0, 0, 0, 1, 0])).toBe(true);
     expect(tap(s, 0)).toBe("oil");
     expect(tap(s, 0)).toBe("pour");
@@ -500,7 +498,7 @@ describe("틀에 붓고 속을 넣는 순서", () => {
     expect(phase(s, 0).name).toBe("fill");
     tick(s, 1);
     expect(tap(s, 0)).toBe("miss");
-    expect(s).toMatchObject({ burns: 1, cost: 150, stock: [100, 0, 0, 0, 45, 0] });
+    expect(s).toMatchObject({ burns: 1, cost: 130, stock: [100, 0, 0, 0, 45, 0] });
   });
 
   it("10g 남았을 때 큰 스푼을 거절하고 작은 스푼으로 마지막 한 마리를 채운다", () => {
@@ -544,7 +542,7 @@ describe("틀에 붓고 속을 넣는 순서", () => {
   });
 
   it("주문이 넘어가도 직접 고른 맛을 보존하고 다른 맛은 쓸기로 섞지 않는다", () => {
-    const s = shift({ ...initial(), level: 1 }, 1);
+    const s = shift({ ...initial(), day:5, level: 1 }, 1);
     expect(purchase(s, [1, 1, 1, 0, 0, 0])).toBe(true);
     tick(s, s.period);
     expect(s.orders[indexOfGuest(s)].menu).toBe(0);
@@ -589,7 +587,7 @@ describe("맛과 양에 따른 손님 반응", () => {
   });
 
   it("나래가 매대에 올려도 담을 때의 20g으로 팁을 받으며 현재 스푼은 판정에 영향을 주지 않는다", () => {
-    const s = shift({ ...initial(), level: 1 }, 1);
+    const s = shift({ ...initial(), day:13, level: 1 }, 1);
     expect(purchase(s, [1, 0, 1, 0, 0, 0])).toBe(true);
     // 가격 때문에 지나간 손님이 있어 대기열의 다섯 번째 팀이 5번 표를 가진다.
     tick(s, 4 * s.period);
@@ -629,7 +627,7 @@ describe("맛과 양에 따른 손님 반응", () => {
   });
 
   it("기차역에서는 치즈를 발주할 수 없고 본점 시식회에는 다섯 맛이 모두 필요하다", () => {
-    const station = shift({ ...initial(), level: 2 }, 0);
+    const station = shift({ ...initial(), day:5, level: 2 }, 0);
     expect(purchase(station, [1, 1, 0, 0, 1, 0])).toBe(false);
     const main = shift({ ...initial(), day: 7, level: 3 }, 0);
     expect(challenge(main)).toMatchObject({ target: 5, maximum: 5, done: 0 });
@@ -638,9 +636,9 @@ describe("맛과 양에 따른 손님 반응", () => {
   });
 
   it("피자 속으로 손님을 받아 해당 재료만 소진하고 간판에 약속한 추가금을 받는다", () => {
-    const s = shift({ ...initial(), level: 3 }, 1);
+    const s = shift({ ...initial(), day:6, level: 3 }, 1);
     expect(purchase(s, [1, 0, 0, 0, 0, 1])).toBe(true);
-    expect(s.invoice).toBe(1950);
+    expect(s.invoice).toBe(2640);
     expect(turnAway(s)).toBe(true);
     expect(s.orders[indexOfGuest(s)].menu).toBe(4);
     s.selected = 4;
@@ -653,7 +651,7 @@ describe("맛과 양에 따른 손님 반응", () => {
     tick(s, 920);
     expect(tap(s, 0)).toBe("store");
     expect(packGuest(s)).toBe(1);
-    expect(s).toMatchObject({ cost: 650, stock: [100, 0, 0, 0, 0, 30], sold: 1, gross: 1700 });
+    expect(s).toMatchObject({ cost: 880, stock: [100, 0, 0, 0, 0, 30], sold: 1, gross: 1700 });
   });
 });
 
@@ -707,7 +705,7 @@ describe("속을 적게 담은 다음 날의 손님", () => {
   });
 
   it("평판이 최고인 본점에서 다 팔아도 10g만 담으면 다음 날 손님이 세 팀 줄어든다", () => {
-    const shop = { ...initial(), cash:100000,level: 3, fame: 4, tools: [2, 3] };
+    const shop = { ...initial(), day:5,cash:100000,level: 3, fame: 4, tools: [2, 3] };
     for (const alwaysThin of [false, true]) {
       const s = shift(shop, 0);
       expect(purchase(s, [14, 7, 5, 4, 2, 2])).toBe(true);
@@ -724,7 +722,7 @@ describe("속을 적게 담은 다음 날의 손님", () => {
       }
       expect(s.perfect).toBe(s.orders.length);
       const next = settle(s);
-      expect(next).toMatchObject({ day: 2, fame: 4, away: alwaysThin ? 3 : 0 });
+      expect(next).toMatchObject({ day: 6, fame: 4, away: alwaysThin ? 3 : 0 });
       expect(next.satisfaction).toBe(97);
       expect(passers({ ...next, satisfaction: 70 })).toBe(alwaysThin ? 7 : 10);
       expect(passers(next)).toBe(alwaysThin ? 8 : 12);
@@ -752,7 +750,7 @@ describe("속을 적게 담은 다음 날의 손님", () => {
 
 describe("품절, 마감과 다음 날 장부", () => {
   it("정가로 여러 마리를 산 팀은 한 봉지, 버린 빵에는 봉투를 쓰지 않는다", () => {
-    const s = shift({ ...initial(), level: 1 }, 1);
+    const s = shift({ ...initial(), day:5, level: 1 }, 1);
     expect(purchase(s, [2, 1, 1, 0, 0, 0])).toBe(true);
     expect(fee(s)).toBe(400);
     expect(sweep(s, 0, 1, "empty")).toBe(2);
@@ -781,7 +779,7 @@ describe("품절, 마감과 다음 날 장부", () => {
   });
 
   it("시간이 지나 놓친 손님 중 재료가 없는 맛을 원한 팀만 품절로 센다", () => {
-    const s = shift({ ...initial(), level: 1 }, 1);
+    const s = shift({ ...initial(), day:13, level: 1 }, 1);
     expect(purchase(s, [1, 1, 0, 0, 0, 0])).toBe(true);
     expect(s.orders.map((o) => o.menu)).toEqual([1, 0, 1, 0, 1]);
     expect(s.shortages).toBe(0);
@@ -833,7 +831,7 @@ describe("품절, 마감과 다음 날 장부", () => {
   });
 
   it("품절 손님을 보내도 다음 손님용으로 굽던 빵이 더 익거나 타지 않는다", () => {
-    const s = shift({ ...initial(), level: 1 }, 1);
+    const s = shift({ ...initial(), day:5, level: 1 }, 1);
     expect(purchase(s, [1, 1, 0, 0, 0, 0])).toBe(true);
     expect(soldOut(s)).toBe(true);
     s.selected = 0;
@@ -897,7 +895,7 @@ describe("품절, 마감과 다음 날 장부", () => {
   it("비싸진 날에도 어제 산 봉지만 쓰면 추가 매입 없이 외상을 갚고 차액만 남긴다", () => {
     const s = shift({ ...initial(), day: 2,cash:0, due: 2100, pantry: [150, 45, 0, 0, 0, 0] }, 4);
     expect(s.supply.costs[0]).toBe(600);
-    expect(standardCart(s)).toEqual([4, 2, 1, 0, 0, 1]);
+    expect(standardCart(s)).toEqual([4, 2, 2, 0, 0, 0]);
     expect(purchase(s, [0, 0, 0, 0, 0, 0])).toBe(true);
     for (const i of [0, 1]) {
       expect(tap(s, i)).toBe("oil");

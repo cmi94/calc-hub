@@ -87,7 +87,7 @@ export function mountStage(parent: HTMLDivElement, bridge: StageBridge) {
           ev.target instanceof HTMLInputElement
         )
           return;
-        if (/^[1-4]$/.test(ev.key)) bridge.key(Number(ev.key) - 1);
+        if (/^[1-6]$/.test(ev.key)) bridge.key(Number(ev.key) - 1);
         if (ev.key === "Escape") bridge.key(-1);
       });
       bridge.ready();
@@ -163,7 +163,7 @@ export function mountStage(parent: HTMLDivElement, bridge: StageBridge) {
         c.fillStyle = "#fff4c8";
         c.fillRect(x + 9, y + 9, 1, 1);
       }
-      if (s.gifts[at] === 1) {
+      if (s.hotOrders[at]) {
         const x = Math.round(w / 2 - 32),
           y = 21 + Math.round(Math.sin(t * 4) * 2);
         ["01100110", "11111111", "11111111", "01111110", "00111100", "00011000"].forEach((row, j) => {

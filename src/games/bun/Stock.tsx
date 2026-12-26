@@ -45,7 +45,7 @@ export default function Stock({
   const next = extra ? topUp(s, cart) : purchase(draft, cart) ? draft : undefined;
   const ready = !!next;
   const value = quoteCart(fresh, cart);
-  const items = [0, ...menuIds(s.shop.level).map((id) => id + 1)];
+  const items = [0, ...menuIds(s.shop.level, s.shop.day).map((id) => id + 1)];
   const room = items.filter((i) => fresh.stock[i] + pack(i) <= maxPacks * pack(i));
   const portions = Math.min(
     Math.floor((fresh.stock[0] + cart[0] * pack(0)) / 50),
@@ -88,8 +88,18 @@ export default function Stock({
             장보기 예산 {won(budget)} ·{" "}
             {value > budget ? won(value - budget) + " 부족" : "남는 돈 " + won(budget - value)}
           </b>
-          {!!s.shop.due && <b>오늘 갚을 외상 {won(s.shop.due)} · </b>}기본 한 마리에 반죽 50g과 속 15g이
-          들어요. <b data-capacity={portions}>지금 재료로 {portions}마리</b>까지 구울 수 있어요.
+          {!!s.shop.due && <b>오늘 갚을 외상 {won(s.shop.due)} · </b>}
+          {s.shop.day === 1
+            ? "첫날은 팥붕만 팔아요. "
+            : s.shop.day === 2
+              ? "오늘부터 슈크림을 살 수 있어요. "
+              : s.shop.day === 3
+                ? "오늘부터 피자 속을 살 수 있어요. "
+                : s.shop.day === 4
+                  ? "오늘부터 단체 주문 전화가 와요. "
+                  : ""}
+          기본 한 마리에 반죽 50g과 속 15g이 들어요.{" "}
+          <b data-capacity={portions}>지금 재료로 {portions}마리</b>까지 구울 수 있어요.
         </p>
         <div className={css.cartActions}>
           {!extra && <button onClick={() => setCart(base())}>기본 수량</button>}

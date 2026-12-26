@@ -79,9 +79,11 @@ for (const [engine, width, height] of [
       assert.equal(await L("[data-counter-status]").getAttribute("data-cash"), String(cash));
     };
     await p.goto(url);
+    await L("[data-intro-skip]").tap();
+    await L("[data-intro-skip]").waitFor({ state: "hidden" });
     await L("[data-turn=prep][data-round='1']").waitFor();
     await L("[data-help]").tap();
-    assert.match(await L("[data-game-guide]").innerText(), /기름칠[\s\S]*반죽[\s\S]*팥·슈크림·피자/);
+    assert.match(await L("[data-game-guide]").innerText(), /기름칠[\s\S]*반죽/);
     await B("조작법 닫기").tap();
     assert.match(await environment(70), /첫눈/);
     await L('[data-counter-status][data-cash="5000"][data-available="5000"]').waitFor();
@@ -92,12 +94,8 @@ for (const [engine, width, height] of [
     assert.equal(await L("[data-counter-status]").getAttribute("data-rate"), "0.9");
     assert.deepEqual(
       await L("[data-menu]").evaluateAll((items) => items.map((b) => [b.dataset.menu, b.dataset.grams])),
-      [
-        ["0", "45"],
-        ["1", "0"],
-        ["4", "0"],
-      ],
-      "첫날 팥만 구입한 경우",
+      [["0", "45"]],
+      "첫날은 팥만 해금",
     );
     assert.equal(await L("[data-round-event],[data-keep]").count(), 0);
     await goals();
@@ -131,23 +129,25 @@ for (const [engine, width, height] of [
     await shot("rack");
     // Reproduce a second arrival while the third pastry is still warm. Only
     // startServing captures this stream. No order is inserted or read ahead.
-    await L("[data-open-shop]").evaluate((button) => {
-      button.addEventListener(
-        "click",
-        () => {
-          const original = Math.random;
-          let seed = 1;
-          Math.random = () => {
-            seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-            return seed / 4294967296;
-          };
-          setTimeout(() => {
-            Math.random = original;
-          }, 0);
-        },
-        { once: true },
-      );
-    });
+    const seedOpening = (seed) =>
+      L("[data-open-shop]").evaluate((button, start) => {
+        button.addEventListener(
+          "click",
+          () => {
+            const original = Math.random;
+            let seed = start;
+            Math.random = () => {
+              seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+              return seed / 4294967296;
+            };
+            setTimeout(() => {
+              Math.random = original;
+            }, 0);
+          },
+          { once: true },
+        );
+      }, seed);
+    await seedOpening(1);
     await L("[data-open-shop]").tap();
     await L("[data-turn=play]").waitFor();
     await L("[data-quiet]").waitFor();
@@ -186,7 +186,7 @@ for (const [engine, width, height] of [
     await L('[data-guest="0"][data-left="0"]').waitFor();
     assert.equal(await hud.getAttribute("data-sold"), "2");
     assert.equal(Number(await L("[data-service-change]").getAttribute("data-service-change")), 3);
-    assert.match(await L("[data-guest]").innerText(), /동생 선물 포장/);
+    assert.equal(await L("[data-gift]").count(), 0, "추억 적립에 선물 선택 불필요");
     await goals();
     await service(73);
     const progress = await L("[data-panel=goals]").innerText();
@@ -225,6 +225,7 @@ for (const [engine, width, height] of [
     assert.match(await L("[data-tray-report]").innerText(), /매대 판매 3마리/);
     const read = () => p.evaluate(() => JSON.parse(localStorage.getItem("dgy:night-bus:v1")));
     const after = await read();
+    assert.deepEqual(after.memories, [1, 0, 0, 0], "따뜻한 완판만 추억으로 기록");
     assert.equal(after.satisfaction, 73);
     assert.equal(after.cash, 5000 + 3650 - 365, "한 번 차감한 900원 매입비와 365원 상환");
     assert.equal(after.debt, 1_000_000_000 - 365);
@@ -254,39 +255,49 @@ for (const [engine, width, height] of [
     await L("[data-round-event]").waitFor();
     assert.notEqual(await L("[data-round-event]").getAttribute("data-round-event"), "bun-bell");
 
-    // A fresh stand can skip beans entirely. Spend 20 g twice to test both
-    // the 5 g remainder and the two sellable pastries still on the rack.
-    await L("[data-continue]").tap();
-    await L("[data-reset-game]").tap();
-    await L("[data-confirm-reset]").tap();
-    await L("[data-turn=prep][data-round='1']").waitFor();
-    const [name, id, invoice, price, profit] =
-      engine === chromium ? ["피자", 4, 1950, 1700, 1425] : ["슈크림", 1, 1200, 1250, 1275];
-    await buy(invoice, name);
-    await L("[data-bake-ahead]").tap();
-    const choice = L('[data-menu="' + id + '"]');
-    await choice.tap();
-    await L('[data-portion="20"]').tap();
-    for (const phase of ["empty", "oiled", "fill", "flip", "ready"]) {
-      for (const pan of [0, 1]) {
-        await L('[data-pan="' + pan + '"][data-stage=' + phase + "]:enabled").tap();
+    // Reopen the uncommitted second day. Sell only the newly available flavour.
+    // Spend 20 g twice, leaving 5 g for a new batch but two sellable pastries.
+    await p.reload();
+    for (const [day, name, id, invoice, price, profit, seed] of [
+      [2, "슈크림", 1, 1230, 1250, 1345, 389],
+      [3, "피자", 4, 1815, 1700, 1560, 982],
+    ]) {
+      await L('[data-turn=prep][data-round="' + day + '"]').waitFor();
+      assert.equal(await L("[data-intro-skip]").count(), 0);
+      await buy(invoice, name);
+      await L("[data-bake-ahead]").tap();
+      assert.deepEqual(
+        await L("[data-menu]").evaluateAll((items) => items.map((item) => Number(item.dataset.menu))),
+        day === 2 ? [0, 1] : [0, 1, 4],
+      );
+      const choice = L('[data-menu="' + id + '"]');
+      await choice.tap();
+      await L('[data-portion="20"]').tap();
+      for (const phase of ["empty", "oiled", "fill", "flip", "ready"]) {
+        for (const pan of [0, 1]) {
+          await L('[data-pan="' + pan + '"][data-stage=' + phase + "]:enabled").tap();
+        }
       }
+      await beforeOpening();
+      assert.equal(await choice.getAttribute("data-grams"), "5");
+      assert.ok(await choice.isDisabled());
+      assert.equal(await L('[data-shelf][data-fill="' + id + '"]').count(), 2);
+      await seedOpening(seed);
+      await L("[data-open-shop]").tap();
+      await L("[data-continue]").tap();
+      await first.waitFor();
+      assert.equal(await first.getAttribute("data-flavor"), name);
+      assert.equal(await first.getAttribute("data-price"), String(price));
+      await L("[data-pack-guest]:enabled").tap();
+      await L('[data-tray][data-count="0"]').waitFor();
+      assert.equal(await hud.getAttribute("data-sold"), "2");
+      await L("[data-next-guest]").tap();
+      await L("[data-close-early]:enabled,[data-turn-away]:enabled").first().tap();
+      assert.equal(await ending.getAttribute("data-income"), String(profit), name + " 완판 순익");
+      assert.equal(await L("[data-bulk-offer],[data-gift]").count(), 0);
+      await L("[data-confirm-close]").tap();
+      console.log(engine.name(), day + "일째", name, "단독 개점 후 2마리 완판 순익", profit + "원");
     }
-    await beforeOpening();
-    assert.equal(await choice.getAttribute("data-grams"), "5");
-    assert.ok(await choice.isDisabled());
-    assert.equal(await L('[data-shelf][data-fill="' + id + '"]').count(), 2);
-    await L("[data-open-shop]").tap();
-    await L("[data-continue]").tap();
-    await first.waitFor();
-    assert.equal(await first.getAttribute("data-flavor"), name);
-    assert.equal(await first.getAttribute("data-price"), String(price));
-    await L("[data-pack-guest]:enabled").tap();
-    await L('[data-tray][data-count="0"]').waitFor();
-    assert.equal(await hud.getAttribute("data-sold"), "2");
-    await L("[data-next-guest]").tap();
-    await L("[data-close-early]:enabled,[data-turn-away]:enabled").first().tap();
-    assert.equal(await ending.getAttribute("data-income"), String(profit));
     assert.deepEqual(errors, []);
     console.log(
       "PASS",
@@ -297,7 +308,7 @@ for (const [engine, width, height] of [
       "· 상환 365원 · 마감 보유 " + after.cash + "원",
       "· 만족도 70→73점 · 부분 포장 추가 점수 없음",
       "· 마감 복원 · GM 시장 전환 · 두 번째 사건",
-      "· " + name + " 단독 개점 후 2마리 완판 순익 " + profit + "원",
+      "· 둘째 날 슈크림과 셋째 날 피자 단독 개점",
     );
   } finally {
     await browser.close();

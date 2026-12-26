@@ -40,7 +40,7 @@ import {
 import { blockedTask, current, events, taskResult, taskWarning, nextDeck } from "./events";
 
 function stocked(event?: number, level = 0) {
-  const s = shift({ ...initial(),cash:1000000, level, deck: event === undefined ? undefined : [event] }, 1);
+  const s = shift({ ...initial(),cash:1000000, day:level?5:1,level, deck: event === undefined ? undefined : [event] }, 1);
   expect(purchase(s, level === 0 ? [4,4,0,0,0,0] : standardCart(s))).toBe(true);
   return s;
 }
@@ -369,12 +369,12 @@ it("미리 구운 빵이 충분하면 손님 부족은 일감을 막지 않는�
 
 describe("개점 전에는 주문도 손님도 없다", () => {
   it.each([0, 1, 2, 3])(
-    "첫날 이후 가게 %i단계에서 가격과 평판이 바뀌어도 기본 발주는 재고와 규모만 따른다",
+    "세 번째 맛 해금 후 가게 %i단계에서 가격과 평판이 바뀌어도 기본 발주는 재고와 규모만 따른다",
     (level) => {
-      const shop = { ...initial(),cash:100000, day: 2, level, pantry: [150, 45, 0, 0, 0, 0] };
+      const shop = { ...initial(),cash:100000, day: 3, level, pantry: [150, 45, 0, 0, 0, 0] };
       const cart = standardCart(prepareDay(shop));
       prices.forEach((_, tier) => {
-        const s = prepareDay({ ...shop, fame: tier, day: 2 + tier }, tier);
+        const s = prepareDay({ ...shop, fame: tier, day: 3 + tier }, tier);
         expect(s.orders).toEqual([]);
         expect(standardCart(s)).toEqual(cart);
         expect(startServing(s)).toBe(false);
@@ -384,7 +384,7 @@ describe("개점 전에는 주문도 손님도 없다", () => {
         expect(s.stock).toEqual(before);
         expect(s.orders).toEqual([]);
         tick(s, 9000);
-        expect(s).toMatchObject({ served: [], gifts: [], elapsed: 0, closed: false, clock: 0 });
+        expect(s).toMatchObject({ served: [], hotOrders: [], elapsed: 0, closed: false, clock: 0 });
         expect(need(s)).toBe(0);
         expect(tap(s, 0)).toBeUndefined();
         expect(callNext(s)).toBe(false);

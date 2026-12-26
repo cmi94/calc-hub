@@ -12,12 +12,12 @@ const firstScore = 70;
 // with the first day's takings alone cannot afford a busy second shift.
 const reserves = [12600, 9000, 17000, 13000, 13000, 21000, 13000, 15000, 15000, 15000];
 const course = [
-  ["첫 주문과 단골의 부탁", 320, 1],
+  ["첫 주문과 단골 추억", 320, 1],
   ["일시 정지 후 재개", 375, 2],
   ["단골 세 명 모으기", 900, 1],
   ["불 조절 실패 뒤 복귀", 360, 1],
   ["저가 대량 주문", 768, 0],
-  ["높은 판매가와 다른 선물", 420, 2],
+  ["높은 판매가와 단체 주문 거절", 420, 2],
   ["키보드로 반죽과 속 채우기", 1060, 1],
   ["자동화 후 야시장 도전", 390, 1],
   ["순이익 계산기 왕복", 1280, 0],
@@ -30,6 +30,16 @@ const defaults = [
   [9, 4, 3, 2, 0, 2],
   [11, 5, 3, 2, 2, 2],
 ];
+const targetPacks = (day, level) => {
+  if (day === 1) return [4, 4];
+  if (day === 2) return level === 0 ? [5, 3, 2] : [7, 4, 3];
+  return defaults[level];
+};
+async function skipIntro(page) {
+  const skip = page.locator("[data-intro-skip]");
+  await skip.tap();
+  await skip.waitFor({ state: "hidden" });
+}
 async function openPanel(game, name) {
   await game.locator("[data-open-panel=" + name + "]").click();
   await game.locator("[data-panel-close]").waitFor();
@@ -65,7 +75,7 @@ async function beforeOpening(game) {
   assert.equal(
     await game
       .locator(
-        "[data-guest],[data-teams],[data-order-progress],[data-liked=true],[data-round-event],[data-joined]",
+        "[data-guest],[data-teams],[data-order-progress],[data-liked=true],[data-round-event],[data-joined],[data-bulk-offer]",
       )
       .count(),
     0,
@@ -132,7 +142,7 @@ try {
     const previous = await read();
     const budget = previous?.cash ?? capital;
     const level = previous?.level ?? 0;
-    const target = first ? [3, 1, 1, 0, 0, 1] : defaults[level];
+    const target = targetPacks(previous?.day ?? 1, level);
     const ids = target.flatMap((amount, id) => (amount > 0 ? [id] : []));
     await beforeOpening(section);
     await compact(section);
@@ -181,17 +191,17 @@ try {
     assert.equal(await cart.locator("[data-short]").count(), 0);
     assert.doesNotMatch(await cart.innerText(), /주문했어요|\d+\s*\/\s*\d+마리분|추천 수량/);
     if (first) {
-      assert.deepEqual(await quantities(), [3, 1, 1, 1]);
-      assert.equal(await money(buy, "invoice"), 4050);
+      assert.deepEqual(await quantities(), [4, 4]);
+      assert.equal(await money(buy, "invoice"), 3600);
       await button("비우기").tap();
       assert.ok(await cart.locator("[data-stock-buy]").isDisabled());
-      assert.deepEqual(await servings(), [0, 0, 0, 0]);
+      assert.deepEqual(await servings(), [0, 0]);
       await button("기본 수량").tap();
       await button("팥 한 봉 담기").tap();
-      await cart.locator("[data-pack='1'] [data-qty='2']").waitFor();
-      assert.deepEqual(await servings(), [9, 6, 3, 3]);
+      await cart.locator("[data-pack='1'] [data-qty='5']").waitFor();
+      assert.deepEqual(await servings(), [12, 15]);
       await button("팥 한 봉 빼기").tap();
-      assert.deepEqual(await quantities(), [3, 1, 1, 1]);
+      assert.deepEqual(await quantities(), [4, 4]);
     }
     // Stock for a busy low-price day from experience, without consulting future orders.
     const topUp = async (index, n) => {
@@ -215,14 +225,14 @@ try {
         await topUp(4, 2);
         await topUp(5, 2);
       }
-    } else {
-      // Recreate the original single-flavour tutorial by explicitly stocking
-      // only red beans. The HUD regression uses the default three-flavour set.
+    } else if (!first) {
+      // Check cream is available on day two, then try a beans-only shift.
+      // The separate stand regression sells only cream and only pizza.
       await button("비우기").tap();
-      const pairs = Math.min(first ? 4 : 7, Math.floor(budget / (prices[0] + prices[1])));
+      const pairs = Math.min(7, Math.floor(budget / (prices[0] + prices[1])));
       await topUp(0, pairs);
       await topUp(1, pairs);
-      assert.deepEqual(await quantities(), [pairs, pairs, 0, 0]);
+      assert.deepEqual(await quantities(), [pairs, pairs, 0]);
     }
     assert.ok(await cart.evaluate((el) => el.scrollWidth <= el.clientWidth), "장바구니 가로 넘침");
     assert.ok(
@@ -256,6 +266,7 @@ try {
   for (const [i, [angle, width, tier]] of course.entries()) {
     await page.setViewportSize({ width, height: width < 390 ? 680 : 875 });
     await page.goto(new URL("bungeoppang" + (i === 8 ? "?mode=profit" : ""), root).href);
+    if (i === 0) await skipIntro(page);
     if (i === 8) {
       await section.getByText(/예상 순익 [0-9,]+원/).waitFor();
       await button("이 가격으로 장사하기").click();
@@ -266,6 +277,7 @@ try {
     }
     // Wait for hydration to restore the actual day before reading its market.
     await page.locator('[data-turn=prep][data-round="' + (i + 1) + '"]').waitFor();
+    assert.equal(await page.locator("[data-intro-skip]").count(), 0);
     assert.equal(await section.locator("[data-round-event],[data-pan],[data-ending]").count(), 0);
     await beforeOpening(section);
     const sign = section.locator("[data-sign]"),
@@ -314,11 +326,12 @@ try {
     assert.equal(Number(await hud.getAttribute("data-rate")), i === 9 ? 0.585 : 0.9);
     assert.deepEqual(
       await section.locator("[data-menu]").evaluateAll((menus) => menus.map((b) => Number(b.dataset.menu))),
-      defaults[lvl].flatMap((amount, id) => (amount > 0 && id > 0 ? [id - 1] : [])),
+      targetPacks(i + 1, lvl).flatMap((amount, id) => (amount > 0 && id > 0 ? [id - 1] : [])),
     );
     await compact(section);
     assert.equal(await hud.getAttribute("data-sold"), "0");
-    assert.equal(await section.locator("[data-pan]").count(), 3 + Number(before?.tools.includes(2) || false));
+    const capacity = 3 + [2, 5, 6].filter((tool) => before?.tools.includes(tool)).length;
+    assert.equal(await section.locator("[data-pan]").count(), capacity);
     assert.equal(await section.locator("[data-shelf]").count(), 10 + 2 * lvl);
     assert.equal(await section.locator("[data-teams]").count(), 0);
     const openAt = Date.now();
@@ -330,6 +343,9 @@ try {
     assert.equal(await section.locator("[data-guest],[data-order-progress]").count(), 0);
     assert.equal(Number(await hud.getAttribute("data-queue")), 0);
     await section.locator("[data-continue]").click();
+    const heat = i === 3 ? 1 : i === 4 ? 3 : 2;
+    await section.locator('[data-heat="' + heat + '"]').click();
+    await section.locator('[data-heat="' + heat + '"][aria-pressed=true]').waitFor();
     if (i === 1) {
       await section.locator("[data-pause]").click();
       const stopped = await seconds();
@@ -338,6 +354,16 @@ try {
       await section.locator("[data-pause]").click();
     }
     const first = section.locator("[data-guest]");
+    // On a quiet street the phone can ring before anyone reaches the counter.
+    const offer = section.locator("[data-bulk-offer]");
+    await first.or(offer).first().waitFor({ timeout: 55000 });
+    const firstOffer = await offer.isVisible();
+    if (firstOffer) {
+      assert.ok(i >= 3);
+      assert.equal(await seconds(), 48);
+      await section.locator("[data-bulk-decline]").click();
+      await offer.waitFor({ state: "hidden" });
+    }
     await first.waitFor({ timeout: 55000 });
     await first.locator('[data-order-progress="0"]').waitFor();
     if (i === 0) {
@@ -371,21 +397,18 @@ try {
       await section.locator('[data-pan="0"]:is([data-stage=front],[data-stage=back])').waitFor();
     }
     const data = await page.evaluate(
-      async ({ i, chapters }) => {
-        const answers = [
-          ["리본", "목도리", "기념사진"],
-          ["책갈피", "망원경", "연필"],
-          ["핫팩", "테이프", "겨울 골목"],
-          ["수건", "빈 상자", "큰 담요"],
-        ];
+      async ({ i, firstOffer }) => {
         const game = document.querySelector("[data-game=bun]");
         const all = (s) => Array.from(game.querySelectorAll(s));
         const one = (s) => game.querySelector(s);
         const frame = () => new Promise((r) => requestAnimationFrame(r));
         const seen = new Set();
         const reviews = new Map();
+        // Count successful transitions per pan. A click when the phone opens
+        // can be ignored. The keyboard trial reaches the first front already.
+        const stages = new Map(i === 6 ? [["0", "front"]] : []);
         const start = Date.now();
-        let gifts = 0,
+        let bulkDeclined = Number(firstOffer),
           oiled = Number(i === 6),
           fills = Number(i === 6),
           switches = 0,
@@ -404,10 +427,21 @@ try {
         while (game.dataset.mode === "live") {
           if (Date.now() - start > 140000) throw Error("시간 초과");
           if (one("[data-teams]")) throw Error("하루 전체 손님을 미리 노출");
+          if (one("[data-gift]")) throw Error("완판 뒤 선물 선택 창이 남아 있음");
           const hud = one("[data-counter-status]");
           const now = Number(hud.dataset.seconds);
           if (!Number.isInteger(now) || now < 0 || now > lowest) throw Error("영업 시계 오류 " + now);
           lowest = now;
+          if (one("[data-bulk-offer]")) {
+            if (i < 3 || now > 48 || bulkDeclined) throw Error("단체 주문 시점 또는 중복 오류");
+            if (!one("[data-bulk-accept]")) throw Error("단체 주문 수락 버튼 누락");
+            await frame();
+            if (Number(hud.dataset.seconds) !== now) throw Error("단체 주문 검토 중 시간 경과");
+            one("[data-bulk-decline]").click();
+            bulkDeclined++;
+            await frame();
+            continue;
+          }
           peak = Math.max(peak, Number(hud.dataset.queue));
           spill = Math.max(
             spill,
@@ -416,6 +450,18 @@ try {
           );
           const buyer = one("[data-guest]");
           const pans = all("[data-pan]");
+          for (const pan of pans) {
+            const { pan: id, stage } = pan.dataset;
+            const prev = stages.get(id) ?? "empty";
+            if (stage === prev) continue;
+            if (stage === "oiled") oiled++;
+            if (stage === "fill" && prev !== "oiled") throw Error(id + "번 틀 기름칠 없이 반죽");
+            if (stage === "front") {
+              if (prev !== "fill") throw Error(id + "번 틀 반죽 없이 속 넣기");
+              fills++;
+            }
+            stages.set(id, stage);
+          }
           const current = buyer?.dataset.guest;
           if (!buyer) {
             idle = true;
@@ -433,20 +479,10 @@ try {
             continue;
           }
           if (!left) {
-            const options = all("[data-gift]");
-            const who = Number(buyer.dataset.who);
-            if (options.length && !(who === 1 && i >= 1 && i <= 4)) {
-              const right = options.find((b) => b.dataset.gift === answers[who][chapters[who]]);
-              if (!right) throw Error("선물 보기 확인 " + options.map((b) => b.innerText));
-              (i === 5 ? options.find((b) => b !== right) : right).click();
-              if (i !== 5) chapters[who]++;
-              gifts++;
-            } else {
-              const bye = one("[data-next-guest]:enabled");
-              if (bye) {
-                bye.click();
-                calls++;
-              }
+            const bye = one("[data-next-guest]:enabled");
+            if (bye) {
+              bye.click();
+              calls++;
             }
             await frame();
             continue;
@@ -502,11 +538,9 @@ try {
             if (pan.disabled) continue;
             if (stage === "empty" && open-- > 0) {
               pan.click();
-              oiled++;
             } else if (stage === "oiled") pan.click();
             else if (stage === "fill" && portions-- > 0) {
               pan.click();
-              fills++;
             } else if (stage === "burn") {
               pan.click();
               loss++;
@@ -523,7 +557,7 @@ try {
         return {
           guests: seen.size,
           reviews: [...reviews.values()],
-          gifts,
+          bulkDeclined,
           oiled,
           fills,
           switches,
@@ -541,12 +575,13 @@ try {
           spill,
         };
       },
-      { i, chapters: before?.memories || [0, 0, 0, 0] },
+      { i, firstOffer },
     );
     await page.locator("[data-turn=close]").waitFor();
     const took = (Date.now() - openAt) / 1000;
     const after = await read();
     assert.equal(data.spill, 0);
+    assert.equal(data.bulkDeclined, Number(i >= 3), "4일째부터 단체 주문을 한 번만 제시");
     assert.ok(data.calls > 0 && data.bags > 0 && data.stocked >= data.sales, JSON.stringify(data));
     assert.equal(data.sales, after.total - (before?.total || 0), "매대 포장량과 판매 장부 대조");
     assert.ok(data.fills >= data.stocked);
@@ -559,6 +594,7 @@ try {
     assert.ok((await ending.innerText()).includes(income.toLocaleString("ko-KR")));
     assert.equal(await ending.locator("[data-portion-report]").isVisible(), false);
     await ending.locator("[data-receipt-details]").click();
+    if (i >= 3) assert.match(await ending.locator("[data-bulk-result]").innerText(), /단체 주문.*거절/);
     await ending.locator("[data-verdict]").waitFor();
     assert.ok(Number.isInteger(after.satisfaction) && after.satisfaction >= 0 && after.satisfaction <= 100);
     assert.equal(
@@ -586,7 +622,7 @@ try {
       (await section.locator("[data-tray-report]").innerText()).includes("매대 판매 " + data.sales + "마리"),
     );
     if (i === 0) {
-      assert.ok(data.gifts && data.flips && after.memories.some(Boolean));
+      assert.ok(data.flips && after.memories[0] > 0, "첫 완판 뒤 나래와의 추억 자동 적립");
       assert.ok(data.idle && data.bags < data.sales);
       assert.ok(data.sales <= 12 && data.calls >= 3 && data.bundled >= 2);
       // A shorter wait between goodbyes can change the number of arrivals,
@@ -598,10 +634,7 @@ try {
       assert.equal(prize, 700);
     }
     if (i === 3) assert.ok(data.loss);
-    if (i === 5) {
-      assert.ok(data.gifts);
-      assert.equal(after.memories[1], before.memories[1]);
-    }
+    assert.ok(after.memories.every((n, who) => n >= (before?.memories[who] ?? 0) && n <= 3));
     if (i === 7) assert.ok(after.star && data.switches > 0, JSON.stringify(data) + bill);
     if (i === 3) {
       assert.equal(before.punches, 3);
@@ -622,8 +655,13 @@ try {
       ['[data-upgrade="2"]', 4800],
       ['[data-upgrade="3"]', 6200],
       ['[data-upgrade="1"]', 3300],
+      ['[data-upgrade="5"]', 7200],
+      ['[data-upgrade="6"]', 11000],
     ]) {
       if (!price || (part === "[data-expand]" && i + 1 < 2 * (lvl + 1))) continue;
+      // Keep the 11,000 won for the move and opening stock. Buy pan six
+      // out of the first flagship takings, in time for the night market.
+      if (part === '[data-upgrade="6"]' && lvl < 3) continue;
       const cash = (await read()).cash;
       if (cash - price < reserves[i]) continue;
       const opt = section.locator(part + ":enabled");
@@ -659,7 +697,7 @@ try {
     assert.deepEqual(errors, []);
   }
   assert.equal(levels.size, 4);
-  assert.equal(pictures.size, 4);
+  assert.deepEqual([...pictures].sort(), [0, 1, 2, 3, 5, 6], "장비와 여섯 번째 틀 구매 확인");
   assert.equal((await read()).stamp, true);
   assert.deepEqual((await read()).memories, [3, 3, 3, 3]);
   await openPanel(section, "price");
@@ -696,6 +734,7 @@ try {
       : r.abort(),
   );
   await page.goto(new URL("bungeoppang", root).href);
+  await skipIntro(page);
   // Preparation has only shopping. The grill becomes available after committing stock.
   const button = (name) => page.getByRole("button", { name, exact: true });
   await beforeOpening(page.locator("[data-game=bun]"));
@@ -749,6 +788,7 @@ try {
   );
   landscape.setDefaultTimeout(5000);
   await landscape.goto(new URL("bungeoppang", root).href);
+  await skipIntro(landscape);
   const pan = (phase) => landscape.locator('[data-pan="0"][data-stage="' + phase + '"]:enabled');
   await landscape.locator("[data-turn=prep]").waitFor();
   await landscape.locator("[data-stock-open]").tap();

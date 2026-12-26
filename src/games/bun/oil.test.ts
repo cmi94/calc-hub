@@ -2,15 +2,15 @@ import { expect, it } from "vitest";
 import * as e from "./engine";
 
 function morning() {
-  const s = e.prepareDay(e.initial());
-  expect(e.purchase(s, e.standardCart(s))).toBe(true);
+  const s = e.prepareDay({ ...e.initial(), day: 3, cash: 10000 });
+  expect(e.purchase(s, [3, 1, 1, 0, 0, 1])).toBe(true);
   expect(e.beginPrep(s)).toBe(true);
   return s;
 }
 
-it("첫 장은 5천 원 안에서 세 가지 맛을 세 마리씩 만든다", () => {
+it("셋째 날 반죽 세 봉으로 세 가지 맛을 세 마리씩 만든다", () => {
   const s = morning();
-  expect(s.invoice).toBe(4050);
+  expect(s.invoice).toBe(3690);
   expect(s.stock).toEqual([450, 45, 45, 0, 0, 45]);
   for (const id of [0, 1, 4]) {
     expect(e.sweep(s, 0, 2, "empty")).toBe(3);
@@ -65,7 +65,7 @@ it("준비로 돌아가 틀을 늘려도 기름칠한 위치만 남는다", () =
 });
 
 it.each([0, 1, 4])("재료 번호 %i 하나만 준비하면 그 맛만 주문한다", (id) => {
-  const s = e.prepareDay(e.initial());
+  const s = e.prepareDay({ ...e.initial(), day: 3, cash: 10000 });
   const cart = [2, 0, 0, 0, 0, 0];
   cart[id + 1] = 2;
   expect(e.purchase(s, cart)).toBe(true);

@@ -2,7 +2,14 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import css from "./bun.module.css";
 
-const titles = { menu: "장사 메뉴", goals: "오늘의 목표", price: "가격표", stock: "재료와 매대" };
+const titles = {
+  intro: "상환 정보",
+  bulk: "단체 주문",
+  menu: "장사 메뉴",
+  goals: "오늘의 목표",
+  price: "가격표",
+  stock: "재료와 매대",
+};
 export type PanelKey = keyof typeof titles;
 
 export default function Panel({

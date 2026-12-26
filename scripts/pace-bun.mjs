@@ -45,6 +45,15 @@ try {
       ),
     });
   await page.goto(new URL("bungeoppang", root).href);
+  // A fresh profile skips the walkthrough. The timer starts at the playable shop.
+  const skipIntro = page.locator("[data-intro-skip]");
+  await skipIntro.waitFor();
+  const intro = await one("[data-intro]").innerText();
+  for (const token of ["10억 원", "5,000원", "1,000원", "10%", "가격표"])
+    assert.ok(intro.includes(token), "첫 장사 안내 누락 " + token);
+  await shot("intro");
+  await skipIntro.tap();
+  await skipIntro.waitFor({ state: "hidden" });
   await one("[data-stock-open]").waitFor();
   // The controls render before Phaser paints the street. Capture the first playable frame.
   await one('canvas[height="94"]').waitFor();
@@ -101,7 +110,8 @@ try {
         wait: talk?.querySelector("progress")?.value,
         free: shelf.filter((b) => b.dataset.fill === undefined).length,
         matches: shelf.filter((b) => taste && b.dataset.fill === taste.id).length,
-        gifts: controls("[data-gift]").map((b) => b.innerText),
+        bulk: available("[data-bulk-decline]"),
+        heat: Number(el.querySelector('[data-heat][aria-pressed="true"]')?.dataset.heat),
         canPack: available("[data-pack-guest]"),
         next: available("[data-next-guest]"),
         soldOut: available("[data-turn-away]"),
@@ -165,7 +175,7 @@ try {
     for (const n of Object.values(result)) assert.ok(Number.isSafeInteger(n) && n >= 0, "재료비 잔액 오류");
     return result;
   };
-  const readCart = async () => {
+  const readCart = async (day) => {
     const cart = one("[data-cart][open]");
     await cart.waitFor();
     await hiddenOrders();
@@ -179,7 +189,11 @@ try {
       })),
     );
     const level = Number(await one("[data-level]").getAttribute("data-level"));
-    const packs = level < 2 ? [0, 1, 2, 5] : level === 2 ? [0, 1, 2, 3, 5] : [0, 1, 2, 3, 4, 5];
+    const packs = [0, 1];
+    if (day >= 2) packs.push(2);
+    if (day >= 3 && level >= 2) packs.push(3);
+    if (day >= 3 && level >= 3) packs.push(4);
+    if (day >= 3) packs.push(5);
     rows.sort((a, b) => a.pack - b.pack);
     assert.deepEqual(
       rows.map((r) => r.pack),
@@ -204,7 +218,7 @@ try {
     await tap(btn("가게 키우기"));
     await timer.read((await one("h2").innerText()) + " " + (await one("strong").innerText()), 3);
     const bought = [];
-    for (const key of ["expand", 0, 2, 3, 4, 1]) {
+    for (const key of ["expand", 0, 2, 3, 4, 1, 5, 6]) {
       const target = one((key === "expand" ? "[data-expand]" : '[data-upgrade="' + key + '"]') + ":enabled");
       if (!(await target.count())) continue;
       const cost = amount(await target.innerText());
@@ -274,15 +288,15 @@ try {
     const wallet = await readBudget();
     await timer.read(await one("[data-stock-open]").innerText());
     await tap(one("[data-stock-open]"));
-    const draft = await readCart();
+    const draft = await readCart(day);
     assert.equal(draft.budget, wallet.available, "장보기 가능액 불일치");
     if (day === 1) {
       assert.deepEqual(
         draft.rows.map((r) => r.qty),
-        [3, 1, 1, 1],
+        [4, 4],
         "첫 장보기 기본 수량 오류",
       );
-      assert.equal(draft.invoice, 4050, "첫 장보기 기본 금액 오류");
+      assert.equal(draft.invoice, 3600, "첫 장보기 기본 금액 오류");
       await shot("stock");
       await timer.read(
         (await one("[data-cart] p").innerText()) + " " + (await one("[data-cart] footer small").innerText()),
@@ -319,7 +333,7 @@ try {
         stock[i] += 3;
       }
     }
-    const final = await readCart();
+    const final = await readCart(day);
     assert.deepEqual(
       final.rows.map((r) => r.portions),
       stock,
@@ -353,6 +367,15 @@ try {
     await page.locator("[data-game=bun][data-preparing=true]").waitFor();
     await hiddenOrders();
     const trays = one("[data-tray]");
+    const heatControls = game.locator("[data-heat]");
+    assert.deepEqual(
+      await heatControls.evaluateAll((controls) => controls.map((b) => Number(b.dataset.heat)).sort()),
+      [1, 2, 3],
+      "불 세기 3단계 누락",
+    );
+    const heat = (await counter()).heat;
+    if (day === 1) assert.equal(heat, 2, "기본 불 세기는 중불");
+
     assert.equal(await trays.getAttribute("data-heated"), String(heated), "온열 매대 설치 상태 불일치");
     // Cart pack numbers are stable even while the menu has gaps. Pizza uses pack 5 and menu 4.
     const { stock, packs } = purchase;
@@ -414,7 +437,7 @@ try {
     let extra = 0;
     if (day === 1 || (stock.length > 2 && purchase.available > 0)) {
       await tap(one("[data-stock-open]"));
-      const top = await readCart();
+      const top = await readCart(day);
       assert.equal(top.budget, purchase.available, "미리 구운 뒤 구매 한도에서 기존 재료비가 빠지지 않음");
       assert.equal(top.invoice, 0, "추가 구매가 이전 결제액까지 청구함");
       assert.equal(top.rows[0].portions, stock[0] - batch, "사용한 반죽 복원됨");
@@ -435,7 +458,7 @@ try {
           extra += top.prices[i];
           if (i) flavors.add(packs[i] - 1);
         }
-        assert.equal((await readCart()).invoice, extra, "추가 청구액 오류");
+        assert.equal((await readCart(day)).invoice, extra, "추가 청구액 오류");
         await timer.read(await one("[data-stock-buy]").innerText(), 2);
         await tap(one("[data-stock-buy]:enabled"));
       } else await tap(btn("장보기 닫기"));
@@ -453,6 +476,7 @@ try {
       day,
       JSON.stringify({
         batch,
+        heat,
         fill,
         stages: [...stages],
         taps,
@@ -461,7 +485,7 @@ try {
         remaining: purchase.available - extra,
       }),
     );
-    return { batch, extra, flavors };
+    return { batch, extra, flavors, heat };
   };
 
   let lastCustomers = 0;
@@ -504,8 +528,8 @@ try {
       switches = 0,
       help = 0,
       wait = 0,
-      gifts = 0,
-      failed = 0,
+      declined = 0,
+      bulkSeconds = 0,
       packs = 0,
       shelfMoves = 0,
       turnedAway = 0,
@@ -520,11 +544,23 @@ try {
     while (true) {
       const time = performance.now();
       // A 60-second shift runs at 0.9x. Incident reading and a paused panel do not advance it.
-      assert.ok(time - cooking < 135000, "60초 영업이 끝나지 않음");
+      assert.ok(time - cooking - (eventSeconds + bulkSeconds) * 1000 < 120000, "60초 영업이 끝나지 않음");
       const ui = await counter();
       if (idle) wait += time - lastTick;
       lastTick = time;
       if (!ui) break;
+      if (ui.bulk) {
+        const offerAt = performance.now();
+        assert.ok(day >= 4 && ui.seconds <= 48, "단체 주문이 너무 일찍 발생함");
+        await timer.read(await one("[data-bulk-offer]").innerText(), 2);
+        await tap(one("[data-bulk-decline]"));
+        await one("[data-bulk-offer]").waitFor({ state: "hidden" });
+        bulkSeconds += (performance.now() - offerAt) / 1000;
+        declined++;
+        lastTick = performance.now();
+        continue;
+      }
+      assert.equal(ui.heat, pre.heat, "선택하지 않은 불 세기로 바뀜");
       assert.ok(ui.seconds >= 0 && ui.seconds <= prevSeconds, "마감 시계가 되돌아감");
       prevSeconds = ui.seconds;
       if (!fastWait) assert.equal(ui.rate, 0.9, "기본 속도 변경됨");
@@ -578,24 +614,7 @@ try {
         continue;
       }
       if (ui.guest !== null && !ui.left) {
-        if (!served.has(ui.guest)) {
-          served.add(ui.guest);
-          if (ui.gifts.length) {
-            await page.waitForTimeout(530);
-            const gift = ui.gifts.find((x) =>
-              /리본|목도리|기념사진|책갈피|망원경|연필|핫팩|테이프|겨울 골목|수건|빈 상자|큰 담요/.test(x),
-            );
-            const choice =
-              ui.gifts.includes("책갈피") && ui.gifts.includes("연필")
-                ? "연필"
-                : ["책갈피", "기념사진", "테이프"].find((x) => ui.gifts.includes(x)) || gift;
-            if (choice && (await one('[data-guest="' + ui.guest + '"]').isVisible())) {
-              if (await attempt(btn(choice))) gifts++;
-              else failed++;
-            }
-            continue;
-          }
-        }
+        served.add(ui.guest);
         if (ui.next) {
           await attempt(one("[data-next-guest]:enabled"));
           continue;
@@ -713,8 +732,9 @@ try {
         switches,
         help,
         wait: wait / 1000,
-        gifts,
-        failed,
+        heat: pre.heat,
+        declined,
+        bulkSeconds,
         shelfMoves,
         packs,
         turnedAway,

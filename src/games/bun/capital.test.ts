@@ -12,15 +12,15 @@ describe("재기 자금과 장부", () => {
     expect(e.repay(p, 1000)).toBe(p);
     expect(e.purchase(s, [6, 6, 0, 0, 0, 0])).toBe(false);
     expect(e.purchase(s, e.affordableCart(s))).toBe(true);
-    expect(s.invoice).toBe(4050);
+    expect(s.invoice).toBe(3600);
     expect(e.buy(p, 0, s.invoice)).toBe(p);
     const later = { ...p, total: 3 };
-    expect(e.repay(later, 951, s.invoice)).toBe(later);
-    expect(e.repay(later, 950, s.invoice).cash).toBe(4050);
+    expect(e.repay(later, 1401, s.invoice)).toBe(later);
+    expect(e.repay(later, 1400, s.invoice).cash).toBe(3600);
     const smaller = e.prepareDay(e.buy(p, 0));
     expect(e.purchase(smaller, e.standardCart(smaller))).toBe(false);
     expect(e.purchase(smaller, e.affordableCart(smaller))).toBe(true);
-    expect(smaller.invoice).toBe(2550);
+    expect(smaller.invoice).toBe(2700);
   });
   it("외상과 재료가 부족한 날은 일한 만큼 최소 수량만 살 수 있다", () => {
     const p = e.morningWork({ ...e.initial(), day: 2, cash: 800, due: 300 });
@@ -100,8 +100,8 @@ describe("미리 구운 뒤 돌아가기", () => {
     expect(e.phase(next, 1).name).toBe("fill");
     expect(e.topUp(next, [2, 2, 0, 0, 0, 0])).toBeUndefined();
     const more = e.topUp(next, batch)!;
-    expect(more.invoice).toBe(4950);
-    expect(more.stock).toEqual([500, 75, 45, 0, 0, 45]);
+    expect(more.invoice).toBe(4500);
+    expect(more.stock).toEqual([650, 210, 0, 0, 0, 0]);
     expect(e.beginPrep(more)).toBe(true);
     expect(e.tap(more, 1)).toBe("fill");
     expect(e.startServing(more)).toBe(true);

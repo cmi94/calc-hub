@@ -23,6 +23,9 @@ for (const engine of [chromium, webkit]) {
         : r.abort(),
     );
     await page.goto(new URL("bungeoppang", root).href);
+    // Compare the same playable screens, after closing the first-visit lesson.
+    await tap("[data-intro-skip]");
+    await l("[data-intro-skip]").waitFor({ state: "hidden" });
     const board = l("[data-game=bun]");
     async function check(key) {
       const n = await board.evaluate((el) => {
@@ -45,16 +48,17 @@ for (const engine of [chromium, webkit]) {
     await l("[data-stock-open]").waitFor();
     await check("setup");
     await tap("[data-stock-open]");
-    assert.equal(await l("[data-stock-buy]").getAttribute("data-invoice"), "4050");
+    assert.equal(await l("[data-stock-buy]").getAttribute("data-invoice"), "3600");
     await tap("[data-stock-buy]");
     await l("[data-bake-ahead]:enabled").waitFor();
     await check("ready");
     await tap("[data-bake-ahead]");
     await l("[data-open-shop]").waitFor();
-    assert.deepEqual(await l("[data-menu]").evaluateAll((list) => list.map((el) => el.dataset.menu)), [
-      "0",
+    assert.deepEqual(await l("[data-menu]").evaluateAll((list) => list.map((el) => el.dataset.menu)), ["0"]);
+    assert.deepEqual(await l("[data-heat]").evaluateAll((list) => list.map((el) => el.dataset.heat)), [
       "1",
-      "4",
+      "2",
+      "3",
     ]);
     await check("prep");
     await tap("[data-open-shop]");
@@ -81,16 +85,14 @@ for (const engine of [chromium, webkit]) {
     }
     await page.keyboard.press("1");
     await l("[data-pan='0'][data-stage=oiled]").waitFor();
-    assert.equal(await l("[data-batter]").getAttribute("data-batter"), "450");
+    assert.equal(await l("[data-batter]").getAttribute("data-batter"), "600");
     await page.keyboard.press("1");
     await l("[data-pan='0'][data-stage=fill]").waitFor();
-    assert.equal(await l("[data-batter]").getAttribute("data-batter"), "400");
-    await tap("[data-menu='1']");
+    assert.equal(await l("[data-batter]").getAttribute("data-batter"), "550");
+    await tap("[data-menu='0']");
     await page.keyboard.press("1");
     await l("[data-pan='0'][data-stage=front]").waitFor();
-    assert.equal(await l("[data-menu='1']").getAttribute("data-grams"), "30");
-    assert.equal(await l("[data-menu='0']").getAttribute("data-grams"), "45");
-    assert.equal(await l("[data-menu='4']").getAttribute("data-grams"), "45");
+    assert.equal(await l("[data-menu='0']").getAttribute("data-grams"), "165");
     assert.deepEqual(errors, []);
     console.log(engine.name(), "PASS");
   } finally {

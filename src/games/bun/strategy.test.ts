@@ -22,7 +22,7 @@ import {
 // A counterexample to a dominant low-fill strategy. All runs start in the same fully equipped shop.
 type Policy = "standard" | "match" | "exact" | "thin" | "thick";
 function run(policy: Policy) {
-  let shop: Shop = { ...initial(),cash:100000, level: 3, tools: [0, 1, 2, 3], fame: 2 };
+  let shop: Shop = { ...initial(),day:5,cash:100000, level: 3, tools: [0, 1, 2, 3], fame: 2 };
   let stamps = 0,
     visits = 0,
     sales = 0;

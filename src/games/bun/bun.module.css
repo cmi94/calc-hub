@@ -454,24 +454,6 @@
     object-fit: contain;
   }
 }
-.gift {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 9px;
-  color: #fff5d0;
-  font-weight: bold;
-  background: #482436;
-  border-radius: 7px;
-  padding: 4px 6px;
-  font-size: 13px;
-}
-.gift button {
-  flex: 1;
-  background: #ffe49c;
-  color: #452434;
-  padding: 4px;
-}
 .paper .letter,
 .paper details {
   background: #f4dcb5;
@@ -507,10 +489,6 @@
 @media (max-height: 880px) and (max-width: 650px) {
   .game[data-mode="live"] .tabs {
     display: none;
-  }
-  .game[data-mode="live"] .gift {
-    margin-top: 4px;
-    padding-block: 0;
   }
 }
 @media (max-height: 740px) and (max-width: 650px) {
@@ -1886,8 +1864,7 @@
     grid-row: 1;
     margin: 0;
   }
-  .game[data-mode="live"] .crew,
-  .game[data-mode="live"] .gift {
+  .game[data-mode="live"] .crew {
     grid-column: 1/-1;
   }
 }
@@ -1923,13 +1900,11 @@
   .game[data-mode="live"] .desk:has(.grill) {
     gap: 2px 6px;
   }
-  .game[data-mode="live"] .crew,
-  .game[data-mode="live"] .gift {
+  .game[data-mode="live"] .crew {
     margin-top: 1px;
     min-height: 34px;
   }
-  .game[data-mode="live"] .crew button,
-  .game[data-mode="live"] .gift button {
+  .game[data-mode="live"] .crew button button {
     min-height: 34px;
   }
   .game[data-mode="live"] .rack:has(button:nth-child(5)) button {
@@ -1962,23 +1937,6 @@
   .game[data-mode="live"] button.talk {
     top: 3px;
     padding: 3px 4px;
-  }
-  .game[data-mode="live"] .desk:has(.gift) .crew {
-    grid-column: 2;
-    grid-row: 3;
-  }
-  .game[data-mode="live"] .gift {
-    grid-column: 1;
-    grid-row: 3;
-    padding: 0;
-    gap: 2px;
-  }
-  .game[data-mode="live"] .gift span {
-    display: none;
-  }
-  .game[data-mode="live"] .gift button {
-    padding: 2px;
-    line-height: 1.15;
   }
   .game[data-mode="live"] .shelfHead button[data-open-shop] {
     min-height: 32px;
@@ -2087,4 +2045,288 @@
 .game .grill button[data-drop="true"] {
   outline: 3px solid #98f5ad;
   outline-offset: -3px;
+}
+
+.game .fire {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-top: 5px;
+  background: #271f30;
+  border: 2px solid #180f20;
+  border-radius: 10px;
+}
+.game .fire button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 1;
+  background: #493648;
+  min-height: 36px;
+  padding: 0;
+  color: #fff1cd;
+  font-size: 15px;
+}
+.fire svg {
+  color: #ff9d70;
+  fill: currentColor;
+}
+.game .fire button[aria-pressed="true"] {
+  color: #381a1b;
+  background: #ffcf66;
+  box-shadow: inset 0 -3px #cf743c;
+}
+.fire [aria-pressed="true"] svg {
+  color: #bd3a1f;
+}
+.game .fire button[data-heat="1"][aria-pressed="true"] {
+  background: #a1e5db;
+  box-shadow: inset 0 -3px #4eaaab;
+}
+.game .fire button[data-heat="3"][aria-pressed="true"] {
+  background: #ff9068;
+  box-shadow: inset 0 -3px #cf5034;
+}
+.game .grill:has(button:nth-child(5)) {
+  gap: 3px;
+  padding-inline: 3px;
+}
+.game .grill:has(button:nth-child(5)) button {
+  font-size: 11px;
+  line-height: 1.15;
+  word-break: keep-all;
+}
+.game .grill:has(button:nth-child(5)) b {
+  display: grid;
+  align-items: center;
+  min-height: 2.3em;
+}
+.game .grill:has(button:nth-child(5)) canvas {
+  max-width: 100%;
+  object-fit: contain;
+}
+@container (min-width:540px) {
+  .game[data-mode="live"] .fire {
+    grid-column: 1;
+    grid-row: 3;
+    margin: 0;
+  }
+  .game[data-mode="live"] .crew {
+    grid-column: 2;
+    grid-row: 3;
+    margin: 0;
+    min-width: 0;
+  }
+}
+@media (max-height: 680px) {
+  .game .fire {
+    padding: 1px;
+    margin-top: 3px;
+  }
+  .game .fire button {
+    min-height: 32px;
+  }
+  .game[data-mode="live"] .grill button {
+    padding-block: 3px;
+  }
+  .game[data-mode="live"] .grill button canvas {
+    max-height: 42px;
+  }
+}
+.game .intro,
+.game .bulk {
+  display: grid;
+  gap: 12px;
+  font-size: 15px;
+  padding: 4px;
+}
+.intro h3,
+.bulk h3 {
+  font-weight: 800;
+  font-size: 22px;
+  line-height: 1.2;
+  color: #fff2cf;
+}
+.intro h3 strong {
+  color: var(--gold);
+  font-size: 29px;
+}
+.noteHead {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  color: #f4c992;
+  font-size: 14px;
+}
+.firstGoal,
+.game .lessonNote {
+  border-radius: 10px;
+  padding: 12px;
+  background: #f9e6bf;
+  color: #472739;
+  line-height: 1.55;
+  word-break: keep-all;
+  font-size: 14px;
+}
+.firstGoal b {
+  display: block;
+  font-size: 17px;
+  margin-bottom: 3px;
+}
+.game .intro button,
+.game .bulk button {
+  width: 100%;
+  padding: 8px;
+}
+.game .intro button[data-intro-start],
+.game .bulk button[data-bulk-accept] {
+  background: var(--gold);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+}
+.game .intro button[data-intro-skip],
+.game .bulk button[data-bulk-decline] {
+  background: #563844;
+  color: #fff1d4;
+}
+.game .coach {
+  position: absolute;
+  bottom: 5px;
+  left: 6px;
+  right: 6px;
+  z-index: 3;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 9px;
+  background: #2b1f31f5;
+  color: #fff1d4;
+  border: 1px solid #e1a665;
+  border-radius: 10px;
+  font-weight: bold;
+  font-size: 13px;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+.game .coach button {
+  flex: none;
+  padding: 3px 6px;
+  min-height: 33px;
+  background: #583843;
+  color: #ffdd8c;
+  font-size: 12px;
+}
+.game[data-lesson="price"] .dock [data-open-panel="price"],
+.game[data-lesson="goals"] .dock [data-open-panel="goals"],
+.game[data-lesson="ledger"] .dock [data-ledger-open],
+.game[data-lesson="shop"] .dock [data-shop-open],
+.game[data-lesson="stock"] [data-stock-open],
+.game[data-lesson="bake"] [data-bake-ahead] {
+  outline: 3px solid #fff6b0;
+  outline-offset: 1px;
+  background: var(--gold);
+  color: #341e23;
+}
+.game .talk[data-group] {
+  background: #ffe3a3;
+}
+.game .talk[data-group] .bag svg {
+  max-width: 12%;
+}
+
+.game[data-lesson="price"] .dock [data-open-panel="price"] svg,
+.game[data-lesson="goals"] .dock [data-open-panel="goals"] svg,
+.game[data-lesson="ledger"] .dock [data-ledger-open] svg,
+.game[data-lesson="shop"] .dock [data-shop-open] svg {
+  color: inherit;
+}
+.game button[data-reserved] {
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+.game .bulk {
+  gap: 10px;
+  font-size: 14px;
+}
+.bulk .firstGoal b {
+  font-size: 14px;
+}
+.call h3 {
+  margin: 3px 0;
+}
+.terms b {
+  color: var(--gold);
+}
+@media (max-height: 610px) {
+  .game .panel:is([data-panel="intro"], [data-panel="bulk"]) {
+    max-height: 96dvh;
+  }
+  .game .panel:is([data-panel="intro"], [data-panel="bulk"]) header {
+    padding: 2px 6px 2px 14px;
+  }
+  .game .panel:is([data-panel="intro"], [data-panel="bulk"]) header button {
+    min-height: 36px;
+  }
+  .game .bulk,
+  .game .intro {
+    gap: 7px;
+    font-size: 13px;
+    line-height: 1.45;
+    padding: 0;
+  }
+  .game .bulk .firstGoal,
+  .game .intro .firstGoal {
+    padding: 8px;
+  }
+  .game[data-mode="live"] .desk:has(.grill) {
+    padding-block: 5px;
+  }
+}
+@media (max-height: 465px) and (min-width: 520px) {
+  .game .panel:is([data-panel="intro"], [data-panel="bulk"]) {
+    width: min(95vw, 705px);
+  }
+  .game .bulk,
+  .game .intro {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 12px;
+    align-items: center;
+  }
+  .intro .noteHead,
+  .intro h3,
+  .intro > p {
+    grid-column: 1;
+  }
+  .intro .firstGoal {
+    grid-column: 2;
+    grid-row: 1/4;
+  }
+  .intro button[data-intro-start],
+  .bulk button[data-bulk-accept] {
+    grid-column: 1;
+  }
+  .bulk .terms {
+    grid-column: 1/-1;
+  }
+  .bulk .terms p {
+    display: inline;
+    margin-right: 5px;
+  }
+  .game .panel:is([data-panel="intro"], [data-panel="bulk"]) .panelBody {
+    padding: 8px;
+  }
+}
+
+@media (max-height: 600px) and (max-width: 360px) {
+  .game[data-mode="live"][data-preparing="true"] .lane {
+    height: 96px;
+  }
+  .game[data-mode="live"] .grill:has(button:nth-child(5)) {
+    padding-block: 2px 6px;
+  }
 }
