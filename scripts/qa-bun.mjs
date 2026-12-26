@@ -7,6 +7,7 @@ assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(root.hostname));
 const key = "dgy:night-bus:v1";
 const capital = 5000;
 const principal = 1_000_000_000;
+const firstScore = 70;
 // Keep enough working cash to buy supplies after investing. A business
 // with the first day's takings alone cannot afford a busy second shift.
 const reserves = [12600, 9000, 17000, 13000, 13000, 21000, 13000, 15000, 15000, 15000];
@@ -37,6 +38,16 @@ async function closePanel(game) {
   const close = game.locator("[data-panel-close]");
   await close.click();
   await close.waitFor({ state: "hidden" });
+}
+async function checkService(scope, score) {
+  const info = scope.locator("[data-satisfaction]");
+  await info.waitFor();
+  assert.equal(await info.getAttribute("data-satisfaction"), String(score), "만족도와 장부 대조");
+  const stage = Math.floor(score / 10);
+  assert.equal(await info.getAttribute("data-reputation"), String(stage), "가게 유명세 단계");
+  const traffic = (stage - 7) * 10;
+  assert.equal(await info.getAttribute("data-traffic"), String(traffic), "유명세에 따른 방문 확률 보정");
+  return stage;
 }
 async function compact(game) {
   assert.equal(
@@ -178,7 +189,7 @@ try {
     }
     // Stock for a busy low-price day from experience, without consulting future orders.
     const topUp = async (index, n) => {
-      const add = button(["반죽", "팥", "슈크림", "고구마"][index] + " 한 봉 담기");
+      const add = button(["반죽", "팥", "슈크림", "고구마", "치즈", "피자"][index] + " 한 봉 담기");
       for (let count = 0; count < n; count++) {
         if ((await money(buy, "invoice")) + prices[index] > budget || (await add.isDisabled())) break;
         await add.tap();
@@ -189,6 +200,14 @@ try {
       if (level === 1 || tier === 0) await topUp(1, 1);
       await topUp(2, tier === 0 ? 2 : 1);
       if (level >= 2) await topUp(3, 1);
+      // At +30% traffic the previous night-market run sold out of cheese.
+      // Buy a buffer for a busy festival before opening, without seeing orders.
+      if (level === 3 && (previous?.satisfaction ?? firstScore) >= 90 && previous?.stamp && !previous.star) {
+        await topUp(0, 3);
+        await topUp(3, 1);
+        await topUp(4, 2);
+        await topUp(5, 2);
+      }
     } else if (!first) {
       for (let pair = 0; pair < 3; pair++) {
         if ((await money(buy, "invoice")) + prices[0] + prices[1] > budget) break;
@@ -224,6 +243,7 @@ try {
   };
   const levels = new Set(),
     pictures = new Set();
+  let score = firstScore;
   for (const [i, [angle, width, tier]] of course.entries()) {
     await page.setViewportSize({ width, height: width < 390 ? 680 : 875 });
     await page.goto(new URL("bungeoppang" + (i === 8 ? "?mode=profit" : ""), root).href);
@@ -256,6 +276,7 @@ try {
     await closePanel(section);
     await openPanel(section, "goals");
     await section.locator("[data-environment]").waitFor();
+    const stage = await checkService(section, score);
     assert.ok(await section.locator("[data-mission]").isVisible());
     if (i === 7) {
       await section.locator("[data-festival]").click();
@@ -269,6 +290,7 @@ try {
       await closePanel(section);
     }
     const before = await read();
+    assert.equal(before?.satisfaction ?? firstScore, score, "새로고침 뒤 전날 만족도 복원");
     const lvl = before?.level ?? 0;
     levels.add(lvl);
 
@@ -344,6 +366,7 @@ try {
         const one = (s) => game.querySelector(s);
         const frame = () => new Promise((r) => requestAnimationFrame(r));
         const seen = new Set();
+        const reviews = new Map();
         const start = Date.now();
         let gifts = 0,
           fills = Number(i === 6),
@@ -431,6 +454,13 @@ try {
             bags++;
             if (handed >= 2 && handed === left) bundled += handed;
             const after = one("[data-guest]");
+            const response = one("[data-service-change]");
+            if (response && after?.dataset.guest === current && !reviews.has(current)) {
+              const delta = Number(response.dataset.serviceChange);
+              if (!Number.isInteger(delta) || delta < -4 || delta > 3)
+                throw Error("팀 만족도 변화 범위 초과 " + delta);
+              reviews.set(current, delta);
+            }
             if (after?.dataset.guest === current && Number(after.dataset.left) !== left - handed)
               throw Error("포장 뒤 남은 주문 수");
             if (game.dataset.mode === "live" && Number(one("[data-tray]").dataset.count) !== tray - handed)
@@ -471,6 +501,7 @@ try {
         }
         return {
           guests: seen.size,
+          reviews: [...reviews.values()],
           gifts,
           fills,
           switches,
@@ -506,6 +537,14 @@ try {
     assert.equal(await ending.locator("[data-portion-report]").isVisible(), false);
     await ending.locator("[data-receipt-details]").click();
     await ending.locator("[data-verdict]").waitFor();
+    assert.ok(Number.isInteger(after.satisfaction) && after.satisfaction >= 0 && after.satisfaction <= 100);
+    assert.equal(
+      after.satisfaction,
+      score + data.reviews.reduce((n, change) => n + change, 0),
+      "팀별 점수 합계",
+    );
+    if (i === 0) assert.ok(after.satisfaction > firstScore, "첫 영업에서 따뜻한 완판으로 만족도 상승");
+    await checkService(ending, after.satisfaction);
     const bill = await ending.innerText();
     const prize = Number(bill.match(/겨울장 상금\s*\+?([\d,]+)원/)?.[1].replaceAll(",", "") ?? 0);
     const opening = before?.cash ?? capital;
@@ -584,6 +623,7 @@ try {
       "재료 " + invoice + "원",
       receipt,
       "상환 " + repaid + "원 · 마감 보유 " + after.cash + "원",
+      "만족도 " + score + "점(" + stage + "단계) → " + after.satisfaction + "점",
       "게임 60초 · 자동 조작 " + took.toFixed(1) + "초",
       JSON.stringify(data),
       "→",
@@ -591,6 +631,8 @@ try {
       upgraded.tools.join(","),
       upgraded.memories.join(""),
     );
+    assert.equal(upgraded.satisfaction, after.satisfaction, "장비·가게 이전 뒤 만족도 유지");
+    score = after.satisfaction;
     assert.deepEqual(errors, []);
   }
   assert.equal(levels.size, 4);

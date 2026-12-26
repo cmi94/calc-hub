@@ -1,6 +1,10 @@
 # 다계산 게임 출시 검수
 
-이번 막차 붕어빵은 [기본 화면의 정보 줄이기](quiet.md)를 적용했다. [목표와 메뉴 검수 1~10회](quiet-play-check.md), [기기별 독립 검수 11~20회](quiet-touch-check.md), [브라우저 기록](quiet-qa.md)을 함께 본다.
+이번 막차 붕어빵은 [만족도와 유명세](service.md)를 적용했다. [응대·성장 검수 1~10회](service-play-check.md), [온기·속도 검수 11~20회](service-touch-check.md), [브라우저 기록](service-qa.md)을 함께 본다.
+
+## 앞선 판의 화면 정리
+
+막차 붕어빵은 [기본 화면의 정보 줄이기](quiet.md)를 적용했다. [목표와 메뉴 검수 1~10회](quiet-play-check.md), [기기별 독립 검수 11~20회](quiet-touch-check.md), [브라우저 기록](quiet-qa.md)을 함께 본다.
 
 ## 앞선 판의 자금과 상환
 

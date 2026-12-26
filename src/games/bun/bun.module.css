@@ -1984,3 +1984,73 @@
     min-height: 32px;
   }
 }
+
+.game .reaction {
+  pointer-events: none;
+  position: absolute;
+  top: 8px;
+  left: 7px;
+  z-index: 3;
+  border: 2px solid #233140;
+  background: var(--mint);
+  color: #123430;
+  padding: 4px 7px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 850;
+  box-shadow: 0 2px #24173766;
+}
+.reaction[data-cold="true"] {
+  background: #ffdec5;
+  color: #80291f;
+}
+.game .ratings {
+  margin: 8px 0;
+  padding: 10px 12px;
+  background: #173e41;
+  color: var(--cream);
+  font-size: 14px;
+  line-height: 1.5;
+  border-radius: 10px;
+  text-align: left;
+}
+.game .ratings > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.game .ratings b {
+  color: var(--gold);
+  font-size: 15px;
+}
+.ratings meter {
+  display: block;
+  margin: 4px 0;
+  width: 100%;
+  height: 12px;
+}
+.ratings meter::-webkit-meter-optimum-value {
+  background: var(--mint);
+}
+.ratings small {
+  font-size: 12px;
+}
+.ratingInfo {
+  padding: 4px 5px 9px;
+}
+.ratingInfo summary {
+  cursor: pointer;
+  color: var(--gold);
+  font-weight: 750;
+}
+.ratingInfo p {
+  padding: 5px 0;
+}
+
+.reaction small {
+  display: block;
+  font-size: 11px;
+  text-align: center;
+}

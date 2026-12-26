@@ -35,8 +35,14 @@ for (const [engine, width, height] of [
       await L("[data-panel-close]").waitFor({ state: "hidden" });
       assert.equal(await L("[data-environment],[data-mission],[data-pledge-progress]").count(), 0);
     }
-    async function environment() {
+    async function service(score) {
+      assert.equal(await L("[data-satisfaction]").getAttribute("data-satisfaction"), String(score));
+      assert.equal(await L("[data-reputation]").getAttribute("data-reputation"), "7");
+      assert.equal(await L("[data-traffic]").getAttribute("data-traffic"), "0");
+    }
+    async function environment(score) {
       await goals();
+      await service(score);
       const forecast = await L("[data-environment]").innerText();
       await closeGoals();
       return forecast;
@@ -74,7 +80,7 @@ for (const [engine, width, height] of [
     };
     await p.goto(url);
     await L("[data-turn=prep][data-round='1']").waitFor();
-    assert.match(await environment(), /첫눈/);
+    assert.match(await environment(70), /첫눈/);
     await L('[data-counter-status][data-cash="5000"][data-available="5000"]').waitFor();
     assert.equal(await L("[data-round-event],[data-pan],[data-ending]").count(), 0);
     await buy(900);
@@ -82,6 +88,7 @@ for (const [engine, width, height] of [
     await L("[data-turn=prep][data-round='1']").waitFor();
     assert.equal(await L("[data-round-event],[data-keep]").count(), 0);
     await goals();
+    await service(70);
     assert.doesNotMatch(await L("[data-game=bun]").innerText(), /두 학교가 한꺼번에 끝나요/);
     await closeGoals();
     for (const stage of ["empty", "fill", "flip", "ready"]) {
@@ -141,6 +148,7 @@ for (const [engine, width, height] of [
     assert.equal(await clock(), stopped);
     await L("[data-pledge]").tap();
     await goals();
+    await service(70);
     await L("[data-pledge-progress]").waitFor();
     const frozen = await heat();
     const remaining = await clock();
@@ -159,8 +167,10 @@ for (const [engine, width, height] of [
     await L("[data-pack-guest]:enabled").tap();
     await L('[data-guest="0"][data-left="0"]').waitFor();
     assert.equal(await hud.getAttribute("data-sold"), "2");
+    assert.equal(Number(await L("[data-service-change]").getAttribute("data-service-change")), 3);
     assert.match(await L("[data-guest]").innerText(), /동생 선물 포장/);
     await goals();
+    await service(73);
     const progress = await L("[data-panel=goals]").innerText();
     assert.match(progress, /첫 판매 성공/);
     assert.match(progress, /팁 포함 매출 2,300원/);
@@ -174,6 +184,9 @@ for (const [engine, width, height] of [
     await L("[data-pack-guest]:enabled").tap();
     await L('[data-guest="1"][data-left="1"]').waitFor();
     assert.equal(await hud.getAttribute("data-sold"), "3");
+    await goals();
+    await service(73);
+    await closeGoals();
     await L('[data-tray][data-count="0"]').waitFor();
     assert.match(await L("[data-turn-away]").innerText(), /품절|마감/);
     assert.ok((await clock()) > 0);
@@ -189,10 +202,12 @@ for (const [engine, width, height] of [
     assert.match(await ending.innerText(), /3,650원/);
     assert.equal(await L("[data-tray-report]").isVisible(), false);
     await L("[data-receipt-details]").tap();
+    await service(73);
     assert.match(await L("[data-event-result]").innerText(), /약속 성공[\s\S]*1,600원/);
     assert.match(await L("[data-tray-report]").innerText(), /매대 판매 3마리/);
     const read = () => p.evaluate(() => JSON.parse(localStorage.getItem("dgy:night-bus:v1")));
     const after = await read();
+    assert.equal(after.satisfaction, 73);
     assert.equal(after.cash, 5000 + 3650 - 365, "한 번 차감한 900원 매입비와 365원 상환");
     assert.equal(after.debt, 1_000_000_000 - 365);
     assert.equal(await L("[data-ending] [data-personal]").getAttribute("data-personal"), "365");
@@ -203,16 +218,17 @@ for (const [engine, width, height] of [
     await p.reload();
     await L("[data-turn=close]").waitFor();
     assert.match(await ending.innerText(), /3,650원/);
+    await service(73);
     await L("[data-confirm-close]").tap();
     await L("[data-turn=prep][data-round='2']").waitFor();
     assert.equal((await read()).cash, after.cash);
     assert.equal((await read()).debt, after.debt);
     assert.equal((await read()).receipt, undefined);
-    const forecast = await environment();
+    const forecast = await environment(73);
     assert.match(forecast, /팥 트럭/);
     await p.reload();
     await L("[data-turn=prep][data-round='2']").waitFor();
-    assert.equal(await environment(), forecast);
+    assert.equal(await environment(73), forecast);
     assert.equal(await L("[data-round-event]").count(), 0);
     await buy(1800);
     await L("[data-begin-day]").tap();
@@ -227,6 +243,7 @@ for (const [engine, width, height] of [
       "미리 굽기 · 사건과 목표에서 시간 정지 · 손님에게 2마리 포장 · 다음 손님에게 1마리 전달 · 품절 마감 · 약속 성공 ·",
       "영업 순이익 3,650원",
       "· 상환 365원 · 마감 보유 " + after.cash + "원",
+      "· 만족도 70→73점 · 부분 포장 추가 점수 없음",
       "· 마감 복원 · GM 시장 전환 · 두 번째 사건",
     );
   } finally {

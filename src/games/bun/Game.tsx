@@ -31,6 +31,9 @@ import {
   principal,
   outstanding,
   payments,
+  satisfactionOf,
+  reputation,
+  trafficBonus,
 } from "./engine";
 import Panel, { type PanelKey } from "./Panel";
 import { RoundCard } from "../RoundCard";
@@ -107,6 +110,30 @@ const actions = {
   ready: "매대에 놓기",
   burn: "탄 빵 치우기",
 };
+function Ratings({ score, before }: { score: number; before?: number }) {
+  const bonus = trafficBonus(score);
+  return (
+    <section
+      className={css.ratings}
+      data-satisfaction={score}
+      data-reputation={reputation(score)}
+      data-traffic={bonus}
+    >
+      <div>
+        <b>
+          만족도 {before !== undefined && before !== score ? before + " → " : ""}
+          {score}점
+        </b>
+        <span>유명세 {reputation(score)}단계</span>
+      </div>
+      <meter min={0} max={100} value={score} aria-label="손님 만족도" />
+      <small>
+        {bonus === 0 ? "기본 방문 확률 적용" : "방문 확률 변화 " + (bonus > 0 ? "+" : "") + bonus + "%"}
+        {score < 100 ? " · 다음 단계까지 " + (10 - (score % 10)) + "점" : " · 최고 단계"}
+      </small>
+    </section>
+  );
+}
 function Fish({ state, menu = 0, grams = 0 }: { state: Phase; menu?: number; grams?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -127,7 +154,13 @@ function Fish({ state, menu = 0, grams = 0 }: { state: Phase; menu?: number; gra
 function safeLoad() {
   try {
     const data = JSON.parse(localStorage.getItem(KEY) || "null");
-    if (validShop(data)) return { ...data, debt: outstanding(data), district: data.district ?? 0 } as Shop;
+    if (validShop(data))
+      return {
+        ...data,
+        satisfaction: satisfactionOf(data),
+        debt: outstanding(data),
+        district: data.district ?? 0,
+      } as Shop;
   } catch {}
   return initial();
 }
@@ -217,6 +250,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
       repaint();
     }
   };
+  const review = s.review && s.review.buyer === idx && s.elapsed - s.review.at < 1700 ? s.review : null;
   const packed = s.lastPack?.buyer === idx && s.elapsed - s.lastPack.at < 1000;
   const packLabel =
     finished && order
@@ -741,6 +775,21 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
               <Menu />
             </button>
           </>
+        )}
+        {live && order && review && (
+          <span
+            className={css.reaction}
+            role="status"
+            data-service-change={review.change}
+            data-cold={review.cold}
+          >
+            {review.cold ? "식음" : review.change ? "만족" : s.satisfaction === 100 ? "최고" : "그대로"}{" "}
+            {review.change > 0 ? "+" : ""}
+            {review.change === 0 ? s.satisfaction + "점" : review.change}
+            {reputation(s.satisfaction) !== reputation(s.satisfaction - review.change) && (
+              <small>유명세 {review.change > 0 ? "↑" : "↓"}</small>
+            )}
+          </span>
         )}
         {live && order ? (
           <>
@@ -1308,6 +1357,21 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                     ? "첫 판매 성공! 마감 후 가게 이전을 확인해요."
                     : goal(p, s.invoice)}
                 </b>
+                <Ratings score={s.satisfaction} />
+                <details className={css.ratingInfo}>
+                  <summary>만족도와 유명세는 어떻게 오르나요?</summary>
+                  <p>
+                    손님이 주문한 뒤 마지막 빵까지 2초 안에 건네면 +3점, 4초 안이면 +2점, 7초 안이면
+                    +1점이에요. 더 걸리면 그대로예요.
+                  </p>
+                  <p>
+                    식은 빵을 하나라도 건네면 그 팀은 바로 −4점이에요. 나눠 줘도 한 팀당 한 번만 평가해요.
+                  </p>
+                  <p>
+                    70점에서 시작해 0~100점 사이로 바뀌어요. 10점마다 유명세가 한 단계 바뀌고 70점을 기준으로
+                    방문 확률이 10%씩 달라져요. 날씨와 가격도 영향을 줘요.
+                  </p>
+                </details>
                 <div className={css.mission} data-mission>
                   <div>
                     <b>
@@ -1545,6 +1609,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
               판매 {p.receipt.sold}마리 · 완판 {p.receipt.teams}팀
             </p>
             <strong>영업 순이익 {won(p.receipt.income)}</strong>
+            <Ratings score={satisfactionOf(p)} />
             {p.receipt.personal !== undefined && (
               <p>
                 내 상환 {won(p.receipt.personal)} · 가맹점 상환 {won(p.receipt.network ?? 0)}
@@ -1686,8 +1751,9 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                   )}
                 </section>
                 {mission.prize > 0 && <p>겨울장 상금 +{won(mission.prize)} · 지갑에 따로 넣었어요.</p>}
+                <Ratings score={s.satisfaction} before={satisfactionOf(s.shop)} />
                 <p data-portion-report>
-                  취향 적중 {s.matches}마리 · 양이 아쉬웠던 빵 {s.thin}마리 · 입소문 {s.shop.fame ?? 0} →{" "}
+                  취향 적중 {s.matches}마리 · 양이 아쉬웠던 빵 {s.thin}마리 · 단골 평판 {s.shop.fame ?? 0} →{" "}
                   {p.fame ?? 0}
                 </p>
                 <p>

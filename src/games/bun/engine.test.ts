@@ -216,12 +216,12 @@ describe("도매시장과 겨울장", () => {
   it("4일 중 3일 성공한 뒤 다음 대회로 넘어가고 가게와 해금이 남는다", () => {
     let p: Shop = { ...initial(), cash:100000,level: 3, tools: [0, 2, 3] };
     for (let day = 1; day <= 4; day++) {
-      const s = shift(p, 0);
-      // Buy extra for the festival rather than relying on a guaranteed sell-out.
+      // At full fame the lowest price can attract more orders than 16 bags can fill.
+      const s = shift(p, day === 4 ? 1 : 0);
       expect(
         purchase(
           s,
-          [14, 7, 5, 4, 2, 2].map((n, i) => Math.max(0, n - Math.floor(s.stock[i] / (i ? 45 : 150)))),
+          [16, 7, 6, 4, 2, 2].map((n, i) => Math.max(0, n - Math.floor(s.stock[i] / (i ? 45 : 150)))),
         ),
       ).toBe(true);
       expect(challenge(s).night).toBe(day - 1);
@@ -230,10 +230,10 @@ describe("도매시장과 겨울장", () => {
           s.selected = s.orders[indexOfGuest(s)].menu;
           const n = need(s);
           for (let i = 0; i < n; i++) startCake(s, i);
-          tick(s, 1400);
+          tick(s, 1800); // Includes days when the market event slows cooking.
           for (let i = 0; i < n; i++) tap(s, i);
           expect(packGuest(s)).toBeGreaterThan(0);
-          tick(s, s.period - 1400);
+          tick(s, s.period - 1800);
         }
       } else tick(s, duration(s));
       expect(challenge(s).pass).toBe(day !== 2);
@@ -708,8 +708,10 @@ describe("속을 적게 담은 다음 날의 손님", () => {
       expect(s.perfect).toBe(s.orders.length);
       const next = settle(s);
       expect(next).toMatchObject({ day: 2, fame: 4, away: alwaysThin ? 3 : 0 });
-      expect(passers(next)).toBe(alwaysThin ? 7 : 10);
-      expect(ordersFor(next, 0)).toHaveLength(alwaysThin ? 7 : 10);
+      expect(next.satisfaction).toBe(97);
+      expect(passers({ ...next, satisfaction: 70 })).toBe(alwaysThin ? 7 : 10);
+      expect(passers(next)).toBe(alwaysThin ? 8 : 12);
+      expect(ordersFor(next, 0)).toHaveLength(alwaysThin ? 8 : 12);
     }
   });
 

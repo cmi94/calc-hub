@@ -150,6 +150,8 @@ checkBenchmarks();
 checkPlaytime();
 function checkUiReview() {
   for (const [name, games, count, start = 1] of [
+    ["service-play-check", 1, 10],
+    ["service-touch-check", 1, 10, 11],
     ["quiet-play-check", 1, 10],
     ["quiet-touch-check", 1, 10, 11],
     ["capital-play-check", 1, 10],
@@ -177,6 +179,7 @@ function checkUiReview() {
         name === "bun-stock-check" ||
         name === "bun-opening-check" ||
         name.startsWith("event-") ||
+        name.startsWith("service-") ||
         name.startsWith("quiet-") ||
         name.startsWith("capital-") ||
         name.startsWith("rush-") ||
@@ -231,6 +234,10 @@ for (const [group, games] of Object.entries(groups)) {
       root + "/" + group + "-text.md",
       ...(group === "bun"
         ? [
+            root + "/service.md",
+            root + "/service-qa.md",
+            root + "/service-play-check.md",
+            root + "/service-touch-check.md",
             root + "/quiet.md",
             root + "/quiet-qa.md",
             root + "/quiet-play-check.md",

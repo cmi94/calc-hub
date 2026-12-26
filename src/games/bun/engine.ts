@@ -54,7 +54,8 @@ export type Shop = {
   level: number;
   day: number;
   tier?: number;
-  fame?: number;
+  fame?: number; // Prior-day portion and regular service record.
+  satisfaction?: number;
   away?: number;
   deck?: number[];
   receipt?: { income: number; sold: number; teams: number; personal?: number; network?: number };
@@ -75,6 +76,7 @@ export const initial = (): Shop => ({
   level: 0,
   day: 1,
   cash: openingCash,
+  satisfaction: startingSatisfaction,
   debt: principal,
   district: 0,
   tools: [],
@@ -120,6 +122,7 @@ export function validShop(s: Shop) {
         new Set(s.deck).size === s.deck.length &&
         s.deck.every((i) => ok(i) && i < events.length))) &&
     (s.away === undefined || (ok(s.away) && s.away <= 3)) &&
+    (s.satisfaction === undefined || (ok(s.satisfaction) && s.satisfaction <= 100)) &&
     (s.fame === undefined || (ok(s.fame) && s.fame <= 4)) &&
     s.level < 4 &&
     typeof s.star === "boolean" &&
@@ -179,9 +182,15 @@ export type Order = {
   prefer: number;
 };
 export const lostTeams = (s: Shift) => Math.min(3, Math.floor(s.thin / 3));
+export const startingSatisfaction = 70;
+export const satisfactionOf = (shop: Shop) => shop.satisfaction ?? startingSatisfaction;
+export const reputation = (score: number) => Math.floor(score / 10);
+export const trafficBonus = (score: number) => 10 * (reputation(score) - reputation(startingSatisfaction));
+const trafficFactor = (score: number) => 1 + trafficBonus(score) / 100;
 export function passers(shop: Shop) {
   const crowd = [0, 1, 0, 1][(shop.day - 1) % 4];
-  return stops[shop.level].guest + 1 + crowd + Number((shop.fame ?? 0) >= 2) - (shop.away ?? 0);
+  const base = stops[shop.level].guest + 1 + crowd + Number((shop.fame ?? 0) >= 2);
+  return Math.max(1, Math.round((base - (shop.away ?? 0)) * trafficFactor(satisfactionOf(shop))));
 }
 export function ordersFor(s: Shop, tier: number): Order[] {
   const day = s.day - 1;
@@ -196,7 +205,7 @@ export function ordersFor(s: Shop, tier: number): Order[] {
     const regular = Math.min(120, s.regulars[who] * 20);
     // One loyal customer always stops for the first order. The rest compare the sign
     // with their own budget, today's weather and the extra charge for their filling.
-    const base = [1650, 1420, 1200, 1000, 900, 1210, 1090, 1040, 1370, 1120][ticket];
+    const base = [1650, 1420, 1200, 1000, 900, 1210, 1090, 1040, 1370, 1120][ticket % 10];
     const budget =
       base +
       menus[menu].extra +
@@ -204,7 +213,7 @@ export function ordersFor(s: Shop, tier: number): Order[] {
       [0, 40, -50, 100][day % 4] +
       (day === 0 ? 0 : (((day * 13 + ticket * 7) % 5) - 2) * 20);
     if (ticket !== 0 && price(tier, menu) > budget) continue;
-    const basket = [2, 3, 2, 4, 3, 4, 3, 2, 3, 4][ticket];
+    const basket = [2, 3, 2, 4, 3, 4, 3, 2, 3, 4][ticket % 10];
     const count = Math.min(
       4,
       Math.max(
@@ -224,6 +233,8 @@ export type Cake = { menu: number; start: number; back: boolean; grams: number }
 export type Phase = "fill" | "empty" | "front" | "flip" | "back" | "ready" | "burn";
 export type Shift = {
   street?: Street;
+  satisfaction: number;
+  review?: { buyer: number; at: number; wait: number; cold: boolean; change: number };
   lastPack?: { buyer: number; at: number; count: number };
   tray: (Pastry | null)[];
   preparing: boolean;
@@ -272,6 +283,7 @@ export const sum = (items: number[]) => items.reduce((a, b) => a + b, 0);
 export const price = (tier: number, menu: number) => prices[tier] + menus[menu].extra;
 function newDay(shop: Shop, tier: number, festival: boolean, orders: Order[]): Shift {
   const day: Shift = {
+    satisfaction: satisfactionOf(shop),
     tray: [],
     preparing: false,
     opened: false,
@@ -372,7 +384,7 @@ export function streetTime(s: Shift) {
   return Math.floor(minutes / 60) + ":" + String(minutes % 60).padStart(2, "0");
 }
 export const waiting = (s: Shift) => Math.max(0, s.orders.length - indexOfGuest(s) - 1);
-export const guestAge = (s: Shift) => s.elapsed - (s.street?.greeted ?? 0);
+export const guestAge = (s: Shift) => s.elapsed - (s.street?.greeted ?? indexOfGuest(s) * s.period);
 export const patience = (s: Shift) => Math.max(0, Math.min(s.period - guestAge(s), duration(s) - s.elapsed));
 const weatherIndex = (s: Shift) => (s.shop.day - 1) % 4;
 function wave(s: Shift) {
@@ -420,7 +432,8 @@ function checkStreet(s: Shift) {
       [0.92, 1.23, 0.85, 1.24][i] *
       (1 + s.shop.level * 0.2 + (s.shop.fame ?? 0) * 0.045) *
       (1 - (s.shop.away ?? 0) * 0.12);
-  if (!first && !regular && random() > footfall) return;
+  // Apply word of mouth to each new draw, never to people already waiting.
+  if (!first && !regular && random() > footfall * trafficFactor(s.satisfaction)) return;
   const ticket = s.orders.length;
   const who = first ? 0 : Math.floor(random() * 4);
   const budget = first
@@ -967,12 +980,23 @@ export function tap(s: Shift, i: number) {
   }
   return shelve(s, i) ? "store" : undefined;
 }
+// A team reviews the order once. Even one cold pastry rules out a speed
+// bonus, including when the remaining pastries arrive in another bag.
+function reviewService(s: Shift, buyer: number, cold: boolean) {
+  if (s.review?.buyer === buyer || (!cold && need(s, buyer) > 0)) return;
+  const wait = guestAge(s);
+  const points = cold ? -4 : wait <= 2000 ? 3 : wait <= 4000 ? 2 : wait <= 7000 ? 1 : 0;
+  const score = Math.max(0, Math.min(100, s.satisfaction + points));
+  s.review = { buyer, at: s.elapsed, wait, cold, change: score - s.satisfaction };
+  s.satisfaction = score;
+}
 function sell(s: Shift, buyer: number, grams: number, cold = false) {
   const order = s.orders[buyer];
   const pay = price(order.tier, order.menu) - (cold ? 200 : 0);
   s.gross += pay;
   s.sold++;
   s.served[buyer]++;
+  reviewService(s, buyer, cold);
   const match = grams === order.prefer && order.prefer !== 15;
   if (match) s.matches++;
   if (grams === 10 && order.prefer !== 10) s.thin++;
@@ -1282,6 +1306,7 @@ export function settle(s: Shift): Shop {
   return {
     ...p,
     debt: pay.remaining,
+    satisfaction: s.satisfaction,
     memories,
     deck: nextDeck(s),
     tier: s.tier,
