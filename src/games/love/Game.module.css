@@ -1,0 +1,387 @@
+.game {
+  --cream: #fff4da;
+  --berry: #802852;
+  --pink: #ffb7ba;
+  --plum: #251a36;
+  --muted: #d1bed6;
+  --pen: #43273f;
+  scroll-margin-top: 82px;
+  background: var(--plum);
+  color: var(--cream);
+  border-radius: 20px;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: -0.02em;
+  container-type: inline-size;
+}
+.game button,
+.book summary {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.game button:focus-visible,
+.book summary:focus-visible {
+  outline: 3px solid #f7a02d;
+  outline-offset: 2px;
+}
+.game button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.ribbon,
+.footer,
+.options button,
+.stats,
+.stats div {
+  display: flex;
+  align-items: center;
+}
+.ribbon,
+.footer {
+  justify-content: space-between;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  padding: 12px 5%;
+}
+.ribbon {
+  background: repeating-linear-gradient(90deg, #795075 0 7px, transparent 7px 14px) top left / auto 4px
+    repeat-x;
+  padding-block: 8px 4px;
+}
+.ribbon button {
+  font-size: 12px;
+  color: #fff2d9;
+  font-weight: 600;
+  min-height: 44px;
+  margin-left: auto;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ribbon h2 {
+  font-size: 20px;
+  letter-spacing: -0.05em;
+  font-weight: 800;
+}
+.ribbon span,
+.ending > span,
+.stamp,
+.goal {
+  font-size: 13px;
+  font-weight: 700;
+}
+.ribbon span,
+.name,
+.ending > span,
+.info b {
+  color: var(--pink);
+}
+.layout {
+  display: grid;
+  min-width: 0;
+}
+.left {
+  background: #301f40;
+  min-width: 0;
+}
+.art {
+  position: relative;
+}
+.film {
+  width: 100%;
+  display: block;
+  height: clamp(143px, 50cqw, 250px);
+}
+.stamp {
+  position: absolute;
+  top: 9px;
+  left: 10px;
+  background: #261834e6;
+  padding: 4px 10px;
+  border-radius: 6px;
+}
+.stamp b {
+  color: var(--pink);
+  margin-right: 8px;
+}
+.info {
+  padding: 10px 5%;
+  font-size: 13px;
+  color: var(--muted);
+}
+.premise {
+  text-align: center;
+}
+.stats {
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.stats div {
+  gap: 5px;
+  color: var(--cream);
+}
+.stats b {
+  font-size: 16px;
+}
+.stats small {
+  font-size: 12px;
+  color: #ffd28b;
+}
+.stats > span {
+  color: #f9dba3;
+  font-size: 12px;
+}
+.reply {
+  margin-top: 5px;
+  animation: appear 0.26s ease-out;
+}
+.reply b {
+  margin-right: 5px;
+}
+.token summary {
+  cursor: pointer;
+  color: #ffdaa0;
+  display: list-item;
+  padding: 12px 0 8px;
+  min-height: 44px;
+  font-weight: 700;
+}
+.token p {
+  padding: 10px 12px;
+  background: #ffeaca;
+  border-radius: 0 0 14px 0;
+  color: #623555;
+  animation: appear 0.35s ease-out;
+}
+.script {
+  background: var(--cream);
+  color: var(--pen);
+  padding: 16px 5%;
+  min-width: 0;
+}
+.cue {
+  animation: appear 0.26s ease-out;
+}
+.cue h3,
+.ending h3 {
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  font-size: 19px;
+  line-height: 1.37;
+}
+.cue h3:first-child {
+  margin-bottom: 6px;
+}
+.cue span {
+  display: inline-block;
+  font-size: 13px;
+  color: var(--berry);
+  margin: 10px 0 2px;
+  font-weight: 800;
+}
+.cue p {
+  font-size: 14px;
+  color: #614454;
+}
+.goal {
+  margin: 12px 0;
+  color: var(--berry);
+}
+.options {
+  display: grid;
+  gap: 8px;
+}
+.options button,
+.replay {
+  border: 1px solid #e2c3ac;
+  border-radius: 11px;
+  background: #fffaf1;
+  color: var(--pen);
+  width: 100%;
+  min-height: 49px;
+}
+.options button {
+  text-align: left;
+  gap: 10px;
+  padding: 10px 12px;
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 2px 0 #dfbea851;
+}
+.options b {
+  color: var(--berry);
+  text-align: center;
+  flex: none;
+  width: 21px;
+  font-weight: 800;
+}
+.options small {
+  display: block;
+  margin-top: 1px;
+  color: #795066;
+  font-weight: 500;
+  font-size: 13px;
+}
+.options [data-unlocked] {
+  background: #ffe3bb;
+  border-color: #d19560;
+}
+@media (hover: hover) {
+  .options button:hover {
+    background: #ffe8e1;
+    border-color: var(--berry);
+  }
+  .replay:hover {
+    background: #682044;
+  }
+}
+.options button:active {
+  transform: translateY(2px);
+}
+.ending {
+  display: grid;
+  gap: 14px;
+}
+.ending h3 {
+  font-size: 25px;
+}
+.ending > span,
+.summary,
+.ending strong {
+  color: var(--berry);
+}
+.summary {
+  border-top: 1px dashed #b88b79;
+  padding-top: 16px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.replay {
+  background: var(--berry);
+  font-weight: 800;
+  color: #fffaf1;
+  border: none;
+}
+.book {
+  padding: 0 5%;
+  font-size: 14px;
+  color: var(--muted);
+}
+.book summary {
+  padding: 13px 0;
+  font-weight: 700;
+  color: var(--cream);
+}
+.collection,
+.book li {
+  margin-bottom: 10px;
+  padding-top: 9px;
+  border-top: 1px solid #5d4161;
+}
+.book b {
+  color: var(--pink);
+}
+.book p {
+  margin-top: 4px;
+}
+.footer {
+  padding-top: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.footer button {
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 0 6px;
+  font-size: 13px;
+}
+.blink {
+  animation: blink 6s infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.rain {
+  animation: rain 0.48s linear infinite;
+}
+@keyframes rain {
+  from {
+    transform: translate(0, 0);
+  }
+  to {
+    transform: translate(-8px, 37px);
+  }
+}
+@keyframes blink {
+  0%,
+  48%,
+  52%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .blink,
+  .reply,
+  .cue,
+  .rain,
+  .token p {
+    animation: none;
+  }
+}
+@container (max-width:305px) {
+  .ribbon {
+    padding-inline: 3%;
+    gap: 5px;
+  }
+  .ribbon h2 {
+    font-size: 17px;
+  }
+  .ribbon span {
+    font-size: 12px;
+  }
+}
+@container (min-width:680px) {
+  .layout {
+    grid-template-columns: 46fr 54fr;
+  }
+  .ribbon,
+  .book,
+  .footer {
+    padding-inline: 3%;
+  }
+  .ribbon h2 {
+    font-size: 23px;
+  }
+  .info {
+    font-size: 14px;
+    padding: 16px 6%;
+  }
+  .film {
+    height: 24cqw;
+  }
+  .script {
+    padding: 24px 6%;
+  }
+  .options button,
+  .cue p {
+    font-size: 15px;
+  }
+  .cue h3 {
+    font-size: 21px;
+  }
+}

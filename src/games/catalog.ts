@@ -1,0 +1,68 @@
+export const games = [
+  {
+    slug: "bungeoppang",
+    title: "막차 붕어빵",
+    genre: "타이쿤",
+    lead: "막차가 오기 전, 손님에게 갓 구운 붕어빵을 건네세요. 오늘 번 돈으로 리어카를 키워 나만의 본점을 열어요.",
+    calc: "/games/bungeoppang?mode=profit",
+    label: "순이익 계산기",
+    art: "bun",
+  },
+  {
+    slug: "career",
+    title: "신입사원부터 사장까지",
+    genre: "커리어",
+    lead: "작은 문구회사에서 시작해 동료와 함께 내 브랜드를 키워요.",
+    calc: "/salary",
+    label: "연봉 실수령액",
+    art: "career",
+  },
+  {
+    slug: "home",
+    title: "내 집 마련 시뮬레이터",
+    genre: "생활",
+    lead: "한 분기씩 살림을 꾸리며 살고 싶은 동네와 집을 골라요.",
+    calc: "/mortgage",
+    label: "주택담보대출",
+    art: "home",
+  },
+  {
+    slug: "dealer",
+    title: "중고차 딜러 키우기",
+    genre: "타이쿤",
+    lead: "경매장에서 숨은 보석을 찾아 정비하고 손님과 흥정해요.",
+    calc: "/car-installment",
+    label: "자동차 할부",
+    art: "dealer",
+  },
+  {
+    slug: "chicken",
+    title: "퇴사 후 치킨집 창업",
+    genre: "타이쿤",
+    lead: "오늘은 몇 마리를 튀길까? 재료를 발주하고 역전 직영점에 도전해요.",
+    calc: "/retirement",
+    label: "퇴직금 계산기",
+    art: "chicken",
+  },
+  {
+    slug: "love",
+    title: "영사실의 여름",
+    genre: "연애",
+    lead: "독립영화제에서 만난 세 사람. 어떤 대화를 나눌지 선택해요.",
+    calc: "/mbti-compatibility",
+    label: "MBTI 궁합",
+    art: "love",
+  },
+  {
+    slug: "life",
+    title: "대한민국 인생 시뮬레이터",
+    genre: "인생",
+    lead: "여덟 살부터 떠나는 인생 급행열차. 일과 인연이 남긴 이야기를 읽어요.",
+    calc: "/life-remaining",
+    label: "나이·기대수명",
+    art: "life",
+  },
+] as const;
+export type Entry = (typeof games)[number];
+export type Slug = Entry["slug"];
+export type PlayEvents = { onStart: () => void; onFinish: (score: number) => void };

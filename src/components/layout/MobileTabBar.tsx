@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Search, Sparkles, Star } from "lucide-react";
+import { Gamepad2, Home, Search, Sparkles, Star } from "lucide-react";
 
 const tabs = [
   { href: "/",               icon: Home,     label: "홈" },
   { href: "/search",         icon: Search,   label: "검색" },
+  { href: "/games",          icon: Gamepad2, label: "게임" },
   { href: "/horoscope-daily",icon: Sparkles, label: "운세" },
   { href: "/favorites",      icon: Star,     label: "즐겨찾기" },
 ] as const;

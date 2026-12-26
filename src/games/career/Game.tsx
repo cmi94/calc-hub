@@ -1,0 +1,232 @@
+"use client";
+
+import { useState } from "react";
+import { career, jobs, keepsakes, offices, options, perks, problem, years } from "./engine";
+import { Office } from "./Office";
+import { useJourney, type GameEvents } from "./useJourney";
+import css from "./career.module.css";
+
+const talents = ["개발마다 실력 +1", "협업마다 신뢰 +1", "휴식마다 체력 +2"];
+const labels = ["개발", "협업", "휴식", "특별"];
+const cash = (n: number) => n.toLocaleString("ko-KR") + "만 원";
+const change = (field: string, n: number) => (n ? field + (n > 0 ? " +" : " ") + n : "");
+
+function Meter({ name, value, target }: { name: string; value: number; target: number }) {
+  return (
+    <div>
+      <span>
+        {name} <b>{value}</b>/{target}
+      </span>
+      <progress value={Math.min(value, target)} max={target} aria-label={name} />
+    </div>
+  );
+}
+
+function Ceremony({ perk }: { perk: number }) {
+  const [speech, setSpeech] = useState(-1);
+  const promises = [
+    ["실패작도 전시합시다", "단풍이 잉크가 온통 번진 내 첫 수첩을 맨 앞에 세웠다."],
+    ["단골들이 지은 이름으로 신제품을 내요", "복자문구 사장님이 펜을 들었다. ‘첫 이름은 내가 지어 줘도 돼?’"],
+    ["출근 시간을 직접 고르세요", "봉 기사가 활짝 웃었다. ‘이젠 막내 손잡고 등교할 수 있겠네요.’"],
+  ][perk];
+  const speeches = [
+    promises,
+    [
+      "신입에게 첫마디를 맡깁시다",
+      "방금 돌려받은 책상 열쇠를 건넸다. 신입이 손을 들었다. ‘그럼 내일 점심은 사장님이 사 주시나요?’ 모두 웃었다.",
+    ],
+  ];
+  return (
+    <div className={css.ceremony} data-ceremony>
+      <b>모눈 본사 취임식 · 사장님의 첫마디</b>
+      {speech < 0 ? (
+        speeches.map(([line], i) => (
+          <button data-speech={i} key={line} type="button" onClick={() => setSpeech(i)}>
+            {line}
+          </button>
+        ))
+      ) : (
+        <p aria-live="polite">
+          “{speeches[speech][0]}” {speeches[speech][1]}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export default function Game(events: GameEvents) {
+  const { state: s, book, ready, temporary, choose, restart, done } = useJourney(career, events);
+  const job = jobs[s.rank],
+    next = jobs[s.rank + 1],
+    progress = next ?? job;
+  const office = offices[s.rank],
+    destination = offices[s.rank + 1];
+  const scene = problem(s),
+    note = s.journal.at(-1);
+  const score = career.score(s);
+  return (
+    <section className={css.root} data-game="career" aria-label="모눈문구 직장 생활">
+      <div className={css.banner}>
+        <b>
+          모눈문구 <span>인사 파일</span>
+        </b>
+        <span>{done ? "최종 평가" : s.year + 1 + "년 차 / " + years + "년"}</span>
+      </div>
+      <div className={css.content}>
+        <div className={css.desk}>
+          <Office key={s.rank} {...s} />
+          <div className={css.location}>
+            {office.name} · {office.staff}명 · 거래처 {office.shops}곳
+          </div>
+          <div className={css.rank}>
+            <strong>{job.title}</strong>
+            <span>
+              연봉 <b>{cash(job.salary)}</b>
+            </span>
+          </div>
+          <div className={css.gauges}>
+            <Meter name="실력" value={s.skill} target={progress.skill} />
+            <Meter name="신뢰" value={s.trust} target={progress.trust} />
+            <Meter name="체력" value={s.stamina} target={10} />
+          </div>
+          <p className={css.goal}>
+            {next
+              ? next.title + " 승진 · 실력 " + next.skill + "과 신뢰 " + next.trust + " 필요"
+              : "최종 직급 달성 · 모눈문구 대표이사"}
+          </p>
+          {next && (
+            <p className={css.next}>
+              {destination.name}에서 {destination.project}
+              {next.title === "사장" ? " 첫마디 선택" : " 해금"} · 연봉 +{cash(next.salary - job.salary)}
+            </p>
+          )}
+          {s.perk >= 0 && (
+            <p className={css.perk}>
+              {perks[s.perk]} · {talents[s.perk]}
+            </p>
+          )}
+          <details className={css.letter} key={"letter-" + s.rank} open={done}>
+            <summary>{keepsakes[s.rank][0]}의 선물 열어보기</summary>
+            <strong>{keepsakes[s.rank][1]}</strong>
+            <p>“{keepsakes[s.rank][2]}”</p>
+          </details>
+        </div>
+        <div className={css.folder}>
+          <div aria-live="polite">
+            <p className={css.note} key={s.year}>
+              {note || "한 해에 한 가지씩 골라요. 12년 안에 실력과 신뢰를 쌓아 사장이 돼 보세요."}
+            </p>
+          </div>
+          {!done ? (
+            <>
+              <div className={css.story} key={scene.topic} aria-live="polite">
+                <h3>{scene.topic}</h3>
+                <p>
+                  <b>{scene.from}</b> “{scene.line}”
+                </p>
+              </div>
+              <div className={css.choices}>
+                {options(s).map((opt, i) => (
+                  <button
+                    type="button"
+                    data-action={i}
+                    key={i}
+                    disabled={!ready || opt.locked}
+                    onClick={() => choose(i)}
+                  >
+                    <span className={css.stamp}>{labels[i]}</span>
+                    <span>
+                      <b>{opt.title}</b>
+                      <small>
+                        {[change("실력", opt.skill), change("신뢰", opt.trust), change("체력", opt.stamina)]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        {opt.locked && " · 체력 부족, 휴식으로 회복"}
+                      </small>
+                      {s.year === 0 && <small>내년부터 {talents[i]} 추가</small>}
+                      {opt.bonus > 0 && <small>이 직급에서 한 번 · 성과급 +{cash(opt.bonus)}</small>}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div data-ending className={css.end} aria-live="polite">
+              <small>모눈문구 인사 발령 · {s.year}년 근속</small>
+              <h3>
+                {!next
+                  ? "사장님의 첫 출근!"
+                  : s.skill > s.trust
+                    ? "장인이 된 " + job.title
+                    : "동료가 먼저 찾는 " + job.title}
+              </h3>
+              {!next ? (
+                <Ceremony perk={s.perk} />
+              ) : (
+                <p>
+                  {next.title +
+                    "까지 남은 목표 · " +
+                    [
+                      s.skill < next.skill && "실력 +" + (next.skill - s.skill) + " (개발)",
+                      s.trust < next.trust && "신뢰 +" + (next.trust - s.trust) + " (협업)",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                </p>
+              )}
+              <dl>
+                <div>
+                  <dt>누적 세전 급여</dt>
+                  <dd>{cash(s.income)}</dd>
+                </div>
+                <div>
+                  <dt>경력 점수</dt>
+                  <dd>{score}점</dd>
+                </div>
+                <div>
+                  <dt>직전 / 최고</dt>
+                  <dd>
+                    {book.previous === null ? "첫 판" : book.previous + "점"} /{" "}
+                    {Math.max(book.best ?? 0, score)}점
+                  </dd>
+                </div>
+              </dl>
+              <button type="button" data-replay="same" onClick={() => restart(true)}>
+                같은 사건으로 재도전
+              </button>
+              <button type="button" data-replay="new" onClick={() => restart(false)}>
+                업무 순서를 바꿔 새로 입사
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+      <details className={css.history}>
+        <summary>인사 기록 · {s.year}건 · 승진과 점수 규칙</summary>
+        <p>
+          매년 한 가지를 고르면 그해 급여를 받고 최대 한 직급 올라요. 새 연봉은 승진 다음 해부터 받아요.
+          사장이 되면 취임식으로 끝나요. 체력이 부족할 때는 쉬어 가세요. 특별 프로젝트를 택하면 그해의 일반
+          업무는 팀이 대신해요.
+        </p>
+        <p>승진당 100점, 실력과 신뢰 중 낮은 값의 3배, 남은 체력, 누적 급여 1천만 원당 1점을 더해요.</p>
+        <ol>
+          {s.journal.map((item, i) => (
+            <li key={i}>
+              {i + 1}년 차 · {item}
+            </li>
+          ))}
+        </ol>
+        <b>받은 선물</b>
+        {keepsakes.slice(0, s.rank + 1).map(([name, item]) => (
+          <p key={name}>
+            {name} · {item}
+          </p>
+        ))}
+      </details>
+      <p className={css.save}>
+        가상의 회사와 급여 ·{" "}
+        {temporary ? "저장 공간을 쓸 수 없어 이 화면에서만 진행돼요" : "이 브라우저에 자동 저장"}
+      </p>
+    </section>
+  );
+}

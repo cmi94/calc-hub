@@ -1,0 +1,440 @@
+.game {
+  --ink: #4b2927;
+  --cocoa: #7d5141;
+  --cream: #fff2d5;
+  --chili: #ae372a;
+  --basil: #156451;
+  color: var(--ink);
+  background: var(--cream);
+  border: 2px solid var(--ink);
+  font-size: 14px;
+  font-weight: 550;
+  letter-spacing: -0.025em;
+  line-height: 1.4;
+  border-radius: 20px;
+  overflow: hidden;
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.game * {
+  min-width: 0;
+}
+.game button,
+.game summary {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.game button {
+  align-items: center;
+  justify-content: center;
+  display: flex;
+  border-radius: 10px;
+  padding: 8px;
+  gap: 5px;
+  background: #fffaf0;
+  min-height: 46px;
+  border: 1px solid #c79168;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 760;
+  transition: transform 0.1s;
+}
+.game button[aria-pressed="true"] {
+  background: #ffd269;
+  border-color: #8d4925;
+  box-shadow: inset 0 0 0 1px #8d4925;
+}
+.game button:disabled {
+  background: #eedfc2;
+  color: #785847;
+  cursor: default;
+}
+.game button:active:not(:disabled) {
+  transform: translateY(2px);
+}
+.game button:focus-visible,
+.game summary:focus-visible {
+  outline: 3px solid var(--basil);
+  outline-offset: 2px;
+}
+.game h3,
+.game p {
+  margin: 0;
+}
+.game small {
+  font-size: 12px;
+  color: var(--cocoa);
+}
+.game .primary {
+  width: 100%;
+  color: #fff8d8;
+  background: var(--chili);
+  font-size: 16px;
+  border-color: #71241e;
+  min-height: 50px;
+  box-shadow: 0 3px #71241e;
+}
+.belt,
+.belt div,
+.wallet,
+.mission,
+.news,
+.label,
+.step,
+.slip p,
+.speech,
+.unlock,
+.book p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.belt {
+  background: #4d2730;
+  padding: 11px clamp(10px, 3cqw, 24px);
+  color: var(--cream);
+  font-size: 13px;
+}
+.belt span {
+  color: #ffe4a9;
+  margin-left: 4px;
+}
+.belt div:last-child {
+  color: #ffd071;
+}
+.street {
+  display: block;
+  width: 100%;
+  max-height: 265px;
+  background: #74334a;
+}
+.wallet {
+  padding: 10px clamp(10px, 3cqw, 24px);
+  background: #703339;
+  color: #fff6d9;
+}
+.wallet b,
+.wallet strong {
+  display: block;
+}
+.wallet b {
+  font-size: 12px;
+  color: #ffd8a4;
+}
+.wallet strong {
+  font-size: clamp(19px, 4cqw, 26px);
+  font-weight: 900;
+}
+.wallet div:last-child {
+  text-align: right;
+}
+.mission {
+  padding: 9px clamp(10px, 3cqw, 24px);
+  background: #ffdb7e;
+  font-size: 13px;
+  font-weight: 800;
+  flex-wrap: nowrap;
+  justify-content: center;
+}
+.mission svg,
+.speech svg,
+.unlock svg {
+  flex-shrink: 0;
+}
+.floor {
+  padding: clamp(10px, 3cqw, 24px);
+  display: grid;
+  gap: 13px;
+  border: 0;
+  margin: 0;
+}
+.news {
+  font-size: 13px;
+  color: var(--chili);
+}
+.news span {
+  color: var(--cocoa);
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(12px, 3cqw, 24px);
+}
+.label {
+  font-weight: 800;
+}
+.label span {
+  color: var(--cocoa);
+  font-size: 12px;
+  font-weight: 600;
+}
+.choices,
+.shop,
+.options {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.choices {
+  margin-top: 6px;
+}
+.choices button,
+.shop button {
+  flex-direction: column;
+  gap: 2px;
+}
+.choices button {
+  padding: 6px 2px;
+}
+.choices small {
+  font-size: 11px;
+}
+.choices + .label {
+  margin-top: 14px;
+}
+.step {
+  margin-top: 6px;
+  display: grid;
+  grid-template-columns: 44px 1fr 44px 52px;
+}
+.step strong {
+  text-align: center;
+  font-size: 18px;
+}
+.slip {
+  padding: 12px;
+  background: #fffaf0;
+  border-radius: 10px;
+  border: 1px solid #ddbf91;
+  font-size: 13px;
+}
+.step + .slip {
+  margin-top: 10px;
+}
+.slip p + p {
+  margin-top: 5px;
+}
+.slip strong {
+  color: var(--chili);
+  font-size: 15px;
+}
+.slip blockquote {
+  border-top: 1px dashed #bb946c;
+  margin-top: 9px;
+  padding-top: 9px;
+  color: var(--basil);
+  font-size: 14px;
+  font-weight: 750;
+}
+.speech,
+.unlock {
+  padding: 14px;
+  border-radius: 12px;
+  gap: 10px;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+}
+.speech {
+  background: #ffdf95;
+}
+.speech p {
+  margin-top: 4px;
+}
+.fryer {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 85px 1fr;
+  gap: 8px;
+  padding: 9px;
+  border-radius: 12px;
+  background: #fff9e8;
+}
+.fryer > div {
+  text-align: center;
+}
+.fryer strong,
+.fryer b {
+  color: var(--chili);
+  font-weight: 850;
+}
+.scale {
+  height: 11px;
+  background: linear-gradient(90deg, #ecd0a2 0 35%, #e8871c 35% 65%, #914940 65%);
+  margin: 10px 8px;
+  border-radius: 8px;
+  position: relative;
+}
+.scale i {
+  display: block;
+  position: absolute;
+  width: 6px;
+  border-radius: 3px;
+  top: -3px;
+  height: 17px;
+  background: var(--ink);
+  transform: translateX(-50%);
+}
+.timing {
+  display: flex;
+  gap: 5px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.timing button {
+  font-size: 13px;
+  padding: 5px 8px;
+  min-height: 44px;
+}
+.timing button:first-child {
+  background: var(--basil);
+  color: #fff6de;
+  border-color: #135644;
+}
+.unlock {
+  color: #fff9d5;
+  background: var(--basil);
+}
+.unlock b {
+  font-size: 17px;
+}
+.options {
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+}
+.shop button span,
+.order span {
+  font-size: 12px;
+  color: var(--cocoa);
+  font-weight: 550;
+}
+.game .order {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  padding: 12px;
+}
+.order b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.order strong {
+  color: var(--basil);
+  font-size: 17px;
+}
+.finish,
+.alert {
+  display: grid;
+  gap: 10px;
+}
+.finish h3 {
+  font-weight: 850;
+  font-size: 19px;
+}
+.book {
+  font-size: 13px;
+}
+.book summary {
+  padding: 13px 0;
+  border-block: 1px solid #dfb579;
+  font-weight: 750;
+}
+.book p {
+  margin-top: 6px;
+}
+@container (width < 590px) {
+  .columns,
+  .shop {
+    grid-template-columns: 1fr;
+  }
+  .shop button {
+    flex-direction: row;
+    justify-content: space-between;
+    text-align: left;
+    flex-wrap: wrap;
+    padding: 10px;
+  }
+  .step + .slip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 16px;
+    padding: 9px;
+  }
+  .step + .slip p {
+    margin: 0;
+    font-size: 12px;
+  }
+  .step + .slip strong {
+    font-size: 13px;
+  }
+}
+@container (width < 360px) {
+  .belt,
+  .choices button,
+  .mission {
+    font-size: 12px;
+  }
+  .belt {
+    gap: 3px;
+  }
+  .choices button {
+    font-size: 13px;
+  }
+}
+@media (hover: hover) {
+  .game button:not(:disabled):hover {
+    filter: brightness(0.95);
+  }
+}
+@keyframes bob {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes smoke {
+  0% {
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+@keyframes train {
+  0% {
+    transform: translateX(-190px);
+  }
+  40%,
+  100% {
+    transform: translateX(160px);
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sizzle {
+    animation: bob 0.26s ease-in-out infinite;
+  }
+  .neighbor {
+    animation: bob 2s ease-in-out infinite;
+  }
+  .steam {
+    animation: smoke 1.65s ease-in-out infinite;
+  }
+  .train {
+    animation: train 7s linear infinite;
+  }
+  .unlock,
+  .street {
+    animation: arrive 0.5s ease-out;
+  }
+}

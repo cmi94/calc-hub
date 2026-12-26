@@ -1,3 +1,4 @@
+import LinkGame from "@/games/LinkGame";
 import type { Metadata } from "next";
 import CarInstallmentCalculator from "@/components/calculators/CarInstallmentCalculator";
 
@@ -14,6 +15,7 @@ export default function CarInstallmentPage() {
         <h1 className="text-2xl font-bold text-gray-900 mb-2 text-center">자동차 할부 계산기</h1>
         <p className="text-sm text-gray-500 text-center mb-8">월납입금 · 총이자 · 원리금균등상환</p>
         <CarInstallmentCalculator />
+      <LinkGame slug="dealer" />
       </div>
     </main>
   );

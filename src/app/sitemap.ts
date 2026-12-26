@@ -1,5 +1,8 @@
 import type { MetadataRoute } from "next";
 import { calculators } from "@/content/calculators";
+import { games } from "@/games/catalog";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
 export const dynamic = "force-static";
 
@@ -16,22 +19,17 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${SITE_URL}/contact`, lastModified: now, changeFrequency: "monthly", priority: 0.3 },
   ];
 
-  // guide 페이지가 없는 계산기 (재미 카테고리 + 단순 생활 계산기)
-  const NO_GUIDE_PATHS = new Set([
-    "/daily-fortune", "/lotto",
-    "/compatibility", "/random-menu",
-    "/bmi", "/dday", "/car-tax", "/electricity-bill",
-  ]);
+  const arcade = ["/games", ...games.map(g => "/games/" + g.slug)];
 
   const calculatorPages: MetadataRoute.Sitemap = calculators.flatMap((calc) => {
     const pages: MetadataRoute.Sitemap = [
       { url: `${SITE_URL}${calc.path}`, lastModified: now, changeFrequency: "monthly", priority: 0.9 },
     ];
-    if (!NO_GUIDE_PATHS.has(calc.path)) {
+    if (existsSync(join(process.cwd(), "src/app", calc.path.slice(1), "guide/page.tsx"))) {
       pages.push({ url: `${SITE_URL}${calc.path}/guide`, lastModified: now, changeFrequency: "monthly", priority: 0.7 });
     }
     return pages;
   });
 
-  return [...staticPages, ...calculatorPages];
+  return [...staticPages, ...calculatorPages, ...arcade.map(path=>({url:SITE_URL+path,lastModified:now}))];
 }

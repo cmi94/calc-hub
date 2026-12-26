@@ -1,3 +1,4 @@
+import LinkGame from "@/games/LinkGame";
 import type { Metadata } from "next";
 import LifeRemainingCalculator from "@/components/calculators/LifeRemainingCalculator";
 
@@ -14,6 +15,7 @@ export default function LifeRemainingPage() {
         <h1 className="text-2xl font-bold text-gray-900 mb-2 text-center">인생 남은 시간 계산기</h1>
         <p className="text-sm text-gray-500 text-center mb-8">내게 남은 날·시간·심장박동을 확인해보세요</p>
         <LifeRemainingCalculator />
+      <LinkGame slug="life" />
       </div>
     </main>
   );

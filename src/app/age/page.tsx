@@ -1,3 +1,4 @@
+import LinkGame from "@/games/LinkGame";
 import type { Metadata } from "next";
 import AgeCalculator from "@/components/calculators/AgeCalculator";
 import CalcPageLayout from "@/components/layout/CalcPageLayout";
@@ -14,6 +15,7 @@ export default function AgePage() {
   return (
     <CalcPageLayout calc={calc}>
       <AgeCalculator />
+      <LinkGame slug="life" />
     </CalcPageLayout>
   );
 }

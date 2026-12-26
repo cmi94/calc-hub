@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const NAV_ITEMS = [
+  { id: "games", label: "게임", href: "/games" },
   { id: "categories", label: "체급 전체", href: "/category" },
   { id: "about",      label: "소개",      href: "/about" },
   { id: "contact",    label: "문의",      href: "/contact" },
@@ -35,6 +36,7 @@ export default function Header() {
 
   const activeNav =
     pathname === "/"                   ? "home"
+    : pathname.startsWith("/games")    ? "games"
     : pathname.startsWith("/category") ? "categories"
     : pathname === "/about"            ? "about"
     : pathname === "/contact"          ? "contact"

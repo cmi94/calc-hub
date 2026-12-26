@@ -1,3 +1,4 @@
+import LinkGame from "@/games/LinkGame";
 import type { Metadata } from "next";
 import MortgageCalculator from "@/components/calculators/MortgageCalculator";
 import CalcPageLayout from "@/components/layout/CalcPageLayout";
@@ -14,6 +15,7 @@ export default function MortgagePage() {
   return (
     <CalcPageLayout calc={calc}>
       <MortgageCalculator />
+      <LinkGame slug="home" />
     </CalcPageLayout>
   );
 }

@@ -438,7 +438,7 @@ export default function HomeClient({ calculators }: { calculators: Calculator[] 
           margin: "0 0 36px", maxWidth: 640, letterSpacing: "-0.01em",
         }}>
           연봉·퇴직금·세금·대출·부동산까지. 한국인의 모든 계산을 한 곳에서.
-          체급별 랭킹으로 가장 많이 쓰는 계산기부터 바로.
+          <Link href="/games" style={{color:"var(--ds-orange)",fontWeight:800}}>게임으로 직접 해보기 →</Link>
         </p>
 
         {/* Search */}

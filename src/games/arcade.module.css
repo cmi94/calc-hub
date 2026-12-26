@@ -1,0 +1,236 @@
+.hub,
+.page {
+  color: var(--ds-ink);
+  margin: auto;
+  max-width: 1140px;
+  padding: 30px clamp(14px, 4%, 44px) 48px;
+  font-family: var(--ff-kr);
+}
+.hub h1 {
+  font-size: clamp(29px, 4vw, 42px);
+  font-weight: 900;
+  letter-spacing: -0.06em;
+  margin-bottom: 16px;
+}
+.hub h1 span {
+  color: var(--ds-orange);
+}
+.feature,
+.list a {
+  display: block;
+  overflow: hidden;
+  border-radius: 20px;
+  text-decoration: none;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.18s;
+}
+.feature {
+  background: #202042 url("/games-art/bun.png") center right/auto 100% no-repeat;
+  color: #fff5db;
+  image-rendering: pixelated;
+}
+.feature > div {
+  background: linear-gradient(90deg, #202042 12%, #202042ee 34%, transparent 73%);
+  padding: clamp(24px, 5vw, 54px);
+}
+.feature small {
+  font-size: 14px;
+  font-weight: 750;
+  color: #fccc80;
+}
+.feature h2 {
+  font-weight: 1000;
+  line-height: 1.2;
+  font-size: clamp(34px, 5vw, 57px);
+  margin: 4px 0 10px;
+  letter-spacing: -0.06em;
+}
+.feature p {
+  line-height: 1.55;
+  max-width: min(360px, 54%);
+  font-size: 16px;
+  color: #e3dff6;
+}
+.feature b {
+  display: inline-block;
+  margin-top: 24px;
+  padding: 12px 19px;
+  border-radius: 10px;
+  color: #2f1d33;
+  background: #ffcd5f;
+  box-shadow: 0 4px #b96136;
+}
+.list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 20px;
+}
+.list a {
+  background: var(--ds-bg-card);
+  border: 1px solid var(--ds-line);
+  color: var(--ds-ink);
+}
+.poster {
+  aspect-ratio: 2.04;
+  background-position: center;
+  background-size: cover;
+  image-rendering: pixelated;
+  padding: 12px;
+  display: flex;
+  align-items: flex-end;
+}
+.poster span {
+  display: inline-block;
+  background: #211d38df;
+  color: white;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.desc {
+  padding: 16px 18px 20px;
+}
+.desc h2 {
+  font-size: 19px;
+  letter-spacing: -0.05em;
+  font-weight: 850;
+}
+.desc p {
+  font-size: 14px;
+  color: var(--ds-muted-2);
+  margin-top: 6px;
+  line-height: 1.55;
+}
+.page {
+  max-width: 954px;
+  padding: 0 16px 46px;
+}
+.crumb,
+.return,
+.cross {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+.crumb {
+  padding: 14px 0;
+  justify-content: space-between;
+}
+.crumb h1 {
+  font-size: clamp(15px, 3vw, 20px);
+  font-weight: 850;
+  letter-spacing: -0.035em;
+  text-align: center;
+}
+.crumb span,
+.return span {
+  font-size: 12px;
+  color: var(--ds-muted-2);
+}
+.crumb a,
+.return a {
+  color: var(--ds-ink-soft);
+  font-weight: 750;
+}
+.crumb > * {
+  flex-shrink: 0;
+}
+.crumb h1 {
+  flex-shrink: 1;
+}
+.return {
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 18px 12px;
+  text-align: center;
+}
+.cross {
+  background: #232441;
+  color: #ffd86d;
+  margin: 20px auto 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  max-width: 650px;
+}
+.cross span {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.cross strong {
+  display: block;
+  color: white;
+  font-size: 15px;
+}
+.cross b {
+  margin-left: auto;
+  font-size: 20px;
+}
+@media (hover: hover) {
+  .feature:hover,
+  .list a:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-md);
+  }
+}
+@media (max-width: 800px) {
+  .list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .page {
+    padding-inline: 8px;
+  }
+  .feature {
+    background-position: 74% center;
+  }
+}
+@media (max-width: 590px) {
+  .hub {
+    padding-top: 16px;
+  }
+  .feature {
+    background-position: right top;
+    background-size: auto 180px;
+  }
+  .feature > div {
+    background: linear-gradient(transparent 114px, #202042 181px);
+    padding: 167px 20px 20px;
+  }
+  .feature p {
+    max-width: none;
+    font-size: 14px;
+  }
+  .feature b {
+    margin-top: 13px;
+  }
+  .list {
+    grid-template-columns: 1fr;
+  }
+  .list a {
+    display: grid;
+    grid-template-columns: 35% 1fr;
+    align-items: stretch;
+    border-radius: 14px;
+  }
+  .poster {
+    aspect-ratio: auto;
+    min-height: 116px;
+    padding: 6px;
+  }
+  .desc {
+    padding: 12px;
+  }
+  .desc h2 {
+    font-size: 16px;
+  }
+  .desc p {
+    font-size: 13px;
+  }
+  .crumb {
+    padding: 10px 5px;
+    gap: 5px;
+  }
+}

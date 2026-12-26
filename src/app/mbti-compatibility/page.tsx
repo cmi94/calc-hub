@@ -1,3 +1,4 @@
+import LinkGame from "@/games/LinkGame";
 import type { Metadata } from "next";
 import MbtiCompatibilityCalculator from "@/components/calculators/MbtiCompatibilityCalculator";
 
@@ -14,6 +15,7 @@ export default function MbtiCompatibilityPage() {
         <h1 className="text-2xl font-bold text-gray-900 mb-2 text-center">MBTI 궁합 계산기</h1>
         <p className="text-sm text-gray-500 text-center mb-8">두 MBTI 유형의 궁합 점수와 관계 유형 분석</p>
         <MbtiCompatibilityCalculator />
+      <LinkGame slug="love" />
       </div>
     </main>
   );

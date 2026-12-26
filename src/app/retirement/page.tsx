@@ -1,3 +1,4 @@
+import LinkGame from "@/games/LinkGame";
 import type { Metadata } from "next";
 import SeveranceCalculator from "@/components/calculators/SeveranceCalculator";
 import CalcPageLayout from "@/components/layout/CalcPageLayout";
@@ -14,6 +15,7 @@ export default function RetirementPage() {
   return (
     <CalcPageLayout calc={calc}>
       <SeveranceCalculator />
+      <LinkGame slug="chicken" />
     </CalcPageLayout>
   );
 }

@@ -1,3 +1,4 @@
+import LinkGame from "@/games/LinkGame";
 import type { Metadata } from "next";
 import SalaryCalculator from "@/components/calculators/SalaryCalculator";
 import CalcPageLayout from "@/components/layout/CalcPageLayout";
@@ -14,6 +15,7 @@ export default function SalaryPage() {
   return (
     <CalcPageLayout calc={calc}>
       <SalaryCalculator />
+      <LinkGame slug="career" />
     </CalcPageLayout>
   );
 }
