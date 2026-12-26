@@ -1557,3 +1557,139 @@
   left: auto;
   right: 10px;
 }
+
+.game button.customer {
+  position: absolute;
+  bottom: 0;
+  left: auto;
+  width: auto;
+  aspect-ratio: 0.51;
+  right: 50%;
+  height: 100%;
+  z-index: 2;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+.customer span {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  font-size: 12px;
+  border: 2px solid #432134;
+  background: #ffdd77;
+  color: #3e2030;
+  border-radius: 7px;
+  padding: 2px 7px;
+  box-shadow: 0 2px #422536;
+}
+.customer[data-packed="true"] span {
+  background: #a7fed4;
+}
+.game .customer:disabled,
+.game .talk:disabled {
+  opacity: 1;
+}
+.game button.talk {
+  font-size: clamp(12px, 3.7cqw, 16px);
+  padding: 6px 4px;
+  border-radius: 10px;
+  top: 10%;
+  background: var(--cream);
+  color: var(--ink);
+  line-height: 1.24;
+}
+.game button.talk:enabled {
+  background: #fff7ca;
+  box-shadow:
+    0 0 0 2px #ffb636,
+    0 3px #482c38;
+}
+.game .quiet {
+  position: absolute;
+  right: 4%;
+  top: 18%;
+  background: #272035e8;
+  color: #ffdda1;
+  padding: 9px 12px;
+  border: 2px solid #ac7751;
+  border-radius: 9px;
+  text-align: center;
+}
+.quiet small {
+  display: block;
+  color: white;
+  margin-top: 3px;
+}
+.game[data-mode="live"] .stop {
+  top: 6px;
+  padding: 4px 6px;
+  left: 4px;
+  pointer-events: none;
+}
+.game[data-mode="live"] .stop b {
+  font-size: 14px;
+}
+.game[data-mode="live"] .stop span {
+  font-size: 11px;
+}
+.game[data-mode="live"] .rack {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.game[data-mode="live"] .rack:has(button:nth-child(11)) {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.game[data-mode="live"] .rack:has(button:nth-child(5)) button {
+  min-height: 47px;
+}
+.rack canvas {
+  height: 22px;
+}
+.game .rack button[data-wanted="true"] {
+  background: #455436;
+  border-color: #b8ff99;
+  color: white;
+}
+@media (max-height: 700px) {
+  .game[data-mode="live"] .rack:has(button:nth-child(5)) button {
+    min-height: 35px;
+  }
+  .rack canvas {
+    height: 17px;
+  }
+  .rack button[data-fill] span {
+    display: none;
+  }
+}
+
+.game button[data-hand-off] {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 40px;
+  padding-block: 1px;
+}
+.guestFace {
+  width: 28px;
+  height: 33px;
+  image-rendering: pixelated;
+}
+.game button[data-fast-wait][aria-pressed="true"] {
+  background: #98edc4;
+  color: #1d4432;
+}
+@container (min-width:640px) {
+  .game button[data-hand-off] {
+    font-size: 11px;
+    padding-inline: 3px;
+  }
+  .guestFace {
+    width: 22px;
+    height: 26px;
+  }
+}

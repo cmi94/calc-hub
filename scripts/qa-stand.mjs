@@ -64,29 +64,69 @@ for (const [engine, width, height] of [
       }
     }
     await L('[data-tray][data-count="3"]').waitFor();
+    assert.equal(await L("[data-shelf]").count(), 10);
     assert.equal(await L("[data-pan][data-stage=empty]").count(), 3);
     assert.equal(await L("[data-early=true][data-warm=true]").count(), 3);
     await L('[data-batter="0"]').waitFor();
     assert.equal(await L("[data-round-event]").count(), 0);
     await beforeOpening();
     await shot("rack");
+    // Reproduce a second arrival while the third pastry is still warm. Only
+    // startServing captures this stream. No order is inserted or read ahead.
+    await L("[data-open-shop]").evaluate((button) => {
+      button.addEventListener(
+        "click",
+        () => {
+          const original = Math.random;
+          let seed = 1;
+          Math.random = () => {
+            seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+            return seed / 4294967296;
+          };
+          setTimeout(() => {
+            Math.random = original;
+          }, 0);
+        },
+        { once: true },
+      );
+    });
     await L("[data-open-shop]").tap();
     await L("[data-turn=play]").waitFor();
-    await L("[data-guest]").waitFor();
+    await L("[data-quiet]").waitFor();
+    const hud = L("[data-counter-status]");
+    const clock = () => hud.getAttribute("data-seconds").then(Number);
+    assert.equal(await clock(), 60);
     await L('[data-round-event="bun-bell"]').waitFor();
+    assert.equal(await L("[data-guest],[data-order-progress],[data-teams],[data-pack-guest]").count(), 0);
+    assert.equal(await hud.getAttribute("data-queue"), "0");
     await shot("incident");
     const heat = () => L("[data-shelf='0'] i").getAttribute("style");
     const before = await heat();
+    const stopped = await clock();
     await p.waitForTimeout(700);
     assert.equal(await heat(), before);
+    assert.equal(await clock(), stopped);
     await L("[data-pledge]").tap();
     await L("[data-pledge-progress]").waitFor();
+    const first = L('[data-guest="0"][data-left="2"]');
+    await first.waitFor();
+    assert.ok((await clock()) >= 56 && (await clock()) <= 58);
+    assert.match(await first.innerText(), /팥 2마리/);
+    assert.equal(await L("[data-shelf][data-fill]:enabled").count(), 0);
+    assert.equal(await L("[data-wanted=true]").count(), 3);
     await shot("play");
-    await L('[data-shelf="0"]').tap();
-    await L('[data-shelf="1"]').tap();
+    await L("[data-pack-guest]:enabled").tap();
     await L('[data-guest="0"][data-left="0"]').waitFor();
-    await B("다음 손님 바로 부르기").tap();
-    await L('[data-shelf="2"]').tap();
+    await L('[data-tray][data-count="1"]').waitFor();
+    assert.equal(await L("[data-pack-guest]").isDisabled(), true);
+    assert.equal(await L("[data-fill]").count(), 1);
+    await L("[data-next-guest]").tap();
+    await L('[data-guest="1"][data-left="2"]').waitFor({ timeout: 55000 });
+    await L("[data-hand-off]:enabled").tap();
+    await L('[data-guest="1"][data-left="1"]').waitFor();
+    await L('[data-tray][data-count="0"]').waitFor();
+    assert.match(await L("[data-turn-away]").innerText(), /품절.*마감/);
+    assert.ok((await clock()) > 0);
     await L("[data-turn-away]").tap();
     await L("[data-turn=close]").waitFor();
     await L("[data-ending]").waitFor();
@@ -123,7 +163,7 @@ for (const [engine, width, height] of [
       "PASS",
       engine.name(),
       width + "×" + height,
-      "준비 · 선반 3개 · 첫날 사건과 시간 정지 · 약속 성공 ·",
+      "미리 굽기 · 빈 골목과 시간 정지 · 손님에게 2마리 포장 · 매대 버튼으로 1마리 전달 · 품절 마감 · 약속 성공 ·",
       net,
       "· 마감 복원 · GM 시장 전환 · 두 번째 사건",
     );

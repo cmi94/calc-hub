@@ -16,11 +16,11 @@ const goals = {
   hot: "따뜻할 때 매대 판매",
   pre: "개점 전 쌓은 빵 판매",
   assist: "일손 요청",
-  bundle: "두 틀 이상 묶음 완판",
+  bundle: "두 마리 이상 한 봉지에 담아 완판",
   opening: "첫 팀부터 연속 완판",
   clean: "탄 빵 없이 빈 틀로 마감 · 완판",
   match: "취향 적중",
-  direct: "틀에서 바로 판매",
+  direct: "개점 후 구운 빵 판매",
 };
 type Goal = keyof typeof goals;
 type FairEvent = RoundEvent & { changes: Changes; goal: Goal; target: number };
@@ -85,7 +85,7 @@ export const events: FairEvent[] = [
     "duet",
     "합창단의 공연 간식",
     "공연 시작이 밀려 지도 선생님이 한 봉지에 여럿 담아 주면 포장비를 더 주겠대요. 기다릴 시간도 조금 생겼어요.",
-    "대기 0.8초 연장. 초록 틀 두 개 이상을 가로로 쓸어 주문을 끝내면 묶음 팁이 두 배예요.",
+    "대기 0.8초 연장. 두 마리 이상 한 번에 포장해 주문을 끝내면 묶음 팁이 두 배예요.",
     { patience: 800, bundle: 2 },
     "bundle",
     2,
@@ -94,7 +94,7 @@ export const events: FairEvent[] = [
     "wind",
     "강풍에 들린 천막",
     "비닐막이 바람에 찢어졌어요. 틈으로 찬바람이 스며드니 미리 꺼내 놓은 빵이 금방 식어요.",
-    "매대 온기 5초 단축. 손님 앞에서 구워서 바로 팔면 식을 걱정이 없어요.",
+    "매대 온기 5초 단축. 구워서 매대에 놓고 바로 포장하면 식을 걱정이 없어요.",
     { heat: -5 },
     "direct",
     6,
@@ -139,7 +139,7 @@ export const events: FairEvent[] = [
     "oven",
     "화구 시험 운전",
     "수리점에서 불길을 세게 바꿔 줬어요. 한눈팔면 진한 갈색을 지나 새까맣게 익겠네요.",
-    "한 면이 0.1초 빨리 익고 뒤집기와 판매 여유가 각각 0.45초 줄어요.",
+    "한 면이 0.1초 빨리 익고 뒤집기와 매대에 옮길 여유가 각각 0.45초 줄어요.",
     { bake: -100, window: -450 },
     "clean",
     3,
@@ -175,7 +175,7 @@ export const events: FairEvent[] = [
     "stamp",
     "시장 봉투 지원 행사",
     "시장 상인회가 포장 봉투를 지원해요. 한 팀의 빵을 한꺼번에 담아 줄 때마다 캠페인 지원금이 붙어요.",
-    "정가 판매 봉투와 할인 봉투 모두 오늘은 무료. 묶음 완판 팁이 세 배예요.",
+    "오늘은 포장 봉투가 무료예요. 묶음 완판 팁이 세 배예요.",
     { bag: 0, bundle: 3 },
     "bundle",
     1,
@@ -202,7 +202,7 @@ export const events: FairEvent[] = [
     "crisp",
     "시식회 준비로 좁아진 매대",
     "상인회에서 바삭한 꼬리 시식을 열어요. 접시 놓을 자리를 내주고 남은 빵틀은 약한 보온 불에 올려놨어요.",
-    "매대 한 칸은 비는 대로 돌려줘요. 뒤집기와 판매 여유 0.6초 연장. 여분보다 한 팀씩 굽는 솜씨를 봐요.",
+    "매대 한 칸은 비는 대로 돌려줘요. 뒤집기와 매대에 옮길 여유 0.6초 연장. 여분보다 한 팀씩 굽는 솜씨를 봐요.",
     { slots: -1, window: 600 },
     "direct",
     7,
@@ -265,7 +265,7 @@ export const events: FairEvent[] = [
     "dough",
     "묽어진 반죽",
     "납품된 반죽이 유난히 묽고 설탕도 많이 들어갔어요. 천천히 익다가 금세 눌어붙어 납품처 직원이 팔을 걷었어요.",
-    "한 면을 0.15초 더 굽고 뒤집기와 판매 여유 0.25초 단축. 도우미가 한 번 더 와요.",
+    "한 면을 0.15초 더 굽고 뒤집기와 매대에 옮길 여유 0.25초 단축. 도우미가 한 번 더 와요.",
     { bake: 150, window: -250, help: 1 },
     "clean",
     3,
@@ -334,10 +334,11 @@ export function blockedTask(s: Shift) {
   const fresh = Math.floor(s.stock[0] / 50) + s.slot.filter(Boolean).length;
   const supply = fresh + s.tray.filter(Boolean).length;
   if (
-    (card.goal === "direct" && fresh + s.sold - s.traySales < card.target) ||
+    (card.goal === "direct" &&
+      fresh + s.sold - s.preSold + s.tray.filter((b) => b && !b.early).length < card.target) ||
     (card.goal === "match" && s.matches + supply < card.target) ||
     (card.goal === "hot" && s.traySales - s.cold + supply < card.target) ||
-    (card.goal === "bundle" && s.bundles + Math.floor(fresh / 2) < card.target)
+    (card.goal === "bundle" && s.bundles + Math.floor(supply / 2) < card.target)
   )
     return "오늘 산 반죽으로는 수량이 모자라요 · 지금 있는 빵부터 팔아요";
   return "";
@@ -345,21 +346,10 @@ export function blockedTask(s: Shift) {
 export function taskWarning(s: Shift) {
   const card = current(s.shop);
   if (!card) return "";
-  const total = s.orders.reduce((n, o) => n + o.count, 0);
-  const capacity = {
-    hot: total,
-    direct: total,
-    pre: Math.min(total, s.preSold + s.tray.filter((b) => b?.early).length),
-    assist: Math.min(s.orders.length, 1 + s.shop.level + (card.changes.help ?? 0)),
-    match: s.orders.reduce((n, o) => n + (o.prefer === 15 ? 0 : o.count), 0),
-    bundle: s.orders.filter((o) => o.count >= 2).length,
-    opening: s.orders.length,
-    clean: s.orders.length,
-  }[card.goal];
   const block = blockedTask(s);
   if (block) return block;
-  if (capacity < card.target) return "지금 줄로는 약속을 못 지켜요 · 가격을 낮추거나 일감을 쉬어요";
-  if (card.goal === "pre") return "개점 전에 구워 둔 ★ 빵을 먼저 꺼내요";
+
+  if (card.goal === "pre") return "손님을 누르면 같은 맛의 ★ 빵부터 포장해요";
   return "";
 }
 export function taskResult(s: Shift) {
@@ -371,7 +361,7 @@ export function taskResult(s: Shift) {
     assist: s.assists.length,
     bundle: s.bundles,
     match: s.matches,
-    direct: s.sold - s.traySales - s.assists.filter((a) => a.job === "oven").length,
+    direct: s.sold - s.preSold,
     opening: s.orders.findIndex((o, i) => s.served[i] !== o.count),
     clean: s.burns || s.slot.some((c) => c && s.closed) ? 0 : s.perfect,
   }[card.goal];

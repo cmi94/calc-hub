@@ -19,7 +19,6 @@ import {
   replan,
   buy,
   purchase,
-  ordersFor,
   prices,
   need,
   settle,
@@ -112,10 +111,10 @@ describe("미리 구워 둔 매대", () => {
     expect(tap(s, 0)).toBe("miss");
     expect(s.tray.every((b) => !b)).toBe(true);
   });
-  it("빈자리가 없을 때 빵과 틀을 지키고 떨이 후 다시 올린다", () => {
+  it("빈자리가 없을 때 빵과 틀을 지키고 폐기 후 다시 올린다", () => {
     const s = stocked();
     beginPrep(s);
-    for (let n = 0; n < 4; n++) {
+    for (let n = 0; n < s.tray.length; n++) {
       bake(s);
       expect(shelve(s, 0)).toBe(true);
     }
@@ -127,7 +126,7 @@ describe("미리 구워 둔 매대", () => {
     expect(clearTray(s, 2)).toBe(false);
     expect(shelve(s, 0)).toBe(true);
     expect(s.tray[2]?.early).toBe(false);
-    expect(s).toMatchObject({ late: 1, gross: 200, sold: 0 });
+    expect(s).toMatchObject({ late: 1, gross: 0, sold: 0 });
   });
   it("다른 맛인 빵은 손님이나 가격이 바뀔 때까지 보관한다", () => {
     const s = stocked(undefined, 1);
@@ -240,15 +239,17 @@ describe("다음 영업의 사건", () => {
   });
   it("실제 조작 조건과 주문량, 도우미, 봉투비가 사건에 맞게 바뀐다", () => {
     expect(stocked(2).orders.map((o) => o.prefer)).toEqual([10, 20, 10, 20]);
-    expect(stocked(4).tray).toHaveLength(3);
+    expect(stocked(4).tray).toHaveLength(9);
     expect(hands(stocked(4))).toBe(3);
     const s = stocked(15);
     bake(s);
     tap(s, 0);
+    expect(takeFromTray(s, 0)).toBe(true);
     expect(fee(s)).toBe(300);
     const a = stocked(22);
     bake(a);
     tap(a, 0);
+    expect(takeFromTray(a, 0)).toBe(true);
     expect(fee(a)).toBe(360);
     const b = stocked(11);
     tap(b, 0);
@@ -262,7 +263,7 @@ describe("다음 영업의 사건", () => {
       const s = stocked(i);
       expect(current(s.shop)).toBe(events[i]);
       expect(s.period).toBe(6000 + (events[i].changes.patience ?? 0));
-      expect(s.tray.length).toBe(4 + (events[i].changes.slots ?? 0));
+      expect(s.tray.length).toBe(10 + (events[i].changes.slots ?? 0));
       expect(s.ordered).toBe(true);
       changeSign(s, 0);
       expect(current(s.shop)).toBe(events[i]);
@@ -277,7 +278,7 @@ it("판매가를 바꾸거나 도구를 사도 오늘 산 재료와 추가 일�
   s.pledged = true;
   expect(taskWarning(s)).toBe("");
   const costly = replan(s, { ...s.shop, cash: 100000 }, 4);
-  expect(taskWarning(costly)).toContain("약속을 못");
+  expect(taskWarning(costly)).toBe("");
   const next = replan(costly, buy(costly.shop, 0), 1);
   expect(next.shop.tools).toContain(0);
   expect(next).toMatchObject({ ordered: true, pledged: true, stock: s.stock, invoice: s.invoice });
@@ -300,8 +301,8 @@ describe("준비와 영업의 경계", () => {
       expect(revealIncident(prep, shop)).toBe(true);
       const active = shift(shop, 1);
       expect(current(prep.shop)).toEqual(events[n]);
-      expect(prep.period).toBe(active.period);
-      expect(prep.orders).toEqual(active.orders);
+      expect(prep.period).toBe(11000 + (events[n].changes.patience ?? 0));
+      expect(prep.orders).toEqual([]);
       expect(prep.tray).toHaveLength(active.tray.length);
       expect(revealIncident(prep, shop)).toBe(false);
     },
@@ -311,15 +312,16 @@ describe("준비와 영업의 경계", () => {
     const s = prepareDay(shop);
     purchase(s, standardCart(s));
     beginPrep(s);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 10; i++) {
       bake(s);
       expect(shelve(s, 0)).toBe(true);
     }
     startServing(s);
     revealIncident(s, shop);
-    expect(s.tray.filter(Boolean)).toHaveLength(4);
+    expect(s.tray.filter(Boolean)).toHaveLength(10);
+    tick(s, 3800);
     takeFromTray(s, 0);
-    expect(s.tray).toHaveLength(3);
+    expect(s.tray).toHaveLength(9);
     expect(s.tray.every(Boolean)).toBe(true);
   });
   it("게임마스터는 전날 입소문을 알리되 팀 수나 당일 사건은 공개하지 않는다", () => {
@@ -358,7 +360,7 @@ it("미리 구운 빵이 충분하면 손님 부족은 일감을 막지 않는�
   startServing(s);
   s.orders = s.orders.slice(0, 1);
   expect(blockedTask(s)).toBe("");
-  expect(taskWarning(s)).toContain("지금 줄");
+  expect(taskWarning(s)).toContain("손님을 누르면");
 });
 
 describe("개점 전에는 주문도 손님도 없다", () => {
@@ -383,13 +385,13 @@ describe("개점 전에는 주문도 손님도 없다", () => {
         expect(tap(s, 0)).toBeUndefined();
         expect(callNext(s)).toBe(false);
         expect(startServing(s)).toBe(true);
-        expect(s.orders).toEqual(ordersFor(s.shop, s.tier));
+        expect(s.orders).toEqual([]);
         expect(startServing(s)).toBe(false);
       });
     },
   );
   it("미리 구운 슈크림은 주문과 무관하게 매대에 있고 개점한 뒤 팥 주문에는 못 판다", () => {
-    const s = prepareDay({ ...initial(), level: 1, day: 2 });
+    const s = prepareDay({ ...initial(), level: 1, day: 2 }, 0);
     expect(purchase(s, [2, 1, 1, 0, 0, 0])).toBe(true);
     expect(beginPrep(s)).toBe(true);
     s.selected = 1;
@@ -400,7 +402,8 @@ describe("개점 전에는 주문도 손님도 없다", () => {
     expect(s.orders).toEqual([]);
     expect(s.sold).toBe(0);
     expect(s.tray.filter(Boolean)).toHaveLength(3);
-    expect(startServing(s)).toBe(true);
+    expect(startServing(s, () => 0)).toBe(true);
+    tick(s, 2800);
     expect(s.orders[0].menu).toBe(0);
     expect(takeFromTray(s, 0)).toBe(false);
     expect(s.tray[0]?.menu).toBe(1);

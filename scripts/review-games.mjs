@@ -28,6 +28,10 @@ function digest(paths) {
   return hash.digest("hex");
 }
 const evidence = [
+  "rush.md",
+  "rush-qa.md",
+  "rush-play-check.md",
+  "rush-touch-check.md",
   "opening.md",
   "opening-qa.md",
   "bun-opening-check.md",
@@ -141,7 +145,9 @@ checkRounds();
 checkBenchmarks();
 checkPlaytime();
 function checkUiReview() {
-  for (const [name, games, count] of [
+  for (const [name, games, count, start = 1] of [
+    ["rush-play-check", 1, 10],
+    ["rush-touch-check", 1, 10, 11],
     ["bun-opening-check", 1, 20],
     ["reset-work-check", 3, 10],
     ["reset-story-check", 3, 10],
@@ -158,11 +164,12 @@ function checkUiReview() {
       .filter((line) => /^\| \d+ /.test(line));
     assert.equal(rows.length, games * count, name + " 검수 회차 누락");
     rows.forEach((line, index) => {
-      assert.equal(Number(line.match(/^\| (\d+) /)?.[1]), (index % count) + 1, name + " 검수 번호");
+      assert.equal(Number(line.match(/^\| (\d+) /)?.[1]), (index % count) + start, name + " 검수 번호");
       if (
         name === "bun-stock-check" ||
         name === "bun-opening-check" ||
         name.startsWith("event-") ||
+        name.startsWith("rush-") ||
         name.startsWith("reset-")
       )
         assert.match(

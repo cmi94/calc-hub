@@ -6,7 +6,7 @@ import Stock from "./Stock";
 import { TurnBar } from "../TurnBar";
 import { RoundCard } from "../RoundCard";
 import { current, taskResult, taskFor, taskWarning, blockedTask, goalUnit } from "./events";
-import { pastry } from "./art";
+import { pastry, paintGuest } from "./art";
 import {
   assist,
   fee,
@@ -14,13 +14,18 @@ import {
   startServing,
   warmth,
   warmMs,
-  takeFromTray,
+  packGuest,
+  streetTime,
+  streetNews,
+  patience,
+  waiting,
+  exhausted,
+  closeEarly,
   clearTray,
   shelve,
   menuCount,
   soldOut,
   turnAway,
-  canMake,
   pack,
   available,
   hands,
@@ -30,7 +35,6 @@ import {
   challenge,
   callNext,
   market,
-  passers,
   lostTeams,
   changeSign,
   duration,
@@ -71,9 +75,20 @@ const actions = {
   front: "앞면 굽는 중",
   back: "뒷면 굽는 중",
   flip: "뒤집기!",
-  ready: "팔기!",
+  ready: "매대에 놓기",
   burn: "탄 빵 치우기",
 };
+function GuestFace({ who, happy }: { who: number; happy: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const c = ref.current?.getContext("2d");
+    if (c) {
+      c.clearRect(0, 0, 48, 56);
+      paintGuest(c, 24, 56, 0, who, happy);
+    }
+  }, [who, happy]);
+  return <canvas ref={ref} width="48" height="56" aria-hidden className={css.guestFace} />;
+}
 function Fish({ state, menu = 0, grams = 0 }: { state: Phase; menu?: number; grams?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -108,6 +123,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
     paused: false,
     incident: false,
     slow: false,
+    fast: false,
     ready: false,
     msg: "",
     memory: false,
@@ -132,8 +148,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
     calc = mode === "profit";
   const stall = stops[p.level],
     idx = indexOfGuest(s),
-    order = s.orders.at(idx),
-    next = s.orders[idx + 1];
+    order = s.orders.at(idx);
   const display = mode === "result" ? s.shop : p;
   const level = display.level;
   const q = order ? request(s) : null,
@@ -162,7 +177,31 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
   const rackReady = s.tray.filter((b) => !!order && b?.menu === order.menu).length;
   const markdown = discountFor === idx && s.tray.some(Boolean);
   const leftToMake = Math.max(0, need(s) - cooking - rackReady);
-  const lower = live && !s.preparing && !finished && (s.elapsed % s.period) / s.period >= 0.72;
+  const lower = !!order && !finished && patience(s) < 3000;
+  const seconds = Math.ceil((duration(s) - s.elapsed) / 1000);
+  const readyToPack = !!order && !finished && rackReady > 0 && !state.paused;
+  const give = () => {
+    if (readyToPack && !state.paused && packGuest(s, idx)) {
+      fx("sale");
+      setMarkdown(false);
+      repaint();
+    }
+  };
+  const packed = s.lastPack?.buyer === idx && s.elapsed - s.lastPack.at < 1000;
+  const packLabel =
+    finished && order
+      ? guests[order.who] + "에게 전달 완료"
+      : order && !rackReady
+        ? guests[order.who] + " · " + menus[order.menu].name + " 준비 중"
+        : order
+          ? guests[order.who] +
+            "에게 " +
+            menus[order.menu].name +
+            " " +
+            Math.min(rackReady, need(s)) +
+            "마리 포장해 주기"
+          : "";
+
   const shortage = soldOut(s);
   const poured = stages.some((stage) => stage.name === "fill");
   const noFlour = s.stock[0] < 50 && !poured;
@@ -176,15 +215,16 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
   );
   const skim = !!order && s.portion === 10 && order.prefer !== 10 && !finished;
   const skimWarning =
-    lostTeams(s) === 3
-      ? "속이 아쉬워 내일 3팀이 쉬어 가요"
-      : "요청 없이 10g을 준 빵 3마리마다 내일 한 팀 줄어요";
+    lostTeams(s) === 3 ? "속이 아쉽다는 소문이 나고 있어요" : "속을 계속 적게 담으면 내일 발길이 뜸해져요";
   function nextAction() {
     if (stages.some((p) => p.name === "burn")) return "까맣게 탄 빵을 눌러 틀을 비워요";
     if (s.preparing && s.tray.every(Boolean)) return "매대가 가득 찼어요 · 영업을 시작해요";
-    if (markdown) return "떨이할 빵을 골라요 · 한 마리 200원";
+    if (packed && s.until > s.elapsed) return s.hint;
+    if (markdown) return "매대에서 버릴 빵을 눌러요 · 돈은 받지 못해요";
     if (s.preparing && s.until > s.elapsed) return s.hint;
     if (!order) {
+      if (!s.preparing && s.until > s.elapsed) return s.hint;
+      if (s.tray.every(Boolean)) return "매대가 가득 찼어요 · 손님을 기다려요";
       if (poured)
         return flavorLeft < s.portion
           ? "속이 부족해요 · 양을 줄이거나 맛을 바꿔요"
@@ -192,23 +232,28 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
       if (stages.some((p) => p.name === "ready")) return "초록 틀을 눌러 매대에 올려요";
       if (stages.some((p) => p.name === "flip")) return "노란 틀을 눌러 뒤집어요";
       if (s.slot.some(Boolean)) return "굽고 있어요 · 초록색이 되면 매대에 올려요";
-      if (noFlour || !s.stock.slice(1).some((g) => g >= 10)) return "더 구울 재료가 없어요 · 영업을 시작해요";
+      if (noFlour || !s.stock.slice(1).some((g) => g >= 10))
+        return s.preparing
+          ? "더 구울 재료가 없어요 · 영업을 시작해요"
+          : exhausted(s)
+            ? "모두 팔렸어요 · 일찍 마감할 수 있어요"
+            : "남은 빵을 팔며 손님을 기다려요";
       return "구워 둘 맛을 고르고 빈 틀에 반죽을 부어요";
     }
     if (shortage) return missing + " 품절 · 손님에게 알려 주세요";
-    if (!finished && rackReady > 0 && !poured)
-      return "매대에 " + menus[order.menu].name + " " + rackReady + "마리 · 빵을 눌러 담아요";
-    if (s.hold && s.tray.every(Boolean)) return "매대가 꽉 찼어요 · 판매로 바꾸거나 한 칸 비워요";
-    if (s.hold && !poured && (!finished || next)) return "초록 틀을 누르면 매대로 옮겨요";
+    if (readyToPack)
+      return (
+        guests[order.who] +
+        " 또는 포장 버튼을 눌러 " +
+        menus[order.menu].name +
+        " " +
+        Math.min(rackReady, need(s)) +
+        "마리를 포장해요"
+      );
+    if (s.tray.every(Boolean)) return "매대가 꽉 찼어요 · 자리를 비워 주세요";
     if (!finished && !poured && (noFlour || s.stock[order.menu + 1] < 10) && cooking)
       return "틀에 남은 빵부터 마저 구워요";
-    if (
-      !finished &&
-      !s.hold &&
-      (leftToMake > 0 || poured) &&
-      s.selected !== order.menu &&
-      s.stock[order.menu + 1] >= 10
-    )
+    if (!finished && (leftToMake > 0 || poured) && s.selected !== order.menu && s.stock[order.menu + 1] >= 10)
       return menus[order.menu].name + " 버튼을 눌러 맛을 바꿔요";
     if (poured && flavorLeft < 10) return "다른 속을 골라 분홍 틀에 넣어요";
     if ((poured || cooking < need(s)) && flavorLeft < s.portion && flavorLeft >= 10)
@@ -216,10 +261,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
     if (poured) return "분홍 틀을 다시 눌러 " + menus[s.selected].name + " " + s.portion + "g을 넣어요";
     if (s.until > s.elapsed) return s.hint;
     if (skim && cooking < need(s)) return skimWarning;
-    if (finished)
-      return next
-        ? "다음 주문은 " + menus[next.menu].name + " " + next.count + "마리"
-        : "마지막 주문까지 끝났어요!";
+    if (finished) return "포장 완료! · " + (waiting(s) ? "다음 손님이 기다려요" : "인사를 건네 보세요");
     if (
       order.prefer !== 15 &&
       s.portion !== order.prefer &&
@@ -229,8 +271,8 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
       return "♥ " + order.prefer + "g을 담으면 팁이 더 붙어요";
     if (need(s) > s.slot.length && available(s, "oven")) return "틀이 부족해요! 진우에게 한 마리를 맡겨요";
     return auto
-      ? "반죽과 속을 넣어요 · 뒤집기는 자동 · 초록 팔기"
-      : "반죽 → 속 넣기 → 노랑 뒤집기 → 초록 팔기";
+      ? "반죽과 속을 넣어요 · 뒤집기는 자동 · 초록 매대에 놓기"
+      : "반죽 → 속 넣기 → 노랑 뒤집기 → 초록 매대에 놓기";
   }
   const tip = nextAction();
   const mission = challenge(s);
@@ -340,6 +382,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
     }
     if (state.paused || i < 0 || i >= state.s.slot.length) return;
     if (state.mode !== "live") return;
+    state.fast = false;
     const sound = tap(state.s, i);
     if (sound) fx(sound);
     repaint();
@@ -408,7 +451,9 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
               repaint();
               return;
             }
-            tick(day, Math.min(delta, 120) * (state.slow ? 0.65 : 1));
+            if (day.preparing || day.orders[indexOfGuest(day)] || day.slot.some(Boolean)) state.fast = false;
+            tick(day, Math.min(delta, 120) * (state.fast ? 3 : state.slow ? 0.65 : 1));
+            if (day.closed || day.orders[indexOfGuest(day)]) state.fast = false;
             budget += delta;
             if (day.closed) {
               setMarkdown(false);
@@ -550,83 +595,110 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
       <div className={css.lane} hidden={done || mode === "resume"}>
         <div className={css.stage} ref={host} aria-hidden />
         <div className={css.stop}>
-          <span>{s.preparing ? "개점 전" : live ? "마감까지" : weather[(display.day - 1) % 4]}</span>
-          <b>
-            {s.preparing
-              ? "미리 굽기"
-              : live
-                ? Math.ceil((duration(s) - s.elapsed) / 1000) + "초"
-                : display.day + "일째"}
-          </b>
+          <span>
+            {s.preparing ? "개점 전" : live ? streetTime(s) + " 영업 중" : weather[(display.day - 1) % 4]}
+          </span>
+          <b>{s.preparing ? "미리 굽기" : live ? "남은 " + seconds + "초" : display.day + "일째"}</b>
         </div>
         {live && order ? (
-          <div className={css.talk} data-guest={idx} data-left={need(s)} data-who={order.who}>
-            <b>
-              {state.paused
-                ? "잠깐 쉬어요"
-                : need(s)
-                  ? menus[order.menu].name +
-                    " " +
-                    need(s) +
-                    "마리 " +
-                    ["주세요!", "부탁해요!", "포장이요!", "달라냥!"][order.who]
-                  : reply}
-            </b>
-            <small>
-              {guests[order.who] +
-                " · " +
-                won(price(order.tier, order.menu)) +
-                (order.prefer !== 15 && !finished ? " · " + order.prefer + "g♥" : "")}
-            </small>
-            {!finished && !state.paused && (
-              <span
-                className={css.bag}
-                data-order-progress={s.served[idx]}
-                aria-label={
-                  "주문 " +
-                  order.count +
-                  "마리 중 " +
-                  s.served[idx] +
-                  "마리 전달, " +
-                  Math.min(need(s), cooking) +
-                  "마리 조리 중"
-                }
-              >
-                {Array.from({ length: order.count }, (_, i) => {
-                  const filled = i < s.served[idx],
-                    inPan = i < s.served[idx] + cooking;
-                  return (
-                    <svg
-                      key={i}
-                      viewBox="0 0 28 16"
-                      aria-hidden="true"
-                      data-state={filled ? "sold" : inPan ? "cooking" : "empty"}
-                    >
-                      <path
-                        d="M2 3 8 6Q16 -4 26 8 16 20 8 10L2 13Z"
-                        strokeWidth="1.6"
-                        strokeLinejoin="round"
-                        stroke="currentColor"
-                      />
-                      {filled ? (
-                        <path d="m12 8 3 3 6-6" stroke="#fff" strokeWidth="2" fill="none" />
-                      ) : (
-                        <circle cx="20" cy="7" r="1.3" fill="currentColor" />
-                      )}
-                    </svg>
-                  );
-                })}
-                {lower && <b>곧 출발</b>}
-              </span>
-            )}
-            {live && !s.preparing && (
-              <progress
-                data-impatient={lower}
-                aria-label="손님 대기 시간"
-                value={1 - (s.elapsed % s.period) / s.period}
-                max="1"
-              />
-            )}
+          <>
+            <button
+              type="button"
+              key={idx}
+              data-pack-guest
+              data-packed={packed || finished}
+              aria-label={packLabel}
+              disabled={!readyToPack}
+              className={css.customer}
+              onClick={give}
+            >
+              {(readyToPack || packed || finished) && (
+                <span>{finished ? "✓ 전달" : packed ? need(s) + "마리 남음" : "포장 ↓"}</span>
+              )}
+            </button>
+            <button
+              type="button"
+              className={css.talk}
+              onClick={give}
+              disabled={!readyToPack}
+              data-guest={idx}
+              data-left={need(s)}
+              data-who={order.who}
+            >
+              <b>
+                {state.paused
+                  ? "잠깐 쉬어요"
+                  : need(s)
+                    ? menus[order.menu].name +
+                      " " +
+                      need(s) +
+                      "마리 " +
+                      ["주세요!", "부탁해요!", "포장이요!", "달라냥!"][order.who]
+                    : packed
+                      ? "포장 고마워요!"
+                      : reply}
+              </b>
+              <small>
+                {guests[order.who] +
+                  " · " +
+                  won(price(order.tier, order.menu)) +
+                  (order.prefer !== 15 && !finished ? " · " + order.prefer + "g♥" : "")}
+              </small>
+              {!finished && !state.paused && (
+                <span
+                  className={css.bag}
+                  data-order-progress={s.served[idx]}
+                  aria-label={
+                    "주문 " +
+                    order.count +
+                    "마리 중 " +
+                    s.served[idx] +
+                    "마리 전달, " +
+                    Math.min(need(s), cooking) +
+                    "마리 조리 중"
+                  }
+                >
+                  {Array.from({ length: order.count }, (_, i) => {
+                    const filled = i < s.served[idx],
+                      inPan = i < s.served[idx] + cooking;
+                    return (
+                      <svg
+                        key={i}
+                        viewBox="0 0 28 16"
+                        aria-hidden="true"
+                        data-state={filled ? "sold" : inPan ? "cooking" : "empty"}
+                      >
+                        <path
+                          d="M2 3 8 6Q16 -4 26 8 16 20 8 10L2 13Z"
+                          strokeWidth="1.6"
+                          strokeLinejoin="round"
+                          stroke="currentColor"
+                        />
+                        {filled ? (
+                          <path d="m12 8 3 3 6-6" stroke="#fff" strokeWidth="2" fill="none" />
+                        ) : (
+                          <circle cx="20" cy="7" r="1.3" fill="currentColor" />
+                        )}
+                      </svg>
+                    );
+                  })}
+                  {lower && <b>곧 출발</b>}
+                </span>
+              )}
+              {live && !s.preparing && (
+                <progress
+                  data-impatient={lower}
+                  aria-label="손님 대기 시간"
+                  value={patience(s) / s.period}
+                  max="1"
+                />
+              )}
+            </button>
+          </>
+        ) : live && !s.preparing ? (
+          <div className={css.quiet} data-quiet>
+            <b>{streetNews(s)}</b>
+            <small>{seconds <= 5 ? "곧 문을 닫아요" : "손님을 기다리는 중"}</small>
           </div>
         ) : (
           <div className={css.shutter} data-before-open>
@@ -673,7 +745,9 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                   {mission.title} · {mission.what}
                 </span>
                 <b>
-                  {mission.done > mission.target ? mission.done + " ✓" : mission.done + "/" + mission.target}
+                  {mission.pass && mission.done > mission.target
+                    ? mission.done + " ✓"
+                    : mission.done + "/" + mission.target}
                 </b>
               </div>
               <span
@@ -701,14 +775,20 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
               )}
             </div>
             {mission.night === 3 && (
-              <p className={css.note}>마감 때 빈 틀로 끝내요. 할인하거나 버리면 도장을 놓쳐요.</p>
+              <p className={css.note}>
+                {mission.clean
+                  ? "오늘 하루 할인과 폐기가 모두 0마리여야 도장을 받아요."
+                  : "할인 " + s.cold + "마리 · 폐기 " + mission.waste + "마리로 오늘은 도장을 놓쳤어요."}
+              </p>
             )}
-            <div className={css.status} data-counter-status>
+            <div className={css.status} data-counter-status data-seconds={seconds} data-queue={waiting(s)}>
               {live && (
                 <span className={css.ticket}>
                   <span className={css.shortTurn}>{s.preparing ? "준비" : "운영"} · </span>
                   {!order
-                    ? "미리 굽기"
+                    ? s.preparing
+                      ? "미리 굽기"
+                      : streetNews(s)
                     : finished
                       ? reply
                       : menus[order.menu].name +
@@ -716,9 +796,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                         need(s) +
                         "마리" +
                         (order.prefer === 15 ? "" : " · " + order.prefer + "g♥")}
-                  <b>
-                    {s.preparing ? "개점 전" : Math.ceil((s.period - (s.elapsed % s.period)) / 1000) + "초"}
-                  </b>
+                  <b>{s.preparing ? "개점 전" : "마감 " + seconds + "초"}</b>
                 </span>
               )}
               <b>
@@ -773,7 +851,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                     repaint();
                   }}
                 >
-                  운영 시작 · 손님 받기<small>영업 중에는 재료를 더 살 수 없어요</small>
+                  운영 시작 · 손님 받기<small>17시~22시 · 영업 중엔 장을 볼 수 없어요</small>
                 </button>
                 <button
                   data-bake-ahead
@@ -840,7 +918,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                 : setup
                   ? !s.ordered
                     ? "가격표를 보고 장을 보세요 · 장사 중엔 더 살 수 없어요"
-                    : "문을 열면 손님이 와요 · 먼저 구워 둬도 좋아요"
+                    : "기본 속도 60초 영업 · 여유 있을 때 미리 구워 둬요"
                   : state.paused
                     ? "계속을 눌러 이어서 장사하세요"
                     : tip}
@@ -865,17 +943,9 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                       운영 시작
                     </button>
                   ) : (
-                    <button
-                      data-keep
-                      disabled={state.paused}
-                      aria-pressed={s.hold}
-                      onClick={() => {
-                        s.hold = !s.hold;
-                        setMarkdown(false);
-                        repaint();
-                      }}
-                    >
-                      {s.hold ? "쌓기 중 · 판매로" : "매대에 쌓기"}
+                    <button data-hand-off disabled={!readyToPack} onClick={give}>
+                      {order && <GuestFace who={order.who} happy={finished} />}
+                      {finished ? "포장 완료" : order ? guests[order.who] + "에게 포장" : "손님 대기 중"}
                     </button>
                   )}
                   <span>
@@ -890,7 +960,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                       disabled={state.paused || !s.tray.some(Boolean)}
                       onClick={() => setMarkdown(markdown ? false : idx)}
                     >
-                      {markdown ? "취소" : "떨이 200원"}
+                      {markdown ? "취소" : "빵 버리기"}
                     </button>
                   )}
                 </div>
@@ -906,7 +976,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                         data-early={b?.early}
                         data-warm={b ? heat > 0 : undefined}
                         data-wanted={!!fit}
-                        disabled={state.paused || !b || s.preparing || (!markdown && !fit)}
+                        disabled={state.paused || !b || s.preparing || !markdown}
                         aria-label={
                           b
                             ? i +
@@ -918,13 +988,13 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                               "g · " +
                               (b.early ? "개점 전 · " : "") +
                               (heat > 0 ? "따뜻함" : "식음 200원 할인") +
-                              (markdown ? " · 200원 떨이" : fit ? " · 주문에 담기" : "")
+                              (markdown ? " · 버리기" : fit ? " · 주문한 맛" : "")
                             : i + 1 + "번 빈 매대"
                         }
                         onClick={() => {
                           if (state.paused) return;
-                          if (markdown ? clearTray(s, i) : takeFromTray(s, i)) {
-                            fx("sale");
+                          if (markdown && clearTray(s, i)) {
+                            fx("flip");
                             setMarkdown(false);
                             repaint();
                           }
@@ -941,7 +1011,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                               </i>
                             )}
                             <Fish state="ready" />
-                            <span>{markdown ? "떨이" : heat <= 0 ? "−200원" : fit ? "담기" : "보관"}</span>
+                            <span>{markdown ? "버리기" : heat <= 0 ? "−200원" : fit ? "주문" : "보관"}</span>
                             <i style={{ width: heat * 100 + "%" }} />
                           </>
                         ) : (
@@ -972,7 +1042,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                       s.selected === order.menu &&
                       stages.slice(0, i).filter((p) => p.name === "empty").length < leftToMake,
                     word =
-                      stage.name === "ready" && (s.hold || !need(s) || item?.menu !== order?.menu)
+                      stage.name === "ready"
                         ? "매대에 놓기"
                         : stage.name === "fill"
                           ? flavorLeft < 10
@@ -1051,22 +1121,53 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                       repaint();
                     }}
                   >
-                    {missing} 품절 알리고{" "}
-                    {s.orders.slice(idx + 1).some((o) => canMake(s, o.menu)) ? "다음 손님 받기" : "마감하기"}
+                    {missing} 품절 알리고 {exhausted(s) ? "마감하기" : "보내기"}
                   </button>
-                ) : finished && !s.slot.some(Boolean) ? (
+                ) : !finished && exhausted(s) ? (
+                  <button
+                    className={css.call}
+                    data-close-early
+                    disabled={state.paused}
+                    onClick={() => {
+                      closeEarly(s);
+                      repaint();
+                    }}
+                  >
+                    재료 소진 · 조기 마감
+                  </button>
+                ) : finished ? (
                   <button
                     disabled={state.paused}
                     className={css.call}
+                    data-next-guest
                     onClick={() => {
                       callNext(s);
                       repaint();
                     }}
                   >
-                    {next ? "다음 손님 바로 부르기" : "막차 보내고 마감하기"}
+                    {waiting(s) ? "인사하고 다음 손님 받기" : "인사하고 배웅하기"}
+                  </button>
+                ) : !order ? (
+                  <button
+                    className={css.call}
+                    data-fast-wait
+                    disabled={state.paused || s.slot.some(Boolean)}
+                    aria-pressed={state.fast}
+                    onClick={() => {
+                      state.fast = !state.fast;
+                      repaint();
+                    }}
+                  >
+                    {state.fast
+                      ? "3배속 중 · 원래 속도로"
+                      : s.slot.some(Boolean)
+                        ? "조리 중 · 다 구우면 3배속 가능"
+                        : "손님 올 때까지 3배속 · 빵도 빨리 식어요"}
                   </button>
                 ) : wrapping(s) ? (
-                  <span>나래가 포장 중 · {auto ? "반죽과 속만 넣어 주세요" : "노란 틀을 뒤집어 주세요"}</span>
+                  <span>
+                    나래가 매대로 옮기는 중 · {auto ? "반죽과 속만 넣어 주세요" : "노란 틀을 뒤집어 주세요"}
+                  </span>
                 ) : hands(s) > 0 ? (
                   <>
                     <span>일손 {hands(s)}회</span>
@@ -1074,7 +1175,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                       data-assist="oven"
                       disabled={state.paused || !available(s, "oven")}
                       onClick={() => {
-                        if (assist(s, "oven")) fx("sale");
+                        if (assist(s, "oven")) fx("flip");
                         repaint();
                       }}
                     >
@@ -1089,17 +1190,12 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                           repaint();
                         }}
                       >
-                        나래 · 포장 맡기기
+                        나래 · 매대에 올리기
                       </button>
                     )}
                   </>
                 ) : (
-                  <span>
-                    {next
-                      ? "다음은 " + menus[next.menu].name + " " + next.count + "마리"
-                      : "이번 팀이 마지막이에요"}{" "}
-                    · 일손은 내일 다시 와요
-                  </span>
+                  <span>{streetNews(s)}· 일손은 내일 다시 와요</span>
                 )}
               </div>
             )}
@@ -1123,20 +1219,14 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
               live &&
               order && (
                 <div className={css.note}>
-                  {next ? "다음 · " + menus[next.menu].name + " " + next.count + "마리" : "마지막 손님"}　·　
-                  {s.orders.length - idx - 1}팀 대기
+                  {streetNews(s)} · {waiting(s) ? "지금 " + waiting(s) + "팀 대기" : "지금 대기 없음"}
                 </div>
               )
             )}
           </>
         )}
         {(setup || (live && !s.preparing) || calc) && (
-          <div
-            className={css.market}
-            data-market
-            data-teams={live && order ? s.orders.length : undefined}
-            data-cost={s.supply.costs[0]}
-          >
+          <div className={css.market} data-market data-cost={s.supply.costs[0]}>
             {live && coming && !state.incident && (
               <details className={css.remind}>
                 <summary>오늘의 사건 · {coming.title}</summary>
@@ -1158,7 +1248,7 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
               </div>
             )}
             <div className={css.priceRow}>
-              <label htmlFor="bun-sign">{live ? "다음 손님부터" : "붕어빵 판매가"}</label>
+              <label htmlFor="bun-sign">{live ? "새로 오는 손님부터" : "붕어빵 판매가"}</label>
               <button
                 type="button"
                 aria-label="판매가 내리기"
@@ -1179,17 +1269,14 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                 ＋
               </button>
             </div>
-            {live && order && (mission.maximum < mission.target || (s.festival && s.orders.length < 7)) && (
-              <p className={css.warning} role="status">
-                {s.festival && s.orders.length < 7
-                  ? "야시장 별은 적어도 7팀이 필요해요."
-                  : "이 줄로는 오늘 도장을 못 받아요."}
-                {s.tier > 0 ? " 간판값을 내려 보세요." : " 내일은 더 많은 손님을 모아 봐요."}
+            {live && (
+              <p className={css.voice}>
+                {weather[(s.shop.day - 1) % 4]} · {streetNews(s)} · 22시 마감
               </p>
             )}
             {!live && (
               <p className={css.voice} role="status">
-                {state.msg || "오늘 붙인 가격에 따라 손님과 주문량이 달라져요."}
+                {state.msg || "17시~22시 영업 · 날씨와 가격에 따라 손님이 달라져요."}
               </p>
             )}
             {setup && s.tier === 0 && s.supply.costs[0] >= prices[0] && (
@@ -1233,26 +1320,24 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
             </button>
             {tools && (
               <p className={css.help}>
-                장을 보고 문을 열면 손님이 와요. 미리 굽기는 개점 전이라 손님이 없어요. 다 익은 빵을 눌러
-                매대에 쌓은 뒤 영업을 시작해요. 영업 중에는 초록 틀에서 매대로 끌거나 쌓기 버튼을 켜세요.
-                매대의 빵을 누르면 맞는 주문에 담아요. 미리 굽기 일감을 받으면 개점 전에 쌓은 빵에 별이 떠요.
-                기본 12초가 지나 식으면 200원을 깎아 줘요. 보온 덮개로 10초를 늘릴 수 있어요. 떨이 버튼을
-                누르고 빵을 고르면 200원에 따로 팔아요. 마감 때 매대에 남은 빵은 버려요. 가로로 그으면 같은 색
-                틀이 한 번에 움직여요. 초록 틀 두 개 이상을 모아 완판하면 한 마리당 50원씩 더 받아요. 진우는
-                같은 재고를 써서 한 마리를 바로 구워요. 시장부터 나래가 그 손님의 다 익은 빵을 대신 포장해요.
-                한 팀당 한 번, 기본으로 가게 단계만큼 도와줘요. 틀을 눌러 반죽을 부어요. 맛과 양을 골라 한 번
-                더 누르면 속을 넣어요. 노란 테두리가 뜨면 뒤집고 초록색이면 팔아요. 숫자키 1~
+                오후 5시부터 밤 10시까지 장사해요. 날씨와 가격에 따라 손님이 몰리거나 골목이 조용해져요. 초록
+                틀을 누르거나 매대로 끌어 구운 빵을 쌓아요. 손님을 누르면 주문한 맛만 먼저 구운 순서로
+                포장해요. 모자라면 더 구워서 다시 손님을 눌러요. 한 번에 두 마리 이상 담아 완판하면 한 마리당
+                50원씩 더 받아요. 기본 12초가 지나 식으면 200원을 깎아 줘요. 보온 덮개로 10초를 늘릴 수
+                있어요. 가로로 그으면 같은 색 틀이 한 번에 움직여요. 진우는 한 마리를 더 굽고 나래는 다 익은
+                빵을 매대로 옮겨요. 한 팀당 한 번, 기본으로 가게 단계만큼 도와줘요. 틀을 눌러 반죽을 부어요.
+                맛과 양을 골라 한 번 더 누르면 속을 넣어요. 노란 테두리가 뜨면 뒤집고 초록색이면 매대로
+                옮겨요. 숫자키 1~
                 {s.slot.length}도 돼요. 손님이 떠나기 전에 주문을 모두 채우면 단골 팁이 붙어요. 맛은 직접
                 바꿔요. ♥ 표시대로 속을 넣으면 한 마리에 150원씩 더 받고 세 번 맞추면 소문이 나요. 10g을
-                원하지 않는 손님에게 두 마리 이상 적게 담으면 평판이 내려가요. 이런 빵 세 마리마다 다음 날만
-                손님이 한 팀씩, 최대 세 팀 줄어요. 말풍선을 보고 어울리는 선물을 건네면 단골 수첩에 추억이
-                남아요. 주문과 다른 맛이나 여분은 매대에 올려요. 타거나 남은 빵도 재료비가 들어요. 마감을
-                확정하면 게임마스터가 다음 날 장터 사정을 알려 줘요. 일감은 선택이고 날씨나 행사 영향은
-                모두에게 적용돼요. 아침마다 반죽과 속의 도매가가 바뀌어요. 간판값을 바꾸면 지금 주문은 그대로
-                두고 다음 손님부터 새 값을 받아요. 도장을 따는 날마다 700원, 나흘 중 사흘 성공하면 추가로
-                2,500원과 첫 우승 때 굽는 시간이 줄어드는 황동 화구를 받아요. 손님을 많이 챙기면 입소문을 듣고
-                다음에 한 팀 더 찾아와요. 마감하면 자동 저장됩니다. 재료 대금과 자리·포장비는 마감 때 내고,
-                모자란 돈은 다음 날 갚아요.
+                원하지 않는 손님에게 두 마리 이상 적게 담으면 평판이 내려가요. 다음 날 발길도 뜸해져요.
+                말풍선을 보고 어울리는 선물을 건네면 단골 수첩에 추억이 남아요. 주문과 다른 맛이나 여분은
+                매대에 올려요. 타거나 남은 빵도 재료비가 들어요. 마감을 확정하면 게임마스터가 다음 날 장터
+                사정을 알려 줘요. 일감은 선택이고 날씨나 행사 영향은 모두에게 적용돼요. 아침마다 반죽과 속의
+                도매가가 바뀌어요. 간판값을 바꾸면 지금 주문은 그대로 두고 새로 오는 손님부터 새 값을 받아요.
+                도장을 따는 날마다 700원, 나흘 중 사흘 성공하면 추가로 2,500원과 첫 우승 때 굽는 시간이
+                줄어드는 황동 화구를 받아요. 손님을 많이 챙기면 입소문을 듣고 골목이 더 북적여요. 마감하면
+                자동 저장됩니다. 재료 대금과 자리·포장비는 마감 때 내고, 모자란 돈은 다음 날 갚아요.
               </p>
             )}
           </>
@@ -1320,6 +1405,12 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
             <p className={css.letter} data-verdict>
               {mission.title} {mission.pass ? "도장 획득!" : "아쉽게 실패"} · {mission.what} {mission.done}/
               {mission.target}
+              {!mission.clean && (
+                <>
+                  <br />
+                  하루 할인·폐기 0마리 조건을 놓쳤어요. 할인 {s.cold}마리 · 폐기 {mission.waste}마리
+                </>
+              )}
               <br />
               {mission.night < 3
                 ? "겨울장 도장 " + mission.punches + "/3 · " + (3 - mission.night) + "일 남았어요"
@@ -1329,12 +1420,12 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
                   : "겨울장 종료 · 내일 새 대회가 시작돼요."}
             </p>
             <p>
-              줄 선 손님 {s.orders.length}팀 · 가격을 보고 지나간 손님 {passers(s.shop) - s.orders.length}팀 ·
-              품절로 놓친 손님 {s.shortages}팀 · 기다리다 떠난 손님{" "}
+              줄 선 손님 {s.orders.length}팀 · 가격을 보고 지나간 손님 {s.street?.refused ?? 0}팀 · 줄이 길어
+              돌아간 손님 {s.street?.crowded ?? 0}팀 · 품절로 놓친 손님 {s.shortages}팀 · 기다리다 떠난 손님{" "}
               {s.orders.length - s.perfect - s.shortages}팀
             </p>
             <div>
-              판매 {s.sold}마리 · 할인 {s.late}마리 <b>{won(s.gross)}</b>
+              판매 {s.sold}마리 · 매대에서 버린 빵 {s.late}마리 <b>{won(s.gross)}</b>
             </div>
             <div>
               팁 합계 {s.perfect}팀 <b>+{won(s.tips)}</b>
@@ -1343,9 +1434,9 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
               오늘 산 재료 <b>−{won(s.invoice)}</b>
             </div>
             <div>
-              자리·봉투 {s.served.filter(Boolean).length + s.late}장 <b>−{won(fee(s))}</b>
+              자리·봉투 {s.served.filter(Boolean).length}장 <b>−{won(fee(s))}</b>
             </div>
-            {(s.sweeps > 0 || s.assists.length > 0) && (
+            {(s.bundleTips > 0 || s.sweeps > 0 || s.assists.length > 0) && (
               <p data-crew-result>
                 한 줄 긋기 {s.sweeps}번 · 단골 도움 {s.assists.length}번
                 {s.bundleTips > 0 ? " · 팁 중 묶음 " + won(s.bundleTips) : ""}
@@ -1381,23 +1472,25 @@ export default function Game({ onStart, onFinish }: PlayEvents) {
             )}
             {!!p.away && (
               <p data-away={p.away}>
-                “속이 좀 적었어.” 내일은 {p.away}팀이 쉬어 가요. 요청이 없으면 15g 이상 담아 봐요.
+                “속이 좀 적었어.” 내일은 발길이 뜸하겠어요. 요청이 없으면 15g 이상 담아 봐요.
               </p>
             )}
 
             <p>
-              {s.made - s.sold - s.late ? "폐기 " + (s.made - s.sold - s.late) + "마리 · " : ""}
+              {s.made - s.sold ? "폐기 " + (s.made - s.sold - s.late) + "마리 · " : ""}
               {s.shortages > 0
                 ? (outOfStock.join("·") || "재료") + " 부족 · 내일 장볼 때 조금 더 담아 보세요."
                 : s.burns
                   ? "탄 빵을 치웠어요. 바쁘면 영업 전에 느긋한 속도를 골라 보세요."
                   : s.late
-                    ? "맛과 남은 주문을 확인하면 할인 판매를 줄일 수 있어요."
-                    : s.perfect === s.orders.length
-                      ? "모든 손님이 빵을 받았어요! 다음엔 가격을 바꿔 봐요."
-                      : s.made > s.sold + 2
-                        ? "과하게 구웠어요. 말풍선의 남은 수량만큼 반죽해 보세요."
-                        : "다음 손님 몫을 미리 구워 봐요."}
+                    ? "한 번에 조금씩 구우면 버리는 빵을 줄일 수 있어요."
+                    : !s.orders.length
+                      ? "손님이 없었어요. 내일은 간판값을 낮춰 봐요."
+                      : s.perfect === s.orders.length
+                        ? "모든 손님이 빵을 받았어요! 다음엔 가격을 바꿔 봐요."
+                        : s.made > s.sold + 2
+                          ? "과하게 구웠어요. 말풍선의 남은 수량만큼 반죽해 보세요."
+                          : "다음 손님 몫을 미리 구워 봐요."}
             </p>
             {s.festival && !p.star && (
               <p>다음에는 7팀 이상 모은 뒤 맛을 직접 골라 할인과 폐기 없이 모두 팔아 보세요.</p>

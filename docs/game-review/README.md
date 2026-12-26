@@ -1,5 +1,9 @@
 # 다계산 게임 출시 검수
 
+이번 막차 붕어빵은 [시간에 따른 방문과 손님에게 포장하기](rush.md)를 적용했다. [영업과 성장 검수 1~10회](rush-play-check.md), [터치와 포장 검수 11~20회](rush-touch-check.md), [브라우저 기록](rush-qa.md)을 함께 본다.
+
+## 앞선 판의 준비와 초기화
+
 [게임별 진행 초기화와 막차 붕어빵 개점 순서](opening.md)를 바꿨다. 브라우저에서 확인한 [실행 기록](opening-qa.md)과 조작·문구 검수표를 구분했다. [붕어빵 20회](bun-opening-check.md) · [직장·내 집·중고차 각 10회](reset-work-check.md) · [연애·인생·치킨집 각 10회](reset-story-check.md)
 
 ## 턴과 사건

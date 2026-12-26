@@ -1,3 +1,4 @@
+import { packGuest } from "./engine";
 import { expect, it } from "vitest";
 import {
   callNext,
@@ -62,7 +63,8 @@ function run(policy: Policy) {
         expect(tap(s, i)).toBe("fill");
       }
       tick(s, 1800); // Includes the wet dough event on the slowest day.
-      for (let i = 0; i < count; i++) expect(tap(s, i)).toBe("sale");
+      for (let i = 0; i < count; i++) expect(tap(s, i)).toBe("store");
+      expect(packGuest(s)).toBe(count);
       if (!need(s)) expect(callNext(s)).toBe(true);
       else if (soldOut(s)) expect(turnAway(s)).toBe(true);
       else tick(s, s.period - (s.elapsed % s.period));
